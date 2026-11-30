@@ -1,0 +1,74 @@
+@import 'tailwindcss';
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/inter/700.css';
+
+@layer base {
+  :root {
+    --bg-app: #f5f6f8;
+    --bg-surface: #ffffff;
+    --bg-elevated: #f0f2f6;
+    --bg-sidebar: #14263d;
+    --bg-sidebar-hover: #263d57;
+    --brand-primary: #14263d;
+    --brand-secondary: #263d57;
+    --brand-accent: #d6b47a;
+    --text-primary: #111827;
+    --text-secondary: #4b5563;
+    --text-on-sidebar: #e5e7eb;
+    --border-subtle: #e2e6ed;
+    --status-success: #168b76;
+    --status-warning: #b45309;
+    --status-danger: #b91c1c;
+    --status-info: #1d4ed8;
+  }
+
+  .dark {
+    --bg-app: #0e1726;
+    --bg-surface: #152235;
+    --bg-elevated: #1d2e46;
+    --bg-sidebar: #0a121e;
+    --bg-sidebar-hover: #1a2a42;
+    --brand-primary: #d6b47a;
+    --brand-secondary: #2b4463;
+    --brand-accent: #d6b47a;
+    --text-primary: #f3f4f6;
+    --text-secondary: #9ca3af;
+    --text-on-sidebar: #e5e7eb;
+    --border-subtle: #273952;
+    --status-success: #22a88f;
+    --status-warning: #f59e0b;
+    --status-danger: #ef4444;
+    --status-info: #60a5fa;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    background-color: var(--bg-app);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* Scrollbars discretas para desktop */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-secondary) 30%, transparent);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-secondary) 50%, transparent);
+}

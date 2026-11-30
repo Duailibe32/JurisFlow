@@ -75,3 +75,11 @@ Todas as escolhas tecnológicas relevantes e bibliotecas adicionais adotadas no 
 ### ADR-012 — Empacotamento Windows x64 via Electron Builder (NSIS)
 - **Status:** Aceita (Fase 0)
 - **Decisão:** Gerar instalador NSIS 64 bits com preservação integral de `%APPDATA%` e `JurisFlowData` em atualizações e desinstalações (remoção de dados somente mediante confirmação específica). Preparar hooks de assinatura de código futura sem declarar assinatura inexistente.
+
+### ADR-013 — Envelope do Cofre, Instanciação Drizzle sobre SQLCipher e Vitest no Runtime Electron
+- **Status:** Aceita (Fase 1)
+- **Contexto:** Como `jurisflow.db` é integralmente cifrado via SQLCipher com uma DEK aleatória de 256 bits, o sistema precisa desempacotar a DEK antes de abrir o banco. Além disso, `drizzle-orm/better-sqlite3/driver` importa diretamente o pacote `"better-sqlite3"`, enquanto o projeto utiliza `"better-sqlite3-multiple-ciphers"`, e o Node 26 do host possui ABI diferente do Electron 45.
+- **Decisão:**
+  1. Persistir `vault-envelope.json` (com escrita atômica) contendo salt/hash `scrypt` e os envelopes cifrados da DEK (por senha, Kit de Recuperação Offline e opcionalmente Windows DPAPI), mantendo `users` sincronizado dentro do SQLite.
+  2. Instanciar o Drizzle diretamente via `BetterSQLiteSession` + `BaseSQLiteDatabase` (`drizzle-orm/sqlite-core/db`) sobre a conexão aberta de `better-sqlite3-multiple-ciphers`, evitando dependência duplicada de `better-sqlite3`.
+  3. Executar a suíte Vitest através de `scripts/run-vitest.mjs` usando o binário do Electron com `ELECTRON_RUN_AS_NODE=1` para garantir alinhamento exato de ABI nativo entre testes e runtime real.

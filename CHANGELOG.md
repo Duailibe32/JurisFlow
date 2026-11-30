@@ -4,6 +4,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ---
 
+## [0.1.0-phase1] - 2026-11-30
+
+### Adicionado (Fase 1 — Fundação)
+- Estrutura completa do projeto `electron-vite` + React 19 + TypeScript 5.9 (`strict: true`, `noUncheckedIndexedAccess: true`), ESLint 10 e Prettier.
+- Banco SQLite criptografado em repouso via `better-sqlite3-multiple-ciphers` (SQLCipher) recompilado para Electron 45 + Drizzle ORM (`src/database/schema/index.ts`, `connection.ts`, `migrations.ts` com backup pré-migração, `seed.ts`).
+- Segurança criptográfica e operacional em `src/security/`: derivação `scrypt`, DEK/KEK `AES-256-GCM`, envelope de cofre (`vault-envelope.json`), Kit de Recuperação Offline, suporte opcional a Windows DPAPI (`safeStorage`), `SessionManager` com limpeza de chave e bloqueio por inatividade, `PathGuard` com detector de pastas OneDrive/Dropbox/Drive, matriz `RBAC` e `audit_logs` encadeado SHA-256 com sanitização de PII.
+- Main Process hardened (`contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, CSP rígida, bloqueio de navegação externa), `Preload` whitelisted (`window.jurisflow`) e roteador IPC validado por Zod + Sessão + RBAC (`src/main/ipc/`).
+- Interface desktop em português brasileiro: `OnboardingWizard` em 3 etapas, `LockScreen` com recuperação offline, `AppShell` com Sidebar recolhível (5 grupos / 24 módulos), Topbar com Breadcrumbs e Paleta `Ctrl+K`, Abas internas, Barra de Status, temas Claro/Escuro/Automático offline (`@fontsource/inter`), `FoundationHome` e `SettingsPage` completa (Escritório + Logo, Aparência, Segurança, Áreas Jurídicas, Auditoria).
+- Suíte Vitest executada via runtime Electron (`5` arquivos, `11/11` testes passando).
+
 ## [0.0.0-phase0] - 2026-11-30
 
 ### Adicionado (Fase 0 — Planejamento e Memória Persistente)

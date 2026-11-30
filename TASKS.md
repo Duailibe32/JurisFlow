@@ -15,16 +15,16 @@ Cada tarefa abaixo possui escopo pequeno e critério objetivo de verificação.
 
 ---
 
-## FASE 1 — Fundação (Próxima — Aguardando Aprovação)
-- [ ] `F1-01` Inicializar projeto `electron-vite` + React + TypeScript strict (`strict: true`, `noUncheckedIndexedAccess: true`), ESLint 9, Prettier e estrutura `src/*`. *Verificação: `npm run typecheck` e `npm run lint` sem erros.*
-- [ ] `F1-02` Configurar Tailwind CSS, shadcn/ui, Lucide Icons, `@fontsource/inter` e tokens de tema (Claro, Escuro, Automático Windows). *Verificação: renderização offline com fonte Inter aplicada.*
-- [ ] `F1-03` Configurar SQLite (`better-sqlite3-multiple-ciphers` ou acionar Plano B documentado) + Drizzle ORM + schema inicial + runner de migrations com backup pré-migração. *Verificação: teste de integração criando banco temporário, aplicando migrations e validando FKs.*
-- [ ] `F1-04` Implementar camada de segurança inicial (`scrypt`, geração de DEK/KEK AES-256-GCM, `safeStorage` DPAPI opcional, Kit de Recuperação Offline, `PathGuard`). *Verificação: testes unitários de derivação, cifragem/decifragem e bloqueio de path traversal.*
-- [ ] `F1-05` Configurar BrowserWindow com `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, CSP rígida e roteador IPC tipado com validação Zod + verificação de sessão. *Verificação: tentativa de canal não autorizado ou payload inválido é rejeitada.*
-- [ ] `F1-06` Implementar login/desbloqueio local, bloqueio manual (`Ctrl+L`) e bloqueio automático por inatividade limpando chave da memória. *Verificação: teste de integração de sessão e timeout.*
-- [ ] `F1-07` Construir Shell Principal da UI: Sidebar recolhível em 5 grupos, Topbar com Breadcrumbs, Abas, Barra de Status e tela de placeholders honestos para módulos futuros. *Verificação: navegação via teclado e alternância de temas.*
-- [ ] `F1-08` Construir Assistente de Configuração Inicial (Onboarding): dados do advogado/OAB, escritório, logo, áreas iniciais, diretórios seguros (alerta contra OneDrive), senha mestre e Kit de Recuperação. *Verificação: persistência após fechar e reabrir o app.*
-- [ ] `F1-09` Implementar `audit_logs` encadeado (`prev_hash` -> `entry_hash`) para eventos da Fase 1. *Verificação: teste validando integridade da cadeia.*
+## FASE 1 — Fundação (Concluída em 30/11/2026)
+- [x] `F1-01` Inicializar projeto `electron-vite` + React 19 + TypeScript 5.9 strict (`strict: true`, `noUncheckedIndexedAccess: true`), ESLint 10, Prettier e estrutura `src/*`. *Evidência: `npm run typecheck` e `npm run lint` com 0 erros; `npm run build` gerando `out/`.*
+- [x] `F1-02` Configurar Tailwind CSS v4, componentes base estilo shadcn/ui, Lucide Icons, `@fontsource/inter` offline e tokens de tema (Claro, Escuro, Automático Windows). *Evidência: assets `inter-*.woff2` empacotados em `out/renderer/assets/`.*
+- [x] `F1-03` Configurar SQLite criptografado (`better-sqlite3-multiple-ciphers` recompilado para Electron 45) + Drizzle ORM + schema inicial + runner de migrations com backup pré-migração. *Evidência: `tests/integration/database-and-auth.test.ts` (2/2 passaram).*
+- [x] `F1-04` Implementar camada de segurança inicial (`scrypt`, DEK/KEK `AES-256-GCM`, `safeStorage` DPAPI opcional, Kit de Recuperação Offline, `PathGuard`, `RBAC`). *Evidência: `tests/unit/crypto.test.ts`, `pathGuard.test.ts` e `rbac.test.ts` (8/8 passaram).*
+- [x] `F1-05` Configurar BrowserWindow com `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, CSP rígida e roteador IPC tipado com validação Zod + sessão + RBAC. *Evidência: `tests/integration/ipc-security.test.ts` passou.*
+- [x] `F1-06` Implementar login/desbloqueio local, recuperação via Kit Offline, bloqueio manual (`Ctrl+L`) e bloqueio automático por inatividade limpando DEK da memória. *Evidência: `AuthService` + `SessionManager` testados em integração.*
+- [x] `F1-07` Construir Shell Principal da UI: Sidebar recolhível em 5 grupos/24 módulos, Topbar com Breadcrumbs, Paleta `Ctrl+K`, Abas, Barra de Status real, Configurações completas e visualizações honestas para módulos futuros. *Evidência: `AppShell.tsx`, `SettingsPage.tsx`, `FoundationHome.tsx`.*
+- [x] `F1-08` Construir Assistente de Configuração Inicial (Onboarding em 3 etapas): advogado/OAB, escritório, logotipo, áreas iniciais, diretórios seguros (alerta contra OneDrive), senha mestre e Kit de Recuperação. *Evidência: `OnboardingWizard.tsx` + fluxo testado de ponta a ponta no backend.*
+- [x] `F1-09` Implementar `audit_logs` encadeado (`prev_hash` -> `entry_hash`) com sanitização de PII e verificação de integridade. *Evidência: teste de detecção de adulteração em `database-and-auth.test.ts`.*
 
 ---
 

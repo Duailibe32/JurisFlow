@@ -20,6 +20,23 @@
 
 ---
 
+## Fase 1 — Fundação (30/11/2026)
+
+| Comando Executado | Resultado Real Observado |
+| :--- | :--- |
+| `npm run rebuild:native` | `✔ Rebuild Complete` — `better-sqlite3-multiple-ciphers` compilado com sucesso para ABI do Electron 45 via VS 2022 Build Tools. |
+| `npm run typecheck` | Exit code `0` (`tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json`, `strict: true`, `noUncheckedIndexedAccess: true`). |
+| `npm run lint` | Exit code `0` (ESLint 10 + `typescript-eslint` + `react-hooks`, 0 erros e 0 warnings). |
+| `npm run test` (`node scripts/run-vitest.mjs run`) | Exit code `0` — **5/5 arquivos passaram, 11/11 testes passaram** (`pathGuard.test.ts` 3, `rbac.test.ts` 2, `crypto.test.ts` 3, `ipc-security.test.ts` 1, `database-and-auth.test.ts` 2). |
+| `npm run build` (`electron-vite build`) | Exit code `0` — `out/main/index.js` (`77.59 kB`), `out/preload/index.cjs` (`3.60 kB`), `out/renderer/index.html` + CSS/JS e fontes `@fontsource/inter`. |
+| `npm audit --omit=dev` | Exit code `0` — **0 vulnerabilidades** em dependências de produção. |
+| `npm audit` (completo incl. dev) | Exit code `1` — `4` vulnerabilidades moderadas restritas a devDependency (`drizzle-kit` -> `@esbuild-kit/*` -> `esbuild <=0.24.2`). |
+
+### Observações Honestamente Registradas
+- Testes E2E visuais com janela Electron (`Playwright`) ainda não foram iniciados nesta fase (programados a partir da Fase 2/5 em `TEST_PLAN.md`); os fluxos de Onboarding, Auth, Drizzle/SQLCipher, Auditoria e Segurança IPC foram validados via testes reais de integração sobre diretórios temporários em `os.tmpdir()`.
+
+---
+
 ## Template para Próximas Fases
 ```markdown
 ## Fase X — <Nome> (DD/MM/AAAA)

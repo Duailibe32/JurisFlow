@@ -8,12 +8,12 @@ Aplicação desktop profissional para **Windows 10 e Windows 11 (64 bits)** volt
 
 ## Status Atual do Projeto
 
-- **Fase Atual:** Fase 0 — Planejamento (concluída)
-- **Versão de Planejamento:** `0.0.0-phase0`
-- **Próximo Marco:** Aprovação para iniciar a **Fase 1 — Fundação**
+- **Fase Atual:** Fase 1 — Fundação (concluída)
+- **Versão Atual:** `0.1.0-phase1`
+- **Próximo Marco:** Aprovação para iniciar a **Fase 2 — Gestão Jurídica Básica**
 
 > [!IMPORTANT]
-> Este repositório encontra-se atualmente na **Fase 0 (Planejamento)**. Ainda não há código-fonte de aplicação em `src/` nem binário instalável gerado. Toda a arquitetura, modelagem de dados, design system, plano de testes e cronograma estão documentados abaixo antes da implementação.
+> A **Fase 1 (Fundação)** está concluída e validada (`typecheck`, `lint`, `vitest` com SQLCipher e `electron-vite build`). A aplicação desktop já conta com segurança criptográfica, autenticação, onboarding, banco SQLCipher, shell principal, temas e configurações. Os módulos jurídicos operacionais iniciarão na **Fase 2**.
 
 ---
 

@@ -24,8 +24,8 @@ flowchart LR
 | Fase | Nome | Escopo Resumido | Status Atual |
 | :--- | :--- | :--- | :--- |
 | **Fase 0** | Planejamento | Arquitetura, 50+ tabelas, design system, ADRs e 18 arquivos de memória | **Concluída** (30/11/2026) |
-| **Fase 1** | Fundação | Electron + React + TS strict + SQLite/Drizzle + IPC seguro + Auth + Setup inicial | Pendente (próxima) |
-| **Fase 2** | Gestão Jurídica Básica | Clientes, Áreas, Casos, Processos, Kanban estilo Trello, Tarefas, Dashboard, Meu Dia | Pendente |
+| **Fase 1** | Fundação | Electron + React + TS strict + SQLCipher/Drizzle + IPC seguro + Auth + Setup inicial | **Concluída** (30/11/2026) |
+| **Fase 2** | Gestão Jurídica Básica | Clientes, Áreas, Casos, Processos, Kanban estilo Trello, Tarefas, Dashboard, Meu Dia | Pendente (próxima) |
 | **Fase 3** | Documentos Inteligentes | Importação, Cofre imutável, OCR local, Triagem + Revisão, Pastas, Checklists, PDF/Dossiês | Pendente |
 | **Fase 4** | Agenda e Prazos | Agenda múltipla, Calculadora multi-regime, Feriados, Notificações Windows, Bandeja | Pendente |
 | **Fase 5** | Segurança Operacional | Reforço criptográfico, Backup criptografado, Restauração validada, Auditoria e Testes | Pendente |
