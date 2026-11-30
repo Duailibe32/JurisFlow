@@ -4,6 +4,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ---
 
+## [0.3.0-phase3] - 2026-11-30
+
+### Adicionado (Fase 3 — Documentos Inteligentes)
+- Migration `0003_phase3_documents_triage_checklists` e schema Drizzle para 11 tabelas (`import_batches`, `documents`, `document_versions`, `ocr_results`, `document_classifications`, `review_queue`, `document_links`, `checklist_templates`, `checklist_items`, `case_checklists`, `case_checklist_items`) + seed idempotente de **19 modelos iniciais de checklist** por área jurídica.
+- Cofre Imutável cifrado por documento com `AES-256-GCM` ([vaultService.ts](./src/services/vaultService.ts)), validação por *magic bytes*, deduplicação SHA-256, detecção de assinatura digital (`/Sig` + `/ByteRange`) e Lixeira recuperável.
+- Extração de texto offline (`pdfjs-dist`, `mammoth` para `.docx`, texto puro) e OCR em português brasileiro offline (`tesseract.js` + `@tesseract.js-data/por` + pré-processamento `sharp`) isolado em `UtilityProcess` ([ocr.worker.ts](./src/workers/ocr.worker.ts), [ocrService.ts](./src/services/ocrService.ts), [ocrRunner.ts](./src/services/ocrRunner.ts)).
+- Motor puro de triagem e classificação ([documentTypes.ts](./src/core/triage/documentTypes.ts), [classifier.ts](./src/core/triage/classifier.ts)) com 30 tipos documentais, 10 subpastas (`01` a `10`), extração de CPF/CNPJ/CNJ/datas com página de origem, detecção obrigatória de múltiplos titulares e bloqueio de auto-vínculo arriscado.
+- Módulos transacionais `TriageService`, `DocumentsService` e `ChecklistsService` + `WatchedFolderService`, com exportação para estrutura real de pastas no Windows, abertura no Explorador e sincronização automática de checklists.
+- Motor de PDF e Dossiês ([pdfService.ts](./src/services/pdfService.ts)) com `@pdf-lib/fontkit`, capa, sumário paginado, numeração de páginas, divisão automática por limite em MB, exportação ZIP segura (`yazl`), extração/rotação preservando original, PDF pesquisável, alertas de invalidação de assinatura e **tarja definitiva verificada** (rasterização + checagem de zero texto residual via `pdfjs-dist`).
+- Interfaces completas e *code-splitting* por `React.lazy` em [AppShell.tsx](./src/renderer/src/features/shell/AppShell.tsx): [InboxPage.tsx](./src/renderer/src/features/inbox/InboxPage.tsx), [TriagePage.tsx](./src/renderer/src/features/triage/TriagePage.tsx), [DocumentsPage.tsx](./src/renderer/src/features/documents/DocumentsPage.tsx), [VaultPage.tsx](./src/renderer/src/features/vault/VaultPage.tsx), [PdfViewer.tsx](./src/renderer/src/components/pdf/PdfViewer.tsx) e aba Documentos em [ClientDetailView.tsx](./src/renderer/src/features/clients/ClientDetailView.tsx).
+- Novos testes reais: `triageClassifier.test.ts` (5 testes unitários) e `documents-triage-pdf.test.ts` (fluxo completo Antônio Duailibe & Vanessa Lima com OCR PNG offline, duplicata, corrompido, assinatura digital, exportação, dossiê + ZIP, tarja verificada e lote interrompido).
+
 ## [0.2.0-phase2] - 2026-11-30
 
 ### Adicionado (Fase 2 — Gestão Jurídica Básica)

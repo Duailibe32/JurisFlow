@@ -77,7 +77,7 @@ export const NAVIGATION_MODULES: readonly NavigationModule[] = [
     label: 'Caixa de entrada',
     description: 'Recebimento rápido de documentos, alertas recuperados e pendências.',
     plannedPhase: 3,
-    isReady: false,
+    isReady: true,
   },
   {
     id: 'agenda',
@@ -141,7 +141,7 @@ export const NAVIGATION_MODULES: readonly NavigationModule[] = [
     label: 'Documentos',
     description: 'Árvore lógica por área, cliente e caso, exportação de pastas e PDFs.',
     plannedPhase: 3,
-    isReady: false,
+    isReady: true,
   },
   {
     id: 'triage',
@@ -149,7 +149,7 @@ export const NAVIGATION_MODULES: readonly NavigationModule[] = [
     label: 'Triagem inteligente',
     description: 'Importação em lote, OCR local offline, classificação e revisão humana.',
     plannedPhase: 3,
-    isReady: false,
+    isReady: true,
     shortcut: 'Ctrl+Shift+D',
   },
   {
@@ -230,7 +230,7 @@ export const NAVIGATION_MODULES: readonly NavigationModule[] = [
     label: 'Cofre digital',
     description: 'Integridade dos originais cifrados, lixeira recuperável e assinaturas.',
     plannedPhase: 3,
-    isReady: false,
+    isReady: true,
   },
   {
     id: 'backup',

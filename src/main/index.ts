@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import {
   app,
@@ -6,20 +7,28 @@ import {
   nativeTheme,
   safeStorage,
   session as electronSession,
+  shell,
 } from 'electron';
 import { IPC_CHANNELS } from '@shared/schemas/ipc';
+import { AppError } from '@shared/errors';
 import { SessionManager } from '@security/session';
 import type { DatabaseConnection } from '@database/connection';
 import { BootstrapConfigStore } from '@services/bootstrapConfig';
 import { AuditService } from '@services/auditService';
 import { AuthService } from '@services/authService';
 import { OfficeService } from '@services/officeService';
+import { VaultService } from '@services/vaultService';
+import { PdfService } from '@services/pdfService';
+import { WatchedFolderService } from '@services/watchedFolderService';
 import { ClientsService } from '@modules/clientsService';
 import { CasesService } from '@modules/casesService';
 import { ProcessesService } from '@modules/processesService';
 import { KanbanService } from '@modules/kanbanService';
 import { TasksService } from '@modules/tasksService';
 import { DashboardService } from '@modules/dashboardService';
+import { ChecklistsService } from '@modules/checklistsService';
+import { TriageService } from '@modules/triageService';
+import { DocumentsService } from '@modules/documentsService';
 import { registerAllIpcHandlers } from './ipc/handlers';
 
 let mainWindow: BrowserWindow | null = null;
@@ -67,8 +76,15 @@ function createServices() {
   const kanbanService = new KanbanService(auditService);
   const tasksService = new TasksService(auditService);
   const dashboardService = new DashboardService(tasksService, kanbanService);
+  const vaultService = new VaultService();
+  const pdfService = new PdfService();
+  const checklistsService = new ChecklistsService(auditService);
+  const triageService = new TriageService(vaultService, checklistsService, auditService);
+  const documentsService = new DocumentsService(vaultService, pdfService, auditService);
+  const watchedFolderService = new WatchedFolderService();
 
   sessionManager.setAutoLockHandler(() => {
+    watchedFolderService.stop();
     const status = authService.lock('inactivity');
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(IPC_CHANNELS.AUTH_EVENT_LOCKED, status);
@@ -85,6 +101,10 @@ function createServices() {
     kanbanService,
     tasksService,
     dashboardService,
+    checklistsService,
+    triageService,
+    documentsService,
+    watchedFolderService,
   };
 }
 
@@ -176,6 +196,10 @@ if (!gotSingleInstanceLock) {
       kanbanService,
       tasksService,
       dashboardService,
+      checklistsService,
+      triageService,
+      documentsService,
+      watchedFolderService,
     } = createServices();
     nativeTheme.themeSource = configStore.getConfig().theme;
 
@@ -192,6 +216,9 @@ if (!gotSingleInstanceLock) {
         kanbanService,
         tasksService,
         dashboardService,
+        triageService,
+        documentsService,
+        checklistsService,
         selectDirectory: async (defaultPath?: string) => {
           const opts: Electron.OpenDialogOptions = {
             properties: ['openDirectory', 'createDirectory'],
@@ -213,6 +240,56 @@ if (!gotSingleInstanceLock) {
             ? await dialog.showOpenDialog(mainWindow, opts)
             : await dialog.showOpenDialog(opts);
           return result.canceled ? null : (result.filePaths[0] ?? null);
+        },
+        selectImportFiles: async () => {
+          const opts: Electron.OpenDialogOptions = {
+            properties: ['openFile', 'multiSelections'],
+            title: 'Selecionar documentos para triagem',
+            filters: [
+              {
+                name: 'Documentos suportados',
+                extensions: ['pdf', 'jpg', 'jpeg', 'png', 'tif', 'tiff', 'webp', 'docx', 'txt'],
+              },
+            ],
+          };
+          const result = mainWindow
+            ? await dialog.showOpenDialog(mainWindow, opts)
+            : await dialog.showOpenDialog(opts);
+          return result.canceled ? [] : result.filePaths;
+        },
+        openFolderInExplorer: async (folderPath: string) => {
+          const resolved = path.resolve(folderPath);
+          if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
+            throw new AppError('NOT_FOUND', 'Pasta não encontrada para abertura no Explorador.');
+          }
+          const errMsg = await shell.openPath(resolved);
+          if (errMsg) {
+            throw new AppError('INTERNAL_ERROR', `Não foi possível abrir a pasta: ${errMsg}`);
+          }
+        },
+        getWatchedFolder: () => watchedFolderService.getWatchedPath(),
+        setWatchedFolder: (folderPath: string | null) => {
+          if (!folderPath) {
+            watchedFolderService.stop();
+            return null;
+          }
+          const resolved = path.resolve(folderPath);
+          watchedFolderService.start(resolved, async (paths) => {
+            const conn = activeDbConnection;
+            const user = sessionManager.getUser();
+            const dek = sessionManager.getDekCopy();
+            const vaultRoot = authService.getStatus().vaultRootPath;
+            if (!conn || !user || !dek || !vaultRoot) return;
+            try {
+              await triageService.importPaths(conn.sqlite, dek, vaultRoot, user.id, {
+                paths,
+                sourceType: 'watched_folder',
+              });
+            } finally {
+              dek.fill(0);
+            }
+          });
+          return resolved;
         },
         applyNativeTheme: (theme) => {
           nativeTheme.themeSource = theme;

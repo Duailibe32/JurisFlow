@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   Bot,
@@ -43,15 +43,44 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Input } from '../../components/ui/Input';
 import { unwrapIpc } from '../../lib/ipc';
-import { DashboardPage } from '../dashboard/DashboardPage';
-import { MyDayPage } from '../myday/MyDayPage';
-import { ClientsPage } from '../clients/ClientsPage';
-import { CasesPage } from '../cases/CasesPage';
-import { ProcessesPage } from '../processes/ProcessesPage';
-import { KanbanPage } from '../kanban/KanbanPage';
-import { TasksPage } from '../tasks/TasksPage';
 import { PlannedModuleView } from '../workspace/PlannedModuleView';
-import { SettingsPage } from '../settings/SettingsPage';
+
+const DashboardPage = lazy(() =>
+  import('../dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+);
+const MyDayPage = lazy(() =>
+  import('../myday/MyDayPage').then((m) => ({ default: m.MyDayPage })),
+);
+const InboxPage = lazy(() =>
+  import('../inbox/InboxPage').then((m) => ({ default: m.InboxPage })),
+);
+const ClientsPage = lazy(() =>
+  import('../clients/ClientsPage').then((m) => ({ default: m.ClientsPage })),
+);
+const CasesPage = lazy(() =>
+  import('../cases/CasesPage').then((m) => ({ default: m.CasesPage })),
+);
+const ProcessesPage = lazy(() =>
+  import('../processes/ProcessesPage').then((m) => ({ default: m.ProcessesPage })),
+);
+const KanbanPage = lazy(() =>
+  import('../kanban/KanbanPage').then((m) => ({ default: m.KanbanPage })),
+);
+const TasksPage = lazy(() =>
+  import('../tasks/TasksPage').then((m) => ({ default: m.TasksPage })),
+);
+const TriagePage = lazy(() =>
+  import('../triage/TriagePage').then((m) => ({ default: m.TriagePage })),
+);
+const DocumentsPage = lazy(() =>
+  import('../documents/DocumentsPage').then((m) => ({ default: m.DocumentsPage })),
+);
+const VaultPage = lazy(() =>
+  import('../vault/VaultPage').then((m) => ({ default: m.VaultPage })),
+);
+const SettingsPage = lazy(() =>
+  import('../settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+);
 
 const MODULE_ICONS: Record<ModuleId, React.ComponentType<{ className?: string }>> = {
   dashboard: LayoutDashboard,
@@ -135,6 +164,9 @@ export function AppShell({
       } else if (e.ctrlKey && e.key.toLowerCase() === 'b') {
         e.preventDefault();
         setSidebarCollapsed((prev) => !prev);
+      } else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        navigateTo('triage');
       } else if (e.key === 'Escape') {
         setCommandPaletteOpen(false);
       }
@@ -341,27 +373,43 @@ export function AppShell({
           </div>
 
           <main className="flex-1 overflow-y-auto p-5">
-            {activeModule === 'dashboard' ? (
-              <DashboardPage status={status} onNavigate={navigateTo} />
-            ) : activeModule === 'my_day' ? (
-              <MyDayPage onNavigate={navigateTo} />
-            ) : activeModule === 'clients' ? (
-              <ClientsPage onNavigate={navigateTo} />
-            ) : activeModule === 'cases' ? (
-              <CasesPage />
-            ) : activeModule === 'judicial_processes' ? (
-              <ProcessesPage kind="judicial" />
-            ) : activeModule === 'admin_processes' ? (
-              <ProcessesPage kind="administrative" />
-            ) : activeModule === 'kanban' ? (
-              <KanbanPage />
-            ) : activeModule === 'tasks' ? (
-              <TasksPage />
-            ) : activeModule === 'settings' ? (
-              <SettingsPage status={status} onStatusChanged={onStatusChanged} />
-            ) : (
-              <PlannedModuleView module={currentModuleDef} />
-            )}
+            <Suspense
+              fallback={
+                <div className="text-xs text-[var(--text-secondary)] p-4">
+                  Carregando módulo...
+                </div>
+              }
+            >
+              {activeModule === 'dashboard' ? (
+                <DashboardPage status={status} onNavigate={navigateTo} />
+              ) : activeModule === 'my_day' ? (
+                <MyDayPage onNavigate={navigateTo} />
+              ) : activeModule === 'inbox' ? (
+                <InboxPage onNavigate={navigateTo} />
+              ) : activeModule === 'clients' ? (
+                <ClientsPage onNavigate={navigateTo} />
+              ) : activeModule === 'cases' ? (
+                <CasesPage />
+              ) : activeModule === 'judicial_processes' ? (
+                <ProcessesPage kind="judicial" />
+              ) : activeModule === 'admin_processes' ? (
+                <ProcessesPage kind="administrative" />
+              ) : activeModule === 'kanban' ? (
+                <KanbanPage />
+              ) : activeModule === 'tasks' ? (
+                <TasksPage />
+              ) : activeModule === 'triage' ? (
+                <TriagePage />
+              ) : activeModule === 'documents' ? (
+                <DocumentsPage />
+              ) : activeModule === 'vault' ? (
+                <VaultPage status={status} />
+              ) : activeModule === 'settings' ? (
+                <SettingsPage status={status} onStatusChanged={onStatusChanged} />
+              ) : (
+                <PlannedModuleView module={currentModuleDef} />
+              )}
+            </Suspense>
           </main>
         </div>
       </div>
@@ -376,7 +424,7 @@ export function AppShell({
         </div>
         <div className="flex items-center gap-3">
           <span>Tema: {status.theme}</span>
-          <span>v{status.appVersion} • Fase 2</span>
+          <span>v{status.appVersion} • Fase 3</span>
         </div>
       </footer>
 

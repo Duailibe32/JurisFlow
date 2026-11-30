@@ -21,8 +21,13 @@ export default defineConfig({
     },
     build: {
       rollupOptions: {
+        input: {
+          index: resolve('src/main/index.ts'),
+          'ocr.worker': resolve('src/workers/ocr.worker.ts'),
+        },
         output: {
           format: 'cjs',
+          entryFileNames: '[name].js',
         },
       },
     },

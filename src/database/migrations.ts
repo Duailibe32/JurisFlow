@@ -339,6 +339,167 @@ export const PHASE1_MIGRATIONS: readonly MigrationDefinition[] = [
       CREATE INDEX IF NOT EXISTS idx_task_checklists_card ON task_checklists(card_id);
     `,
   },
+  {
+    version: '0003',
+    name: 'phase3_documents_triage_checklists',
+    sql: `
+      CREATE TABLE IF NOT EXISTS import_batches (
+        id TEXT PRIMARY KEY NOT NULL,
+        source_type TEXT NOT NULL DEFAULT 'drag_drop',
+        total_files INTEGER NOT NULL DEFAULT 0,
+        processed_files INTEGER NOT NULL DEFAULT 0,
+        pending_review_files INTEGER NOT NULL DEFAULT 0,
+        failed_files INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'running',
+        started_by TEXT REFERENCES users(id),
+        started_at TEXT NOT NULL,
+        finished_at TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS documents (
+        id TEXT PRIMARY KEY NOT NULL,
+        import_batch_id TEXT REFERENCES import_batches(id),
+        original_filename TEXT NOT NULL,
+        mime_type TEXT NOT NULL,
+        extension TEXT NOT NULL,
+        byte_size INTEGER NOT NULL,
+        sha256 TEXT NOT NULL,
+        vault_original_relpath TEXT NOT NULL,
+        is_encrypted INTEGER NOT NULL DEFAULT 1,
+        has_digital_signature INTEGER NOT NULL DEFAULT 0,
+        has_searchable_text INTEGER NOT NULL DEFAULT 0,
+        page_count INTEGER NOT NULL DEFAULT 1,
+        status TEXT NOT NULL DEFAULT 'received',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_documents_sha256 ON documents(sha256);
+      CREATE INDEX IF NOT EXISTS idx_documents_status ON documents(status);
+
+      CREATE TABLE IF NOT EXISTS document_versions (
+        id TEXT PRIMARY KEY NOT NULL,
+        document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+        version_number INTEGER NOT NULL DEFAULT 1,
+        version_kind TEXT NOT NULL DEFAULT 'original',
+        vault_relpath TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        byte_size INTEGER NOT NULL,
+        preserves_signature INTEGER NOT NULL DEFAULT 1,
+        notes TEXT NOT NULL DEFAULT '',
+        created_by TEXT REFERENCES users(id),
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_document_versions_doc ON document_versions(document_id);
+
+      CREATE TABLE IF NOT EXISTS ocr_results (
+        id TEXT PRIMARY KEY NOT NULL,
+        document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+        engine TEXT NOT NULL,
+        language TEXT NOT NULL DEFAULT 'por',
+        full_text TEXT NOT NULL DEFAULT '',
+        pages_json TEXT NOT NULL DEFAULT '[]',
+        avg_confidence INTEGER NOT NULL DEFAULT 0,
+        processing_ms INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_ocr_results_doc ON ocr_results(document_id);
+
+      CREATE TABLE IF NOT EXISTS document_classifications (
+        id TEXT PRIMARY KEY NOT NULL,
+        document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+        suggested_doc_type TEXT NOT NULL,
+        confirmed_doc_type TEXT,
+        confidence INTEGER NOT NULL DEFAULT 0,
+        extracted_entities_json TEXT NOT NULL DEFAULT '[]',
+        candidate_holders_json TEXT NOT NULL DEFAULT '[]',
+        is_ambiguous INTEGER NOT NULL DEFAULT 0,
+        ambiguity_reason TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_doc_classifications_doc ON document_classifications(document_id);
+
+      CREATE TABLE IF NOT EXISTS review_queue (
+        id TEXT PRIMARY KEY NOT NULL,
+        document_id TEXT NOT NULL UNIQUE REFERENCES documents(id) ON DELETE CASCADE,
+        import_batch_id TEXT REFERENCES import_batches(id),
+        suggested_client_id TEXT REFERENCES clients(id),
+        suggested_case_id TEXT REFERENCES legal_cases(id),
+        suggested_area_id TEXT REFERENCES legal_areas(id),
+        suggested_subfolder_code TEXT NOT NULL DEFAULT '05',
+        suggested_filename TEXT NOT NULL,
+        duplicate_of_document_id TEXT,
+        warnings_json TEXT NOT NULL DEFAULT '[]',
+        review_status TEXT NOT NULL DEFAULT 'pending',
+        reviewed_by TEXT REFERENCES users(id),
+        reviewed_at TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_review_queue_status ON review_queue(review_status);
+
+      CREATE TABLE IF NOT EXISTS document_links (
+        id TEXT PRIMARY KEY NOT NULL,
+        document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+        client_id TEXT REFERENCES clients(id),
+        case_id TEXT REFERENCES legal_cases(id),
+        process_id TEXT REFERENCES processes(id),
+        legal_area_id TEXT REFERENCES legal_areas(id),
+        subfolder_code TEXT NOT NULL DEFAULT '05',
+        standardized_name TEXT NOT NULL,
+        is_primary INTEGER NOT NULL DEFAULT 1,
+        linked_by TEXT REFERENCES users(id),
+        created_at TEXT NOT NULL,
+        deleted_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_document_links_client_case ON document_links(client_id, case_id);
+      CREATE INDEX IF NOT EXISTS idx_document_links_doc ON document_links(document_id);
+
+      CREATE TABLE IF NOT EXISTS checklist_templates (
+        id TEXT PRIMARY KEY NOT NULL,
+        legal_area_id TEXT NOT NULL REFERENCES legal_areas(id),
+        demand_type TEXT NOT NULL,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        is_system INTEGER NOT NULL DEFAULT 1,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS checklist_items (
+        id TEXT PRIMARY KEY NOT NULL,
+        template_id TEXT NOT NULL REFERENCES checklist_templates(id) ON DELETE CASCADE,
+        item_kind TEXT NOT NULL DEFAULT 'document',
+        doc_type_code TEXT NOT NULL DEFAULT 'desconhecido',
+        title TEXT NOT NULL,
+        requirement_level TEXT NOT NULL DEFAULT 'suggested',
+        sort_order INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS idx_checklist_items_tpl ON checklist_items(template_id);
+
+      CREATE TABLE IF NOT EXISTS case_checklists (
+        id TEXT PRIMARY KEY NOT NULL,
+        case_id TEXT NOT NULL UNIQUE REFERENCES legal_cases(id) ON DELETE CASCADE,
+        template_id TEXT REFERENCES checklist_templates(id),
+        completion_percent INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_case_checklists_case ON case_checklists(case_id);
+
+      CREATE TABLE IF NOT EXISTS case_checklist_items (
+        id TEXT PRIMARY KEY NOT NULL,
+        case_checklist_id TEXT NOT NULL REFERENCES case_checklists(id) ON DELETE CASCADE,
+        checklist_item_id TEXT REFERENCES checklist_items(id),
+        title TEXT NOT NULL,
+        doc_type_code TEXT NOT NULL DEFAULT 'desconhecido',
+        requirement_level TEXT NOT NULL DEFAULT 'suggested',
+        status TEXT NOT NULL DEFAULT 'missing',
+        linked_document_id TEXT REFERENCES documents(id),
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_case_checklist_items_cc ON case_checklist_items(case_checklist_id);
+    `,
+  },
 ];
 
 export interface MigrationRunResult {

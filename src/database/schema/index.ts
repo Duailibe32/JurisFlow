@@ -412,3 +412,218 @@ export const taskChecklists = sqliteTable(
     index('idx_task_checklists_card').on(table.cardId),
   ],
 );
+
+// === FASE 3: Documentos Inteligentes, Triagem, OCR e Checklists ===
+
+export const importBatches = sqliteTable('import_batches', {
+  id: text('id').primaryKey(),
+  sourceType: text('source_type').notNull().default('drag_drop'),
+  totalFiles: integer('total_files').notNull().default(0),
+  processedFiles: integer('processed_files').notNull().default(0),
+  pendingReviewFiles: integer('pending_review_files').notNull().default(0),
+  failedFiles: integer('failed_files').notNull().default(0),
+  status: text('status').notNull().default('running'),
+  startedBy: text('started_by').references(() => users.id),
+  startedAt: text('started_at').notNull(),
+  finishedAt: text('finished_at'),
+});
+
+export const documents = sqliteTable(
+  'documents',
+  {
+    id: text('id').primaryKey(),
+    importBatchId: text('import_batch_id').references(() => importBatches.id),
+    originalFilename: text('original_filename').notNull(),
+    mimeType: text('mime_type').notNull(),
+    extension: text('extension').notNull(),
+    byteSize: integer('byte_size').notNull(),
+    sha256: text('sha256').notNull(),
+    vaultOriginalRelpath: text('vault_original_relpath').notNull(),
+    isEncrypted: integer('is_encrypted', { mode: 'boolean' }).notNull().default(true),
+    hasDigitalSignature: integer('has_digital_signature', { mode: 'boolean' })
+      .notNull()
+      .default(false),
+    hasSearchableText: integer('has_searchable_text', { mode: 'boolean' })
+      .notNull()
+      .default(false),
+    pageCount: integer('page_count').notNull().default(1),
+    status: text('status').notNull().default('received'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    deletedAt: text('deleted_at'),
+  },
+  (table) => [
+    index('idx_documents_sha256').on(table.sha256),
+    index('idx_documents_status').on(table.status),
+  ],
+);
+
+export const documentVersions = sqliteTable(
+  'document_versions',
+  {
+    id: text('id').primaryKey(),
+    documentId: text('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    versionNumber: integer('version_number').notNull().default(1),
+    versionKind: text('version_kind').notNull().default('original'),
+    vaultRelpath: text('vault_relpath').notNull(),
+    sha256: text('sha256').notNull(),
+    byteSize: integer('byte_size').notNull(),
+    preservesSignature: integer('preserves_signature', { mode: 'boolean' })
+      .notNull()
+      .default(true),
+    notes: text('notes').notNull().default(''),
+    createdBy: text('created_by').references(() => users.id),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('idx_document_versions_doc').on(table.documentId)],
+);
+
+export const ocrResults = sqliteTable(
+  'ocr_results',
+  {
+    id: text('id').primaryKey(),
+    documentId: text('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    engine: text('engine').notNull(),
+    language: text('language').notNull().default('por'),
+    fullText: text('full_text').notNull().default(''),
+    pagesJson: text('pages_json').notNull().default('[]'),
+    avgConfidence: integer('avg_confidence').notNull().default(0),
+    processingMs: integer('processing_ms').notNull().default(0),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('idx_ocr_results_doc').on(table.documentId)],
+);
+
+export const documentClassifications = sqliteTable(
+  'document_classifications',
+  {
+    id: text('id').primaryKey(),
+    documentId: text('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    suggestedDocType: text('suggested_doc_type').notNull(),
+    confirmedDocType: text('confirmed_doc_type'),
+    confidence: integer('confidence').notNull().default(0),
+    extractedEntitiesJson: text('extracted_entities_json').notNull().default('[]'),
+    candidateHoldersJson: text('candidate_holders_json').notNull().default('[]'),
+    isAmbiguous: integer('is_ambiguous', { mode: 'boolean' }).notNull().default(false),
+    ambiguityReason: text('ambiguity_reason').notNull().default(''),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('idx_doc_classifications_doc').on(table.documentId)],
+);
+
+export const reviewQueue = sqliteTable(
+  'review_queue',
+  {
+    id: text('id').primaryKey(),
+    documentId: text('document_id')
+      .notNull()
+      .unique()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    importBatchId: text('import_batch_id').references(() => importBatches.id),
+    suggestedClientId: text('suggested_client_id').references(() => clients.id),
+    suggestedCaseId: text('suggested_case_id').references(() => legalCases.id),
+    suggestedAreaId: text('suggested_area_id').references(() => legalAreas.id),
+    suggestedSubfolderCode: text('suggested_subfolder_code').notNull().default('05'),
+    suggestedFilename: text('suggested_filename').notNull(),
+    duplicateOfDocumentId: text('duplicate_of_document_id'),
+    warningsJson: text('warnings_json').notNull().default('[]'),
+    reviewStatus: text('review_status').notNull().default('pending'),
+    reviewedBy: text('reviewed_by').references(() => users.id),
+    reviewedAt: text('reviewed_at'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('idx_review_queue_status').on(table.reviewStatus)],
+);
+
+export const documentLinks = sqliteTable(
+  'document_links',
+  {
+    id: text('id').primaryKey(),
+    documentId: text('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    clientId: text('client_id').references(() => clients.id),
+    caseId: text('case_id').references(() => legalCases.id),
+    processId: text('process_id').references(() => processes.id),
+    legalAreaId: text('legal_area_id').references(() => legalAreas.id),
+    subfolderCode: text('subfolder_code').notNull().default('05'),
+    standardizedName: text('standardized_name').notNull(),
+    isPrimary: integer('is_primary', { mode: 'boolean' }).notNull().default(true),
+    linkedBy: text('linked_by').references(() => users.id),
+    createdAt: text('created_at').notNull(),
+    deletedAt: text('deleted_at'),
+  },
+  (table) => [
+    index('idx_document_links_client_case').on(table.clientId, table.caseId),
+    index('idx_document_links_doc').on(table.documentId),
+  ],
+);
+
+export const checklistTemplates = sqliteTable('checklist_templates', {
+  id: text('id').primaryKey(),
+  legalAreaId: text('legal_area_id')
+    .notNull()
+    .references(() => legalAreas.id),
+  demandType: text('demand_type').notNull(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  isSystem: integer('is_system', { mode: 'boolean' }).notNull().default(true),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export const checklistItems = sqliteTable(
+  'checklist_items',
+  {
+    id: text('id').primaryKey(),
+    templateId: text('template_id')
+      .notNull()
+      .references(() => checklistTemplates.id, { onDelete: 'cascade' }),
+    itemKind: text('item_kind').notNull().default('document'),
+    docTypeCode: text('doc_type_code').notNull().default('desconhecido'),
+    title: text('title').notNull(),
+    requirementLevel: text('requirement_level').notNull().default('suggested'),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (table) => [index('idx_checklist_items_tpl').on(table.templateId)],
+);
+
+export const caseChecklists = sqliteTable(
+  'case_checklists',
+  {
+    id: text('id').primaryKey(),
+    caseId: text('case_id')
+      .notNull()
+      .unique()
+      .references(() => legalCases.id, { onDelete: 'cascade' }),
+    templateId: text('template_id').references(() => checklistTemplates.id),
+    completionPercent: integer('completion_percent').notNull().default(0),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [index('idx_case_checklists_case').on(table.caseId)],
+);
+
+export const caseChecklistItems = sqliteTable(
+  'case_checklist_items',
+  {
+    id: text('id').primaryKey(),
+    caseChecklistId: text('case_checklist_id')
+      .notNull()
+      .references(() => caseChecklists.id, { onDelete: 'cascade' }),
+    checklistItemId: text('checklist_item_id').references(() => checklistItems.id),
+    title: text('title').notNull(),
+    docTypeCode: text('doc_type_code').notNull().default('desconhecido'),
+    requirementLevel: text('requirement_level').notNull().default('suggested'),
+    status: text('status').notNull().default('missing'),
+    linkedDocumentId: text('linked_document_id').references(() => documents.id),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [index('idx_case_checklist_items_cc').on(table.caseChecklistId)],
+);

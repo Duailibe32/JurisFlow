@@ -51,6 +51,11 @@ export function ClientDetailView({
     queryFn: () => unwrapIpc(window.jurisflow.tasks.list({ clientId })),
   });
 
+  const documentsQuery = useQuery({
+    queryKey: ['documents-list', { clientId }],
+    queryFn: () => unwrapIpc(window.jurisflow.documents.list({ clientId })),
+  });
+
   const client = clientQuery.data;
 
   if (!client) {
@@ -71,7 +76,7 @@ export function ClientDetailView({
     { id: 'cases', label: `Casos (${casesQuery.data?.length ?? 0})` },
     { id: 'processes', label: `Processos (${processesQuery.data?.length ?? 0})` },
     { id: 'tasks', label: `Pendências (${tasksQuery.data?.length ?? 0})` },
-    { id: 'documents', label: 'Documentos (F3)' },
+    { id: 'documents', label: `Documentos (${documentsQuery.data?.length ?? 0})` },
     { id: 'deadlines', label: 'Prazos (F4)' },
     { id: 'financial', label: 'Financeiro (F7)' },
     { id: 'history', label: 'Histórico' },
@@ -335,17 +340,45 @@ export function ClientDetailView({
         </Card>
       )}
 
-      {(tab === 'documents' || tab === 'deadlines' || tab === 'financial') && (
+      {tab === 'documents' && (
+        <Card>
+          <CardHeader className="flex items-center justify-between">
+            <span className="text-xs font-semibold">Documentos do Cliente</span>
+            <Button size="sm" variant="outline" onClick={() => onNavigate('documents')}>
+              Abrir Central de Documentos
+            </Button>
+          </CardHeader>
+          <CardContent className="divide-y divide-[var(--border-subtle)] p-0">
+            {(documentsQuery.data ?? []).length === 0 ? (
+              <div className="p-4 text-xs text-[var(--text-secondary)]">
+                Nenhum documento vinculado a este cliente ainda.
+              </div>
+            ) : (
+              (documentsQuery.data ?? []).map((d) => (
+                <div key={d.id} className="p-3 text-xs flex items-center justify-between">
+                  <div>
+                    <div className="font-medium">{d.standardizedName}</div>
+                    <div className="text-[11px] text-[var(--text-secondary)]">
+                      {d.legalAreaName ?? 'Geral'} • Subpasta {d.subfolderCode} • {d.pageCount} pág.
+                    </div>
+                  </div>
+                  <Badge variant={d.hasDigitalSignature ? 'accent' : 'neutral'}>
+                    {d.hasDigitalSignature ? 'Assinado' : d.extension.toUpperCase()}
+                  </Badge>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {(tab === 'deadlines' || tab === 'financial') && (
         <Card>
           <CardContent className="p-6 flex items-center gap-3 text-xs text-[var(--text-secondary)]">
             <Clock3 className="h-5 w-5 shrink-0" />
             <div>
               Esta aba será alimentada automaticamente quando o módulo correspondente (
-              {tab === 'documents'
-                ? 'Fase 3 — Documentos e Triagem'
-                : tab === 'deadlines'
-                  ? 'Fase 4 — Central de Prazos'
-                  : 'Fase 7 — Financeiro'}
+              {tab === 'deadlines' ? 'Fase 4 — Central de Prazos' : 'Fase 7 — Financeiro'}
               ) for ativado.
             </div>
           </CardContent>

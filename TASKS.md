@@ -42,16 +42,16 @@ Cada tarefa abaixo possui escopo pequeno e critério objetivo de verificação.
 ---
 
 ## FASE 3 — Documentos Inteligentes (MVP — Prioridade Máxima)
-- [ ] `F3-01` Cofre Imutável (`VaultService`) com armazenamento por UUID/SHA-256 cifrado, preservação de originais e Lixeira recuperável.
-- [ ] `F3-02` Central de Importação (drag-and-drop Windows, múltiplos arquivos, pastas e pasta monitorada opcional) com máquina de estados recuperável.
-- [ ] `F3-03` Worker OCR (`UtilityProcess` + `tesseract.js` + `por.traineddata`) e extração de texto para PDF pesquisável, DOCX (`mammoth`) e TXT.
-- [ ] `F3-04` Motor de Classificação e Extração (`core/triage`): 30 tipos documentais, detecção de múltiplos titulares/CPFs, confiança e proteção contra auto-vínculo arriscado.
-- [ ] `F3-05` Fila Visual de Revisão Humana (`review_queue`): pré-visualização lado a lado, origem das extrações, duplicatas, aprovação em lote e reprocessamento.
-- [ ] `F3-06` Organização Automática (`Área -> Cliente -> Caso -> 01..10`), padronização de nomes e Exportador para pastas reais do Windows (`Abrir no Explorador`).
-- [ ] `F3-07` Checklists Inteligentes editáveis (19 modelos iniciais), atualização automática pós-aprovação, `%` de completude e gerador de mensagem de documentos faltantes.
-- [ ] `F3-08` Central de Manipulação de PDF (`pdfjs-dist` + `pdf-lib`): visualizar, unir, dividir, extrair, reordenar, girar, imagens->PDF, comprimir, numerar, capa, índice, marcadores, PDF pesquisável, verificação de assinatura digital e tarja definitiva verificada.
-- [ ] `F3-09` Montador de Dossiês drag-and-drop (presets + divisão por tamanho máximo em MB + pacote ZIP seguro).
-- [ ] `F3-10` Testes completos da Fase 3 (incluindo documentos corrompidos, múltiplos titulares, assinados e recuperação de lote interrompido).
+- [x] `F3-01` Cofre Imutável (`VaultService`) com armazenamento por UUID/SHA-256 cifrado, preservação de originais e Lixeira recuperável. *(Evidência: `src/services/vaultService.ts`, `src/renderer/src/features/vault/VaultPage.tsx`, `documents-triage-pdf.test.ts`)*
+- [x] `F3-02` Central de Importação (drag-and-drop Windows, múltiplos arquivos, pastas e pasta monitorada opcional) com máquina de estados recuperável. *(Evidência: `src/renderer/src/features/inbox/InboxPage.tsx`, `src/services/watchedFolderService.ts`, `TriageService.recoverInterruptedBatches`)*
+- [x] `F3-03` Worker OCR (`UtilityProcess` + `tesseract.js` + `por.traineddata`) e extração de texto para PDF pesquisável, DOCX (`mammoth`) e TXT. *(Evidência: `src/workers/ocr.worker.ts`, `src/services/ocrService.ts`, `src/services/ocrRunner.ts`, `@tesseract.js-data/por`)*
+- [x] `F3-04` Motor de Classificação e Extração (`core/triage`): 30 tipos documentais, detecção de múltiplos titulares/CPFs, confiança e proteção contra auto-vínculo arriscado. *(Evidência: `src/core/triage/documentTypes.ts`, `src/core/triage/classifier.ts`, `triageClassifier.test.ts`)*
+- [x] `F3-05` Fila Visual de Revisão Humana (`review_queue`): pré-visualização lado a lado, origem das extrações, duplicatas, aprovação em lote e reprocessamento. *(Evidência: `src/modules/triageService.ts`, `src/renderer/src/features/triage/TriagePage.tsx`, `PdfViewer.tsx`)*
+- [x] `F3-06` Organização Automática (`Área -> Cliente -> Caso -> 01..10`), padronização de nomes e Exportador para pastas reais do Windows (`Abrir no Explorador`). *(Evidência: `src/modules/documentsService.ts`, `DocumentsPage.tsx`, `ClientDetailView.tsx`, `IPC SYSTEM_OPEN_FOLDER`)*
+- [x] `F3-07` Checklists Inteligentes editáveis (19 modelos iniciais), atualização automática pós-aprovação, `%` de completude e gerador de mensagem de documentos faltantes. *(Evidência: `src/database/seed.ts`, `src/modules/checklistsService.ts`, `documents-triage-pdf.test.ts`)*
+- [x] `F3-08` Central de Manipulação de PDF (`pdfjs-dist` + `pdf-lib`): visualizar, unir, dividir, extrair, reordenar, girar, imagens->PDF, comprimir, numerar, capa, índice, marcadores, PDF pesquisável, verificação de assinatura digital e tarja definitiva verificada. *(Evidência: `src/services/pdfService.ts`, `PdfViewer.tsx`, `documents-triage-pdf.test.ts`)*
+- [x] `F3-09` Montador de Dossiês drag-and-drop (presets + divisão por tamanho máximo em MB + pacote ZIP seguro). *(Evidência: `PdfService.buildDossier`, `PdfService.createZipPackage` via `yazl`, `DocumentsPage.tsx`)*
+- [x] `F3-10` Testes completos da Fase 3 (incluindo documentos corrompidos, múltiplos titulares, assinados e recuperação de lote interrompido). *(Evidência: `tests/unit/triageClassifier.test.ts` + `tests/integration/documents-triage-pdf.test.ts`, 9/9 arquivos e 21/21 testes passando)*
 
 ---
 

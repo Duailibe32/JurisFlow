@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import {
   IPC_CHANNELS,
   type AppSettingsDto,
@@ -41,6 +41,19 @@ import type {
   MyDaySummaryDto,
   TaskDto,
 } from '@shared/schemas/kanban';
+import type {
+  CaseChecklistDto,
+  ChecklistTemplateDto,
+  DocumentItemDto,
+  DocumentPreviewDto,
+  DocumentVersionDto,
+  DossierResultDto,
+  FolderExportResultDto,
+  ImportBatchSummaryDto,
+  RedactionResultDto,
+  ReviewDetailDto,
+  ReviewQueueItemDto,
+} from '@shared/schemas/documents';
 
 const api = {
   system: {
@@ -50,6 +63,14 @@ const api = {
       ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_SELECT_DIRECTORY, { defaultPath }),
     selectImageFile: (): Promise<IpcResponse<string | null>> =>
       ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_SELECT_IMAGE),
+    selectImportFiles: (): Promise<IpcResponse<string[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_SELECT_IMPORT_FILES),
+    openFolder: (folderPath: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_OPEN_FOLDER, { folderPath }),
+    getFilePaths: (files: ArrayLike<File>): string[] =>
+      Array.from(files)
+        .map((f) => webUtils.getPathForFile(f))
+        .filter((p) => Boolean(p)),
     checkCloudPath: (path: string): Promise<IpcResponse<CloudPathCheckDto>> =>
       ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_CHECK_CLOUD_PATH, { path }),
     setTheme: (theme: ThemeMode): Promise<IpcResponse<ThemeMode>> =>
@@ -300,6 +321,134 @@ const api = {
       ipcRenderer.invoke(IPC_CHANNELS.DASHBOARD_SAVE_WIDGETS, prefs),
     getMyDay: (): Promise<IpcResponse<MyDaySummaryDto>> =>
       ipcRenderer.invoke(IPC_CHANNELS.MY_DAY_SUMMARY),
+  },
+  triage: {
+    importPaths: (input: {
+      paths: string[];
+      sourceType?: 'drag_drop' | 'folder_import' | 'watched_folder';
+    }): Promise<IpcResponse<ImportBatchSummaryDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TRIAGE_IMPORT_PATHS, input),
+    listQueue: (
+      status: 'pending' | 'all' | 'approved' | 'rejected' = 'pending',
+    ): Promise<IpcResponse<ReviewQueueItemDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TRIAGE_QUEUE_LIST, { status }),
+    getDetail: (reviewId: string): Promise<IpcResponse<ReviewDetailDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TRIAGE_QUEUE_DETAIL, { reviewId }),
+    approve: (input: {
+      reviewId: string;
+      docTypeCode: string;
+      clientId: string;
+      caseId: string | null;
+      legalAreaId: string;
+      subfolderCode: string;
+      standardizedName: string;
+      processId?: string | null;
+    }): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TRIAGE_APPROVE, input),
+    batchApprove: (
+      reviewIds: string[],
+    ): Promise<IpcResponse<{ approvedCount: number; skippedIds: string[] }>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TRIAGE_BATCH_APPROVE, { reviewIds }),
+    reject: (reviewId: string, reason?: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TRIAGE_REJECT, { reviewId, reason }),
+    reprocess: (reviewId: string): Promise<IpcResponse<ReviewDetailDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TRIAGE_REPROCESS, { reviewId }),
+    getWatchedFolder: (): Promise<IpcResponse<string | null>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TRIAGE_WATCHED_GET),
+    setWatchedFolder: (folderPath: string | null): Promise<IpcResponse<string | null>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TRIAGE_WATCHED_SET, { folderPath }),
+  },
+  documents: {
+    list: (filters?: {
+      clientId?: string;
+      caseId?: string;
+      legalAreaId?: string;
+      includeTrashed?: boolean;
+      search?: string;
+    }): Promise<IpcResponse<DocumentItemDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_LIST, filters),
+    preview: (documentId: string): Promise<IpcResponse<DocumentPreviewDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_PREVIEW, { documentId }),
+    versions: (documentId: string): Promise<IpcResponse<DocumentVersionDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_VERSIONS, { documentId }),
+    rename: (documentId: string, newName: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_RENAME, { documentId, newName }),
+    trash: (documentId: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_TRASH, { documentId }),
+    restore: (documentId: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_RESTORE, { documentId }),
+    exportFolders: (input: {
+      targetDir: string;
+      clientId?: string;
+      caseId?: string;
+    }): Promise<IpcResponse<FolderExportResultDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_EXPORT_FOLDERS, input),
+    buildDossier: (input: {
+      documentIds: string[];
+      title: string;
+      preset?:
+        | 'complete'
+        | 'personal'
+        | 'previdenciario'
+        | 'evidence'
+        | 'filing'
+        | 'volumes'
+        | 'zip_package';
+      clientId?: string | null;
+      caseId?: string | null;
+      includeCover?: boolean;
+      includeIndex?: boolean;
+      includePageNumbers?: boolean;
+      maxVolumeSizeMb?: number | null;
+      saveToCaseVault?: boolean;
+      exportTargetDir?: string | null;
+    }): Promise<IpcResponse<DossierResultDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_BUILD_DOSSIER, input),
+    extractOrRotatePdf: (input: {
+      documentId: string;
+      pages: number[];
+      rotationDegrees?: number;
+      outputName: string;
+      saveToVault?: boolean;
+    }): Promise<IpcResponse<{ newDocumentId: string; preservesSignature: boolean }>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_PDF_EXTRACT_ROTATE, input),
+    redactPdf: (input: {
+      documentId: string;
+      redactions: Array<{
+        page: number;
+        xRatio: number;
+        yRatio: number;
+        widthRatio: number;
+        heightRatio: number;
+      }>;
+      outputName: string;
+    }): Promise<IpcResponse<RedactionResultDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_PDF_REDACT, input),
+  },
+  checklists: {
+    listTemplates: (): Promise<IpcResponse<ChecklistTemplateDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CHECKLISTS_TEMPLATES_LIST),
+    getCaseChecklist: (caseId: string): Promise<IpcResponse<CaseChecklistDto | null>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CHECKLISTS_CASE_GET, { caseId }),
+    applyToCase: (caseId: string, templateId: string): Promise<IpcResponse<CaseChecklistDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CHECKLISTS_CASE_APPLY, { caseId, templateId }),
+    toggleItem: (
+      itemId: string,
+      status: 'missing' | 'provided' | 'not_applicable',
+      linkedDocumentId?: string | null,
+    ): Promise<IpcResponse<CaseChecklistDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CHECKLISTS_CASE_TOGGLE_ITEM, {
+        itemId,
+        status,
+        linkedDocumentId,
+      }),
+    addCustomItem: (input: {
+      caseChecklistId: string;
+      title: string;
+      docTypeCode?: string;
+      requirementLevel?: 'suggested' | 'conditional' | 'mandatory_by_user';
+    }): Promise<IpcResponse<CaseChecklistDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CHECKLISTS_CASE_ADD_ITEM, input),
   },
 } as const;
 

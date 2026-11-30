@@ -83,3 +83,12 @@ Todas as escolhas tecnológicas relevantes e bibliotecas adicionais adotadas no 
   1. Persistir `vault-envelope.json` (com escrita atômica) contendo salt/hash `scrypt` e os envelopes cifrados da DEK (por senha, Kit de Recuperação Offline e opcionalmente Windows DPAPI), mantendo `users` sincronizado dentro do SQLite.
   2. Instanciar o Drizzle diretamente via `BetterSQLiteSession` + `BaseSQLiteDatabase` (`drizzle-orm/sqlite-core/db`) sobre a conexão aberta de `better-sqlite3-multiple-ciphers`, evitando dependência duplicada de `better-sqlite3`.
   3. Executar a suíte Vitest através de `scripts/run-vitest.mjs` usando o binário do Electron com `ELECTRON_RUN_AS_NODE=1` para garantir alinhamento exato de ABI nativo entre testes e runtime real.
+
+### ADR-014 — Stack de Documentos Inteligentes Offline, Tarja Definitiva Verificada e Empacotamento ZIP via `yazl`
+- **Status:** Aceita (Fase 3)
+- **Contexto:** O sistema precisa processar OCR em português 100% offline sem requisições a CDNs externos, aplicar tarjas definitivas sem deixar texto selecionável oculto sob retângulos, gerar fontes UTF-8 com acentuação pt-BR em PDFs e gerar pacotes ZIP sem vulnerabilidades em dependências de produção.
+- **Decisão:**
+  1. Adotar `@tesseract.js-data/por` em conjunto com `sharp` (pré-processamento de imagem em escala de cinza/normalização e rasterização) para garantir `por.traineddata.gz` embutido localmente em produção e em testes.
+  2. Adotar `@pdf-lib/fontkit` embutindo fonte TrueType do sistema (`arial.ttf` / `segoeui.ttf` com fallback seguro) para acentuação pt-BR nativa em capas, sumários e numeração de dossiês.
+  3. Implementar `applyVerifiedRedaction` convertendo páginas tarjadas para imagem PNG rasterizada (com retângulos pretos sobrepostos) e executando leitura pós-salvamento via `pdfjs-dist` para validar `verifiedTextRemoved = true`, preservando sempre o arquivo original intacto no cofre.
+  4. Substituir `archiver` por `yazl` para criação de arquivos `.zip` por possuir superfície mínima de dependências (`buffer-crc32` apenas), zerando vulnerabilidades no `npm audit --omit=dev` (eliminando a cadeia `glob` / `minimatch` reportada em `archiver` v7/v8).

@@ -8,12 +8,12 @@ Aplicação desktop profissional para **Windows 10 e Windows 11 (64 bits)** volt
 
 ## Status Atual do Projeto
 
-- **Fase Atual:** Fase 2 — Gestão Jurídica Básica (concluída)
-- **Versão Atual:** `0.2.0-phase2`
-- **Próximo Marco:** Aprovação para iniciar a **Fase 3 — Documentos Inteligentes (Triagem, OCR, Pastas e PDF)**
+- **Fase Atual:** Fase 3 — Documentos Inteligentes (concluída)
+- **Versão Atual:** `0.3.0-phase3`
+- **Próximo Marco:** Aprovação para iniciar a **Fase 4 — Agenda e Prazos**
 
 > [!IMPORTANT]
-> A **Fase 2 (Gestão Jurídica Básica)** está concluída e validada (`typecheck`, `lint`, `vitest` com SQLCipher e `electron-vite build`). Já estão operacionais: Clientes (CPF/CNPJ, duplicidade e conflito de interesses), Casos Jurídicos, Processos Judiciais/Administrativos, Quadros Kanban estilo Trello (`@dnd-kit` + 4 visualizações), Tarefas, Dashboard Executivo real e Meu Dia. Os módulos de Triagem Inteligente/OCR/PDF iniciarão na **Fase 3**.
+> A **Fase 3 (Documentos Inteligentes)** está concluída e validada (`typecheck`, `lint`, `vitest` com SQLCipher + OCR offline `por` + PDF/Dossiês, `electron-vite build` e `npm audit --omit=dev`). Já estão operacionais: Cofre Imutável cifrado (`AES-256-GCM`), Central de Importação (drag-and-drop, pastas e pasta monitorada), OCR offline (`tesseract.js` + `@tesseract.js-data/por`), Motor de Classificação (`30` tipos e detecção de múltiplos titulares), Fila de Revisão Humana, Árvore lógica (`Área -> Cliente -> Caso -> 01..10`) com exportação real no Windows, 19 modelos de Checklists Inteligentes, Manipulação de PDF e Montador de Dossiês + ZIP. A **Agenda e Central de Prazos** iniciarão na **Fase 4**.
 
 ---
 

@@ -43,6 +43,19 @@ import {
   taskCreateSchema,
   taskStatusSchema,
 } from '@shared/schemas/kanban';
+import {
+  addCaseChecklistItemSchema,
+  applyChecklistSchema,
+  approveReviewSchema,
+  batchApproveSchema,
+  buildDossierSchema,
+  exportFoldersSchema,
+  importPathsSchema,
+  pdfExtractPagesSchema,
+  pdfRedactionSchema,
+  rejectReviewSchema,
+  toggleCaseChecklistItemSchema,
+} from '@shared/schemas/documents';
 import { generateRecoveryKey } from '@security/crypto';
 import { detectCloudSyncPath } from '@security/pathGuard';
 import type { SessionManager } from '@security/session';
@@ -56,6 +69,9 @@ import type { ProcessesService } from '@modules/processesService';
 import type { KanbanService } from '@modules/kanbanService';
 import type { TasksService } from '@modules/tasksService';
 import type { DashboardService } from '@modules/dashboardService';
+import type { TriageService } from '@modules/triageService';
+import type { DocumentsService } from '@modules/documentsService';
+import type { ChecklistsService } from '@modules/checklistsService';
 import {
   defineSecureHandler,
   executeSecureHandler,
@@ -75,8 +91,15 @@ export interface MainIpcServices {
   kanbanService: KanbanService;
   tasksService: TasksService;
   dashboardService: DashboardService;
+  triageService: TriageService;
+  documentsService: DocumentsService;
+  checklistsService: ChecklistsService;
   selectDirectory: (defaultPath?: string) => Promise<string | null>;
   selectImageFile: () => Promise<string | null>;
+  selectImportFiles: () => Promise<string[]>;
+  openFolderInExplorer: (folderPath: string) => Promise<void>;
+  getWatchedFolder: () => string | null;
+  setWatchedFolder: (folderPath: string | null) => string | null;
   applyNativeTheme: (theme: 'light' | 'dark' | 'system') => void;
 }
 
@@ -612,6 +635,345 @@ export function createHandlersRegistry(services: MainIpcServices) {
       permission: 'tasks:read',
       schema: emptySchema,
       handler: ({ conn }) => services.dashboardService.getMyDaySummary(requireConn(conn).sqlite),
+    }),
+
+    // === Fase 3: Triagem, Documentos, PDF e Checklists ===
+    [IPC_CHANNELS.SYSTEM_SELECT_IMPORT_FILES]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: emptySchema,
+      handler: async () => services.selectImportFiles(),
+    }),
+    [IPC_CHANNELS.SYSTEM_OPEN_FOLDER]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: z.object({ folderPath: z.string().min(1) }),
+      handler: async ({ input }) => {
+        await services.openFolderInExplorer(input.folderPath);
+        return true;
+      },
+    }),
+    [IPC_CHANNELS.TRIAGE_IMPORT_PATHS]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: importPathsSchema,
+      handler: async ({ input, conn, session, userId }) => {
+        const dek = session.getDekCopy();
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        if (!dek || !vaultRoot) throw new AppError('UNAUTHORIZED', 'Cofre bloqueado.');
+        try {
+          return await services.triageService.importPaths(
+            requireConn(conn).sqlite,
+            dek,
+            vaultRoot,
+            requireUserId(userId),
+            input,
+          );
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.TRIAGE_QUEUE_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: z
+        .object({ status: z.enum(['pending', 'all', 'approved', 'rejected']).default('pending') })
+        .optional(),
+      handler: ({ input, conn }) =>
+        services.triageService.listReviewQueue(
+          requireConn(conn).sqlite,
+          input?.status ?? 'pending',
+        ),
+    }),
+    [IPC_CHANNELS.TRIAGE_QUEUE_DETAIL]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: z.object({ reviewId: z.string().min(1) }),
+      handler: ({ input, conn }) =>
+        services.triageService.getReviewDetail(requireConn(conn).sqlite, input.reviewId),
+    }),
+    [IPC_CHANNELS.TRIAGE_APPROVE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: approveReviewSchema,
+      handler: ({ input, conn, userId }) => {
+        services.triageService.approveReviewItem(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        );
+        return true;
+      },
+    }),
+    [IPC_CHANNELS.TRIAGE_BATCH_APPROVE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: batchApproveSchema,
+      handler: ({ input, conn, userId }) =>
+        services.triageService.batchApproveLowRisk(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.reviewIds,
+        ),
+    }),
+    [IPC_CHANNELS.TRIAGE_REJECT]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: rejectReviewSchema,
+      handler: ({ input, conn, userId }) => {
+        services.triageService.rejectReviewItem(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.reviewId,
+          input.reason,
+        );
+        return true;
+      },
+    }),
+    [IPC_CHANNELS.TRIAGE_REPROCESS]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: z.object({ reviewId: z.string().min(1) }),
+      handler: async ({ input, conn, session, userId }) => {
+        const dek = session.getDekCopy();
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        if (!dek || !vaultRoot) throw new AppError('UNAUTHORIZED', 'Cofre bloqueado.');
+        try {
+          return await services.triageService.reprocessReviewItem(
+            requireConn(conn).sqlite,
+            dek,
+            vaultRoot,
+            requireUserId(userId),
+            input.reviewId,
+          );
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.TRIAGE_WATCHED_GET]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: emptySchema,
+      handler: () => services.getWatchedFolder(),
+    }),
+    [IPC_CHANNELS.TRIAGE_WATCHED_SET]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: z.object({ folderPath: z.string().nullable() }),
+      handler: ({ input }) => services.setWatchedFolder(input.folderPath),
+    }),
+    [IPC_CHANNELS.DOCUMENTS_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: z
+        .object({
+          clientId: z.string().optional(),
+          caseId: z.string().optional(),
+          legalAreaId: z.string().optional(),
+          includeTrashed: z.boolean().optional(),
+          search: z.string().optional(),
+        })
+        .optional(),
+      handler: ({ input, conn }) =>
+        services.documentsService.listDocuments(requireConn(conn).sqlite, input ?? {}),
+    }),
+    [IPC_CHANNELS.DOCUMENTS_PREVIEW]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: z.object({ documentId: z.string().min(1) }),
+      handler: ({ input, conn, session }) => {
+        const dek = session.getDekCopy();
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        if (!dek || !vaultRoot) throw new AppError('UNAUTHORIZED', 'Cofre bloqueado.');
+        try {
+          return services.documentsService.getPreview(
+            requireConn(conn).sqlite,
+            dek,
+            vaultRoot,
+            input.documentId,
+          );
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.DOCUMENTS_VERSIONS]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: z.object({ documentId: z.string().min(1) }),
+      handler: ({ input, conn }) =>
+        services.documentsService.listVersions(requireConn(conn).sqlite, input.documentId),
+    }),
+    [IPC_CHANNELS.DOCUMENTS_RENAME]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: z.object({ documentId: z.string().min(1), newName: z.string().min(1).max(140) }),
+      handler: ({ input, conn, userId }) => {
+        services.documentsService.renameDocument(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.documentId,
+          input.newName,
+        );
+        return true;
+      },
+    }),
+    [IPC_CHANNELS.DOCUMENTS_TRASH]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: z.object({ documentId: z.string().min(1) }),
+      handler: ({ input, conn, userId }) => {
+        services.documentsService.moveToTrash(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.documentId,
+        );
+        return true;
+      },
+    }),
+    [IPC_CHANNELS.DOCUMENTS_RESTORE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: z.object({ documentId: z.string().min(1) }),
+      handler: ({ input, conn, userId }) => {
+        services.documentsService.restoreFromTrash(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.documentId,
+        );
+        return true;
+      },
+    }),
+    [IPC_CHANNELS.DOCUMENTS_EXPORT_FOLDERS]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: exportFoldersSchema,
+      handler: ({ input, conn, session, userId }) => {
+        const dek = session.getDekCopy();
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        if (!dek || !vaultRoot) throw new AppError('UNAUTHORIZED', 'Cofre bloqueado.');
+        try {
+          return services.documentsService.exportFolderStructure(
+            requireConn(conn).sqlite,
+            dek,
+            vaultRoot,
+            requireUserId(userId),
+            input,
+          );
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.DOCUMENTS_BUILD_DOSSIER]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: buildDossierSchema,
+      handler: async ({ input, conn, session, userId }) => {
+        const dek = session.getDekCopy();
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        if (!dek || !vaultRoot) throw new AppError('UNAUTHORIZED', 'Cofre bloqueado.');
+        try {
+          return await services.documentsService.buildDossier(
+            requireConn(conn).sqlite,
+            dek,
+            vaultRoot,
+            requireUserId(userId),
+            input,
+          );
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.DOCUMENTS_PDF_EXTRACT_ROTATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: pdfExtractPagesSchema,
+      handler: async ({ input, conn, session, userId }) => {
+        const dek = session.getDekCopy();
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        if (!dek || !vaultRoot) throw new AppError('UNAUTHORIZED', 'Cofre bloqueado.');
+        try {
+          return await services.documentsService.extractOrRotatePdf(
+            requireConn(conn).sqlite,
+            dek,
+            vaultRoot,
+            requireUserId(userId),
+            input,
+          );
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.DOCUMENTS_PDF_REDACT]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: pdfRedactionSchema,
+      handler: async ({ input, conn, session, userId }) => {
+        const dek = session.getDekCopy();
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        if (!dek || !vaultRoot) throw new AppError('UNAUTHORIZED', 'Cofre bloqueado.');
+        try {
+          return await services.documentsService.applyVerifiedRedaction(
+            requireConn(conn).sqlite,
+            dek,
+            vaultRoot,
+            requireUserId(userId),
+            input,
+          );
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.CHECKLISTS_TEMPLATES_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: emptySchema,
+      handler: ({ conn }) =>
+        services.checklistsService.listTemplates(requireConn(conn).sqlite),
+    }),
+    [IPC_CHANNELS.CHECKLISTS_CASE_GET]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: z.object({ caseId: z.string().min(1) }),
+      handler: ({ input, conn }) =>
+        services.checklistsService.getCaseChecklist(requireConn(conn).sqlite, input.caseId),
+    }),
+    [IPC_CHANNELS.CHECKLISTS_CASE_APPLY]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: applyChecklistSchema,
+      handler: ({ input, conn, userId }) =>
+        services.checklistsService.applyTemplateToCase(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.caseId,
+          input.templateId,
+        ),
+    }),
+    [IPC_CHANNELS.CHECKLISTS_CASE_TOGGLE_ITEM]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: toggleCaseChecklistItemSchema,
+      handler: ({ input, conn }) =>
+        services.checklistsService.toggleItemStatus(
+          requireConn(conn).sqlite,
+          input.itemId,
+          input.status,
+          input.linkedDocumentId,
+        ),
+    }),
+    [IPC_CHANNELS.CHECKLISTS_CASE_ADD_ITEM]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: addCaseChecklistItemSchema,
+      handler: ({ input, conn }) =>
+        services.checklistsService.addCustomItem(requireConn(conn).sqlite, input),
     }),
   };
 }

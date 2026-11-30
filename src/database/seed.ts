@@ -228,7 +228,322 @@ export function runDatabaseSeeds(
         }
       }
     }
+
+    // Seed dos 19 Modelos Editáveis de Checklist (Fase 3)
+    const checklistTable = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='checklist_templates'")
+      .get() as { name: string } | undefined;
+
+    if (checklistTable) {
+      const existingTemplates = sqlite
+        .prepare('SELECT COUNT(*) AS total FROM checklist_templates')
+        .get() as { total: number };
+
+      if (existingTemplates.total === 0) {
+        const areaRows = sqlite.prepare('SELECT id, code FROM legal_areas').all() as Array<{
+          id: string;
+          code: string;
+        }>;
+        const areaMap = new Map(areaRows.map((a) => [a.code, a.id]));
+        const fallbackAreaId = areaRows[0]?.id;
+
+        if (fallbackAreaId) {
+          const insertTpl = sqlite.prepare(`
+            INSERT INTO checklist_templates (id, legal_area_id, demand_type, name, description, is_system, is_active, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?)
+          `);
+          const insertTplItem = sqlite.prepare(`
+            INSERT INTO checklist_items (id, template_id, item_kind, doc_type_code, title, requirement_level, sort_order)
+            VALUES (?, ?, 'document', ?, ?, ?, ?)
+          `);
+
+          for (const tpl of DEFAULT_CHECKLIST_TEMPLATES) {
+            const areaId = areaMap.get(tpl.areaCode) ?? fallbackAreaId;
+            const tplId = crypto.randomUUID();
+            insertTpl.run(
+              tplId,
+              areaId,
+              tpl.demandType,
+              tpl.name,
+              tpl.description,
+              now,
+              now,
+            );
+            tpl.items.forEach((item, idx) => {
+              insertTplItem.run(
+                crypto.randomUUID(),
+                tplId,
+                item.docTypeCode,
+                item.title,
+                item.requirementLevel,
+                idx,
+              );
+            });
+          }
+        }
+      }
+    }
   });
 
   seedTx();
 }
+
+const BASE_PERSONAL_DOCS: Array<{
+  docTypeCode: string;
+  title: string;
+  requirementLevel: 'suggested' | 'conditional' | 'mandatory_by_user';
+}> = [
+  { docTypeCode: 'rg', title: 'Documento de Identidade (RG)', requirementLevel: 'suggested' },
+  { docTypeCode: 'cpf', title: 'Cadastro de Pessoa Física (CPF)', requirementLevel: 'suggested' },
+  {
+    docTypeCode: 'comprovante_residencia',
+    title: 'Comprovante de Residência Atualizado',
+    requirementLevel: 'suggested',
+  },
+  { docTypeCode: 'procuracao', title: 'Procuração Assinada', requirementLevel: 'suggested' },
+  {
+    docTypeCode: 'declaracao_hipossuficiencia',
+    title: 'Declaração de Hipossuficiência',
+    requirementLevel: 'conditional',
+  },
+  {
+    docTypeCode: 'contrato_honorarios',
+    title: 'Contrato de Honorários',
+    requirementLevel: 'suggested',
+  },
+];
+
+const DEFAULT_CHECKLIST_TEMPLATES = [
+  {
+    areaCode: 'previdenciario',
+    demandType: 'aposentadoria_rural',
+    name: 'Aposentadoria Rural',
+    description: 'Checklist sugerido e editável para requerimento de aposentadoria rural.',
+    items: [
+      ...BASE_PERSONAL_DOCS,
+      { docTypeCode: 'cnis', title: 'Extrato CNIS Completo', requirementLevel: 'suggested' },
+      {
+        docTypeCode: 'documentos_rurais',
+        title: 'Documentos Rurais / Autodeclaração / CAF / ITR / Sindicato',
+        requirementLevel: 'suggested',
+      },
+      {
+        docTypeCode: 'certidao_casamento',
+        title: 'Certidão de Casamento ou Nascimento',
+        requirementLevel: 'conditional',
+      },
+    ],
+  },
+  {
+    areaCode: 'previdenciario',
+    demandType: 'aposentadoria_urbana',
+    name: 'Aposentadoria Urbana',
+    description: 'Checklist editável para aposentadoria por idade ou tempo de contribuição urbana.',
+    items: [
+      ...BASE_PERSONAL_DOCS,
+      { docTypeCode: 'cnis', title: 'Extrato CNIS', requirementLevel: 'suggested' },
+      { docTypeCode: 'ctps', title: 'Carteira de Trabalho (CTPS)', requirementLevel: 'suggested' },
+      { docTypeCode: 'processo_administrativo', title: 'Cópia do Processo Administrativo INSS', requirementLevel: 'conditional' },
+    ],
+  },
+  {
+    areaCode: 'previdenciario',
+    demandType: 'beneficio_incapacidade',
+    name: 'Benefícios por Incapacidade',
+    description: 'Auxílio por incapacidade temporária ou aposentadoria por incapacidade permanente.',
+    items: [
+      ...BASE_PERSONAL_DOCS,
+      { docTypeCode: 'cnis', title: 'Extrato CNIS', requirementLevel: 'suggested' },
+      { docTypeCode: 'laudo_medico', title: 'Laudos Médicos com CID e Data de Início', requirementLevel: 'suggested' },
+      { docTypeCode: 'atestado_medico', title: 'Atestados Médicos Recentes', requirementLevel: 'suggested' },
+      { docTypeCode: 'receita_medica', title: 'Receitas e Exames Médicos', requirementLevel: 'conditional' },
+    ],
+  },
+  {
+    areaCode: 'previdenciario',
+    demandType: 'bpc_loas',
+    name: 'BPC / LOAS',
+    description: 'Benefício de Prestação Continuada (Idoso ou Pessoa com Deficiência).',
+    items: [
+      ...BASE_PERSONAL_DOCS,
+      { docTypeCode: 'cnis', title: 'CNIS do Grupo Familiar', requirementLevel: 'suggested' },
+      { docTypeCode: 'laudo_medico', title: 'Laudo Médico (quando PcD)', requirementLevel: 'conditional' },
+      { docTypeCode: 'processo_administrativo', title: 'Comprovante CadÚnico / Processo INSS', requirementLevel: 'suggested' },
+    ],
+  },
+  {
+    areaCode: 'previdenciario',
+    demandType: 'pensao_morte',
+    name: 'Pensão por Morte',
+    description: 'Checklist editável para dependentes em pensão por morte.',
+    items: [
+      ...BASE_PERSONAL_DOCS,
+      { docTypeCode: 'certidao_obito', title: 'Certidão de Óbito do Segurado', requirementLevel: 'suggested' },
+      { docTypeCode: 'certidao_casamento', title: 'Certidão de Casamento ou Provas de União Estável', requirementLevel: 'suggested' },
+      { docTypeCode: 'cnis', title: 'CNIS do Segurado Falecido', requirementLevel: 'suggested' },
+    ],
+  },
+  {
+    areaCode: 'previdenciario',
+    demandType: 'salario_maternidade',
+    name: 'Salário-Maternidade',
+    description: 'Requerimento administrativo ou judicial de salário-maternidade.',
+    items: [
+      ...BASE_PERSONAL_DOCS,
+      { docTypeCode: 'certidao_nascimento', title: 'Certidão de Nascimento da Criança', requirementLevel: 'suggested' },
+      { docTypeCode: 'cnis', title: 'Extrato CNIS / Comprovantes de Contribuição', requirementLevel: 'suggested' },
+      { docTypeCode: 'documentos_rurais', title: 'Documentos Rurais (se segurada especial)', requirementLevel: 'conditional' },
+    ],
+  },
+  {
+    areaCode: 'previdenciario',
+    demandType: 'revisao_beneficio',
+    name: 'Revisão de Benefício',
+    description: 'Revisão de RMI, tempo especial ou inclusão de vínculos.',
+    items: [
+      ...BASE_PERSONAL_DOCS,
+      { docTypeCode: 'cnis', title: 'CNIS e Carta de Concessão', requirementLevel: 'suggested' },
+      { docTypeCode: 'processo_administrativo', title: 'Processo Administrativo Integral (PA)', requirementLevel: 'suggested' },
+    ],
+  },
+  {
+    areaCode: 'consumidor',
+    demandType: 'direito_consumidor_geral',
+    name: 'Direito do Consumidor (Geral)',
+    description: 'Ações consumeristas por falha na prestação de serviços ou vício do produto.',
+    items: [
+      ...BASE_PERSONAL_DOCS,
+      { docTypeCode: 'contrato_geral', title: 'Contrato ou Termo de Adesão', requirementLevel: 'suggested' },
+      { docTypeCode: 'prints_provas', title: 'Protocolos de Atendimento, Prints e E-mails', requirementLevel: 'suggested' },
+    ],
+  },
+  {
+    areaCode: 'consumidor',
+    demandType: 'cobranca_indevida',
+    name: 'Cobrança Indevida',
+    description: 'Repetição de indébito, cancelamento de cobrança e reparação de danos.',
+    items: [
+      ...BASE_PERSONAL_DOCS,
+      { docTypeCode: 'contrato_geral', title: 'Contrato / Fatura Contestada', requirementLevel: 'suggested' },
+      { docTypeCode: 'extrato_bancario', title: 'Comprovantes de Pagamento / Extrato Bancário', requirementLevel: 'suggested' },
+      { docTypeCode: 'prints_provas', title: 'Registros de Reclamação / PROCON', requirementLevel: 'conditional' },
+    ],
+  },
+  {
+    areaCode: 'consumidor',
+    demandType: 'negativacao_indevida',
+    name: 'Negativação Indevida',
+    description: 'Baixa em cadastros de restrição (SPC/Serasa) e indenização.',
+    items: [
+      ...BASE_PERSONAL_DOCS,
+      { docTypeCode: 'prints_provas', title: 'Consulta SPC/Serasa com Data da Inclusão', requirementLevel: 'suggested' },
+      { docTypeCode: 'extrato_bancario', title: 'Comprovante de Quitação ou Inexistência de Débito', requirementLevel: 'conditional' },
+    ],
+  },
+  {
+    areaCode: 'civel',
+    demandType: 'indenizacao',
+    name: 'Ação de Indenização',
+    description: 'Danos materiais, morais ou lucros cessantes.',
+    items: [
+      ...BASE_PERSONAL_DOCS,
+      { docTypeCode: 'prints_provas', title: 'Provas do Fato e do Dano (Fotos, Orçamentos, Prints)', requirementLevel: 'suggested' },
+      { docTypeCode: 'boletim_ocorrencia', title: 'Boletim de Ocorrência (quando aplicável)', requirementLevel: 'conditional' },
+    ],
+  },
+  {
+    areaCode: 'familia',
+    demandType: 'divorcio',
+    name: 'Divórcio',
+    description: 'Divórcio consensual ou litigioso.',
+    items: [
+      ...BASE_PERSONAL_DOCS,
+      { docTypeCode: 'certidao_casamento', title: 'Certidão de Casamento Atualizada', requirementLevel: 'suggested' },
+      { docTypeCode: 'certidao_nascimento', title: 'Certidão de Nascimento dos Filhos (se houver)', requirementLevel: 'conditional' },
+      { docTypeCode: 'contrato_geral', title: 'Relação/Documentos de Bens a Partilhar', requirementLevel: 'conditional' },
+    ],
+  },
+  {
+    areaCode: 'familia',
+    demandType: 'guarda',
+    name: 'Guarda e Convivência',
+    description: 'Regulamentação ou modificação de guarda e visitas.',
+    items: [
+      ...BASE_PERSONAL_DOCS,
+      { docTypeCode: 'certidao_nascimento', title: 'Certidão de Nascimento do Menor', requirementLevel: 'suggested' },
+      { docTypeCode: 'prints_provas', title: 'Comprovantes Escolares, Médicos e Provas de Convívio', requirementLevel: 'conditional' },
+    ],
+  },
+  {
+    areaCode: 'familia',
+    demandType: 'pensao_alimenticia',
+    name: 'Pensão Alimentícia',
+    description: 'Fixação, revisão, exoneração ou execução de alimentos.',
+    items: [
+      ...BASE_PERSONAL_DOCS,
+      { docTypeCode: 'certidao_nascimento', title: 'Certidão de Nascimento do Alimentando', requirementLevel: 'suggested' },
+      { docTypeCode: 'contracheque', title: 'Comprovantes de Renda / Despesas do Menor', requirementLevel: 'suggested' },
+      { docTypeCode: 'sentenca', title: 'Sentença/Acordo Anterior (se revisão/execução)', requirementLevel: 'conditional' },
+    ],
+  },
+  {
+    areaCode: 'familia',
+    demandType: 'inventario',
+    name: 'Inventário e Partilha',
+    description: 'Inventário judicial ou extrajudicial.',
+    items: [
+      ...BASE_PERSONAL_DOCS,
+      { docTypeCode: 'certidao_obito', title: 'Certidão de Óbito do Autor da Herança', requirementLevel: 'suggested' },
+      { docTypeCode: 'certidao_casamento', title: 'Certidões de Casamento/Nascimento dos Herdeiros', requirementLevel: 'suggested' },
+      { docTypeCode: 'extrato_bancario', title: 'Documentos de Imóveis, Veículos e Saldos', requirementLevel: 'suggested' },
+    ],
+  },
+  {
+    areaCode: 'trabalhista',
+    demandType: 'reclamacao_trabalhista',
+    name: 'Reclamação Trabalhista',
+    description: 'Verbas rescisórias, vínculo, horas extras ou insalubridade.',
+    items: [
+      ...BASE_PERSONAL_DOCS,
+      { docTypeCode: 'ctps', title: 'Carteira de Trabalho (Física ou Digital)', requirementLevel: 'suggested' },
+      { docTypeCode: 'contracheque', title: 'Contracheques / Holerites e TRCT', requirementLevel: 'suggested' },
+      { docTypeCode: 'extrato_fgts', title: 'Extrato Analítico do FGTS', requirementLevel: 'suggested' },
+      { docTypeCode: 'prints_provas', title: 'Mensagens, Cartões de Ponto e Testemunhas', requirementLevel: 'conditional' },
+    ],
+  },
+  {
+    areaCode: 'criminal',
+    demandType: 'defesa_criminal',
+    name: 'Defesa Criminal',
+    description: 'Inquérito policial, audiência de custódia ou ação penal.',
+    items: [
+      ...BASE_PERSONAL_DOCS,
+      { docTypeCode: 'boletim_ocorrencia', title: 'Boletim de Ocorrência / Auto de Prisão', requirementLevel: 'suggested' },
+      { docTypeCode: 'intimacao', title: 'Mandado / Citação / Intimação', requirementLevel: 'conditional' },
+      { docTypeCode: 'decisao', title: 'Cópia Integral dos Autos / Decisões', requirementLevel: 'suggested' },
+    ],
+  },
+  {
+    areaCode: 'administrativo',
+    demandType: 'processo_administrativo',
+    name: 'Processo Administrativo',
+    description: 'Defesas, sindicâncias e requerimentos em órgãos públicos.',
+    items: [
+      ...BASE_PERSONAL_DOCS,
+      { docTypeCode: 'processo_administrativo', title: 'Cópia do Processo Administrativo / Notificação', requirementLevel: 'suggested' },
+      { docTypeCode: 'prints_provas', title: 'Provas Documentais e Pareceres', requirementLevel: 'conditional' },
+    ],
+  },
+  {
+    areaCode: 'militar',
+    demandType: 'direito_militar',
+    name: 'Direito Militar',
+    description: 'Reforma, pensão militar, promoção ou sindicância disciplinar.',
+    items: [
+      ...BASE_PERSONAL_DOCS,
+      { docTypeCode: 'contracheque', title: 'Contracheques / Ficha Financeira Militar', requirementLevel: 'suggested' },
+      { docTypeCode: 'laudo_medico', title: 'Ata de Inspeção de Saúde / Laudos', requirementLevel: 'conditional' },
+      { docTypeCode: 'processo_administrativo', title: 'Boletim Interno / Folha de Alterações', requirementLevel: 'suggested' },
+    ],
+  },
+];

@@ -53,6 +53,22 @@
 
 ---
 
+## Fase 3 — Documentos Inteligentes (30/11/2026)
+
+| Verificação / Comando | Resultado Real Observado |
+|---|---|
+| `npm run typecheck` | Exit code `0` (`tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json`). |
+| `npm run lint` | Exit code `0` (ESLint 10, 0 erros e 0 warnings). |
+| `npm run test` (`node scripts/run-vitest.mjs run`) | Exit code `0` — **9/9 arquivos passaram, 21/21 testes passaram** (`pathGuard.test.ts` 3, `brazilianValidators.test.ts` 3, `rbac.test.ts` 2, `triageClassifier.test.ts` 5, `crypto.test.ts` 3, `ipc-security.test.ts` 1, `legal-management.test.ts` 1, `database-and-auth.test.ts` 2, `documents-triage-pdf.test.ts` 1 — incluindo OCR PNG pt-BR offline real via `@tesseract.js-data/por`). |
+| `npm run build` (`electron-vite build`) | Exit code `0` — Main (`out/main/index.js` `337.65 kB`, `out/main/ocr.worker.js` `0.62 kB`), Preload (`out/preload/index.cjs` `13.19 kB`), Renderer com *code-splitting* (`index-*.js` `872.63 kB`, `PdfViewer-*.js` `814.73 kB`, `KanbanPage-*.js` `139.66 kB`, `DocumentsPage-*.js` `38.21 kB`, `TriagePage-*.js` `24.53 kB`, `pdf.worker.min-*.mjs` `1.271,91 kB`). |
+| `npm audit --omit=dev` | Exit code `0` — **0 vulnerabilidades** em dependências de produção (após adoção de `yazl`). |
+
+### Observações Honestamente Registradas
+- O pipeline completo de Fase 3 (importação, falha por magic bytes corrompidos, deduplicação SHA-256, OCR offline `tesseract_por` em PNG, bloqueio de múltiplos CPFs/titulares, revisão humana, atualização automática do checklist previdenciário, exportação de pastas Windows, dossiês com aviso de assinatura digital, pacote ZIP, tarja definitiva verificada e recuperação de lote interrompido) foi validado em teste de integração contra SQLCipher e sistema de arquivos temporário (`os.tmpdir()`).
+- A abertura visual interativa via Playwright Electron continua prevista para o Cenário Integrado da Fase 5/9.
+
+---
+
 ## Template para Próximas Fases
 ```markdown
 ## Fase X — <Nome> (DD/MM/AAAA)
