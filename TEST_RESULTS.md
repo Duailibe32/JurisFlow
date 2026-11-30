@@ -84,6 +84,22 @@
 
 ---
 
+## Fase 5 — Segurança Operacional & Validação MVP (30/11/2026)
+
+| Verificação / Comando | Resultado Real Observado |
+|---|---|
+| `npm run typecheck` | Exit code `0` (`tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json`). |
+| `npm run lint` | Exit code `0` (ESLint 10, 0 erros e 0 warnings). |
+| `npm run test` (`node scripts/run-vitest.mjs run`) | Exit code `0` — **13/13 arquivos passaram, 29/29 testes passaram** (`8.60s`), incluindo `rbac-and-audit-hardening.test.ts` (auditoria RBAC dos 6 perfis em todos os canais IPC + adulteração `audit_logs` + adulteração `.jfbackup`) e `mvp-integrated-scenario.test.ts` (fluxo completo Antônio Duailibe & Vanessa Lima da Seção 42 + backup + restauração limpa via Kit Offline). |
+| `npm run build` (`electron-vite build`) | Exit code `0` — Main (`out/main/index.js` `449.69 kB`, `out/main/ocr.worker.js` `0.62 kB`), Preload (`out/preload/index.cjs` `18.67 kB`), Renderer com `BackupPage` (`17.73 kB`) em chunk separado e `index` (`911.09 kB`). |
+| `npm run test:e2e` (`playwright test`) | Exit code `0` — **1/1 teste E2E Electron passou** (`6.0s` / `6.9s` total) lançando `out/main/index.js` real com `contextIsolation: true`/`nodeIntegration: false`, onboarding completo, cadastro de Antônio Duailibe, criação de backup criptografado, fechamento completo do app, reabertura via `LockScreen` e persistência validada. |
+| `npm audit --omit=dev` | Exit code `0` — **0 vulnerabilidades** em dependências de produção. |
+
+### Observações Honestamente Registradas
+- Todos os requisitos críticos do **MVP v1.0** (Fases 1 a 5) encontram-se cobertos por testes reais automatizados sem dados reais de clientes. O empacotamento instalador Windows NSIS x64 e os testes de preservação em atualização/desinstalação permanecem programados para a **Fase 9**.
+
+---
+
 ## Template para Próximas Fases
 ```markdown
 ## Fase X — <Nome> (DD/MM/AAAA)

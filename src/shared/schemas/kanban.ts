@@ -211,6 +211,8 @@ export interface DashboardSummaryDto {
   pendingConfirmationDeadlines: number;
   upcomingHearings: number;
   unreadNotifications: number;
+  lastBackupAt: string | null;
+  lastBackupStatus: string | null;
   casesByArea: Array<{
     areaId: string;
     areaName: string;

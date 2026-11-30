@@ -65,6 +65,11 @@ import type {
   NotificationItemDto,
   NotificationPreferencesDto,
 } from '@shared/schemas/deadlines';
+import type {
+  BackupDryRunResultDto,
+  BackupRecordDto,
+  BackupRestoreResultDto,
+} from '@shared/schemas/backup';
 import type { DeadlineCalculationResult } from '@core/deadlines/calculator';
 
 const api = {
@@ -77,6 +82,8 @@ const api = {
       ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_SELECT_IMAGE),
     selectImportFiles: (): Promise<IpcResponse<string[]>> =>
       ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_SELECT_IMPORT_FILES),
+    selectBackupFile: (): Promise<IpcResponse<string | null>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_SELECT_BACKUP_FILE),
     openFolder: (folderPath: string): Promise<IpcResponse<boolean>> =>
       ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_OPEN_FOLDER, { folderPath }),
     getFilePaths: (files: ArrayLike<File>): string[] =>
@@ -652,6 +659,29 @@ const api = {
       ipcRenderer.on(IPC_CHANNELS.NAVIGATION_EVENT_OPEN_MODULE, listener);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.NAVIGATION_EVENT_OPEN_MODULE, listener);
     },
+  },
+  backup: {
+    list: (): Promise<IpcResponse<BackupRecordDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BACKUP_LIST),
+    create: (input?: {
+      targetDir?: string;
+      backupKind?: 'manual' | 'scheduled' | 'pre_migration' | 'pre_import';
+    }): Promise<IpcResponse<BackupRecordDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BACKUP_CREATE, input ?? {}),
+    validate: (input: {
+      backupFilePath: string;
+      credentialMode?: 'session' | 'password' | 'recovery_key';
+      secret?: string;
+    }): Promise<IpcResponse<BackupDryRunResultDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BACKUP_VALIDATE, input),
+    restore: (input: {
+      backupFilePath: string;
+      targetVaultRootPath: string;
+      credentialMode?: 'session' | 'password' | 'recovery_key';
+      secret?: string;
+      allowNonEmptyTarget?: boolean;
+    }): Promise<IpcResponse<BackupRestoreResultDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BACKUP_RESTORE, input),
   },
 } as const;
 

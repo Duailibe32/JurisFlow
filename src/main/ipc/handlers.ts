@@ -75,6 +75,13 @@ import type { ChecklistsService } from '@modules/checklistsService';
 import type { DeadlinesService } from '@modules/deadlinesService';
 import type { AgendaService } from '@modules/agendaService';
 import type { NotificationService } from '@services/notificationService';
+import type { BackupService } from '@services/backupService';
+import type { BootstrapConfigStore } from '@services/bootstrapConfig';
+import {
+  createBackupSchema,
+  restoreBackupSchema,
+  validateBackupSchema,
+} from '@shared/schemas/backup';
 import {
   agendaRangeSchema,
   calculateDeadlinePreviewSchema,
@@ -117,6 +124,8 @@ export interface MainIpcServices {
   deadlinesService: DeadlinesService;
   agendaService: AgendaService;
   notificationService: NotificationService;
+  backupService: BackupService;
+  configStore: BootstrapConfigStore;
   onSessionUnlocked?: () => void;
   onSessionLocked?: () => void;
   applyNotificationPrefs?: (prefs: NotificationPreferencesDto) => void;
@@ -124,6 +133,7 @@ export interface MainIpcServices {
   selectDirectory: (defaultPath?: string) => Promise<string | null>;
   selectImageFile: () => Promise<string | null>;
   selectImportFiles: () => Promise<string[]>;
+  selectBackupFile: () => Promise<string | null>;
   openFolderInExplorer: (folderPath: string) => Promise<void>;
   getWatchedFolder: () => string | null;
   setWatchedFolder: (folderPath: string | null) => string | null;
@@ -1326,6 +1336,102 @@ export function createHandlersRegistry(services: MainIpcServices) {
           requireUserId(userId),
           services.dispatchNativeToast,
         ),
+    }),
+
+    // === Fase 5: Backup Criptografado e Restauração ===
+    [IPC_CHANNELS.SYSTEM_SELECT_BACKUP_FILE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'backup:manage',
+      schema: emptySchema,
+      handler: async () => services.selectBackupFile(),
+    }),
+    [IPC_CHANNELS.BACKUP_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'backup:manage',
+      schema: emptySchema,
+      handler: ({ conn }) => services.backupService.listBackups(requireConn(conn).sqlite),
+    }),
+    [IPC_CHANNELS.BACKUP_CREATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'backup:manage',
+      schema: createBackupSchema,
+      handler: ({ input, conn, userId }) => {
+        const dek = services.session.getDekCopy();
+        const status = services.authService.getStatus();
+        if (!dek || !status.vaultRootPath) {
+          throw new AppError('UNAUTHORIZED', 'Cofre bloqueado.');
+        }
+        try {
+          const office = services.officeService.getOfficeSettings(requireConn(conn).sqlite);
+          const envelope = services.configStore.getVaultEnvelope(status.vaultRootPath);
+          if (!envelope) {
+            throw new AppError('NOT_FOUND', 'Envelope criptográfico do cofre não encontrado.');
+          }
+          const targetDir = input.targetDir ?? office.backupRootPath;
+          if (!targetDir) {
+            throw new AppError('VALIDATION_ERROR', 'Diretório de backup não configurado.');
+          }
+          return services.backupService.createBackup(requireConn(conn).sqlite, dek, {
+            vaultRootPath: status.vaultRootPath,
+            targetDir,
+            userId: requireUserId(userId),
+            appVersion: status.appVersion,
+            envelope,
+            backupKind: input.backupKind,
+          });
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.BACKUP_VALIDATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'backup:manage',
+      schema: validateBackupSchema,
+      handler: ({ input }) => {
+        const dek = input.credentialMode === 'session' ? services.session.getDekCopy() : null;
+        try {
+          return services.backupService.validateBackupDryRun({
+            backupFilePath: input.backupFilePath,
+            currentDek: dek,
+            masterPassword: input.credentialMode === 'password' ? input.secret : undefined,
+            recoveryKey: input.credentialMode === 'recovery_key' ? input.secret : undefined,
+          });
+        } finally {
+          dek?.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.BACKUP_RESTORE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'backup:manage',
+      schema: restoreBackupSchema,
+      handler: ({ input, conn, userId }) => {
+        const dek = input.credentialMode === 'session' ? services.session.getDekCopy() : null;
+        try {
+          const res = services.backupService.restoreBackupToDirectory({
+            backupFilePath: input.backupFilePath,
+            targetVaultRootPath: input.targetVaultRootPath,
+            currentDek: dek,
+            masterPassword: input.credentialMode === 'password' ? input.secret : undefined,
+            recoveryKey: input.credentialMode === 'recovery_key' ? input.secret : undefined,
+            allowNonEmptyTarget: input.allowNonEmptyTarget,
+          });
+          services.auditService.append(requireConn(conn).sqlite, {
+            userId: requireUserId(userId),
+            action: 'backup.restored_to_directory',
+            entityType: 'backups',
+            summary: {
+              fileCount: res.fileCount,
+              auditChainValid: res.auditChainValid,
+              manifestSha256: res.manifestSha256,
+            },
+          });
+          return res;
+        } finally {
+          dek?.fill(0);
+        }
+      },
     }),
   };
 }

@@ -8,12 +8,12 @@ Aplicação desktop profissional para **Windows 10 e Windows 11 (64 bits)** volt
 
 ## Status Atual do Projeto
 
-- **Fase Atual:** Fase 4 — Agenda, Prazos e Notificações (concluída)
-- **Versão Atual:** `0.4.0-phase4`
-- **Próximo Marco:** Aprovação para iniciar a **Fase 5 — Segurança Operacional & Validação MVP**
+- **Fase Atual:** Fase 5 — Segurança Operacional & Validação MVP (concluída)
+- **Versão Atual:** `0.5.0-phase5`
+- **Próximo Marco:** Aprovação para iniciar a **Fase 6 — Produtividade Jurídica (Pós-MVP)**
 
 > [!IMPORTANT]
-> A **Fase 4 (Agenda, Prazos e Notificações)** está concluída e validada (`typecheck`, `lint`, `vitest` com 27/27 testes passando, `electron-vite build` e `npm audit --omit=dev`). Já estão operacionais: Motor de Cálculo de Prazos Multi-Regime (`cpc_dias_uteis`, `penal_dias_corridos`, `clt_dias_uteis`, `administrativo_corridos`, `horas`, `data_fixa`, `personalizado`) com memória dia a dia e confirmação humana obrigatória, Calendário Nacional + Recesso Art. 220 CPC, Audiências, Agenda Unificada (5 visualizações), Notificações Nativas Windows, Bandeja do Sistema (`Tray`), adiamento e recuperação pós-reinício. O Backup/Restauração completa e o Cenário Integrado E2E serão validados na **Fase 5**.
+> A **Fase 5 (Segurança Operacional & Validação MVP)** está concluída e validada (`typecheck`, `lint`, `vitest` com 29/29 testes passando, `electron-vite build`, Playwright Electron E2E e `npm audit --omit=dev`). Todos os módulos essenciais do **MVP v1.0** encontram-se funcionais e testados de ponta a ponta: Fundação cifrada SQLCipher, Clientes, Casos, Processos, Kanban, Tarefas, Dashboard, Meu Dia, Cofre Imutável, OCR offline `por`, Triagem, Pastas Windows, 19 Checklists, PDF/Dossiês/ZIP, Tarja Verificada, Agenda, Prazos Multi-Regime, Audiências, Notificações/Bandeja Windows, Backup Criptografado (`.jfbackup`) e Restauração Validada com Kit Offline.
 
 ---
 

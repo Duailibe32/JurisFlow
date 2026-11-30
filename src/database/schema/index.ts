@@ -796,3 +796,22 @@ export const notifications = sqliteTable(
   },
   (table) => [index('idx_notifications_user_read').on(table.userId, table.readAt)],
 );
+
+// === FASE 5: Backups Criptografados e Recuperação ===
+
+export const backups = sqliteTable(
+  'backups',
+  {
+    id: text('id').primaryKey(),
+    backupKind: text('backup_kind').notNull().default('manual'), // manual | scheduled | pre_migration | pre_import
+    filePath: text('file_path').notNull(),
+    byteSize: integer('byte_size').notNull(),
+    manifestSha256: text('manifest_sha256').notNull(),
+    isEncrypted: integer('is_encrypted', { mode: 'boolean' }).notNull().default(true),
+    integrityVerifiedAt: text('integrity_verified_at'),
+    status: text('status').notNull().default('completed'), // completed | failed | restored
+    errorMessage: text('error_message').notNull().default(''),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('idx_backups_created').on(table.createdAt)],
+);

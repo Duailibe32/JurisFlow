@@ -4,6 +4,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ---
 
+## [0.5.0-phase5] - 2026-11-30
+
+### Adicionado (Fase 5 — Segurança Operacional & Validação MVP)
+- Migration `0005_phase5_backups_and_security` e schema Drizzle para a tabela `backups`.
+- Serviço de backup autenticado e criptografado ([backupService.ts](./src/services/backupService.ts)) gerando arquivos `.jfbackup` (`JFBK0001`) com `wal_checkpoint(TRUNCATE)` sobre o SQLCipher (`db/jurisflow.db`), inclusão integral de `vault/` e `branding/`, manifesto SHA-256 por arquivo, compressão gzip + `AES-256-GCM` com remoção de blobs DPAPI específicos da máquina de origem.
+- Validação prévia *dry-run* (`validateBackupDryRun`) com suporte à Sessão Atual, Senha Mestre ou **Kit de Recuperação Offline**, checagem contra *Zip-Slip* e restauração em diretório limpo (`restoreBackupToDirectory`) validando reabertura SQLCipher e cadeia `audit_logs`.
+- Interface desktop completa em [BackupPage.tsx](./src/renderer/src/features/backup/BackupPage.tsx), carregamento lazy no [AppShell.tsx](./src/renderer/src/features/shell/AppShell.tsx), exibição do último backup no [DashboardPage.tsx](./src/renderer/src/features/dashboard/DashboardPage.tsx) e canais IPC validados com RBAC `backup:manage`.
+- Suíte de testes de segurança operacional, Cenário Integrado da Seção 42 e **Playwright Electron E2E**: [rbac-and-audit-hardening.test.ts](tests/integration/rbac-and-audit-hardening.test.ts), [mvp-integrated-scenario.test.ts](tests/integration/mvp-integrated-scenario.test.ts) e [electron-mvp-persistence.spec.ts](tests/e2e/electron-mvp-persistence.spec.ts) (`playwright.config.ts`).
+
 ## [0.4.0-phase4] - 2026-11-30
 
 ### Adicionado (Fase 4 — Agenda, Prazos e Notificações)

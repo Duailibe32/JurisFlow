@@ -66,10 +66,10 @@ Cada tarefa abaixo possui escopo pequeno e critério objetivo de verificação.
 ---
 
 ## FASE 5 — Segurança Operacional e Validação MVP
-- [ ] `F5-01` Serviço de Backup criptografado completo (SQLite consistente via `.backup`/checkpoint + cofre + configs + manifesto SHA-256).
-- [ ] `F5-02` Assistente de Restauração com validação prévia (dry-run), proteção contra corrupção e recuperação via Kit Offline.
-- [ ] `F5-03` Reforço RBAC em todos os handlers IPC + verificação de integridade do `audit_logs` + verificação de vulnerabilidades (`npm audit`).
-- [ ] `F5-04` Execução completa do Cenário Integrado E2E (Antônio Duailibe & Vanessa Lima — Seção 42).
+- [x] `F5-01` Serviço de Backup criptografado completo (SQLite consistente via `.backup`/checkpoint + cofre + configs + manifesto SHA-256). *(Evidência: `src/services/backupService.ts`, migration `0005`, `BackupPage.tsx`)*
+- [x] `F5-02` Assistente de Restauração com validação prévia (dry-run), proteção contra corrupção e recuperação via Kit Offline. *(Evidência: `BackupService.validateBackupDryRun`, `BackupService.restoreBackupToDirectory`, `BackupPage.tsx`, `mvp-integrated-scenario.test.ts`)*
+- [x] `F5-03` Reforço RBAC em todos os handlers IPC + verificação de integridade do `audit_logs` + verificação de vulnerabilidades (`npm audit`). *(Evidência: `tests/integration/rbac-and-audit-hardening.test.ts`, `npm audit --omit=dev` com 0 vulnerabilidades)*
+- [x] `F5-04` Execução completa do Cenário Integrado E2E (Antônio Duailibe & Vanessa Lima — Seção 42). *(Evidência: `tests/integration/mvp-integrated-scenario.test.ts` + Playwright Electron E2E `tests/e2e/electron-mvp-persistence.spec.ts`)*
 
 ---
 

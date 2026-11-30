@@ -213,4 +213,10 @@ export const IPC_CHANNELS = {
   NOTIFICATIONS_TEST_WINDOWS: 'notifications:testWindows',
   NOTIFICATIONS_EVENT_NEW: 'notifications:event:new',
   NAVIGATION_EVENT_OPEN_MODULE: 'navigation:event:openModule',
+  // Fase 5 — Backup Criptografado e Restauração
+  SYSTEM_SELECT_BACKUP_FILE: 'system:selectBackupFile',
+  BACKUP_LIST: 'backup:list',
+  BACKUP_CREATE: 'backup:create',
+  BACKUP_VALIDATE: 'backup:validate',
+  BACKUP_RESTORE: 'backup:restore',
 } as const;

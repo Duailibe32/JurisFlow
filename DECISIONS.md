@@ -100,3 +100,10 @@ Todas as escolhas tecnológicas relevantes e bibliotecas adicionais adotadas no 
   1. Executar toda aritmética de datas em `src/core/deadlines/calculator.ts` via parsing explícito `YYYY-MM-DD` e `Date.UTC(..., 12, 0, 0)`, registrando cada dia contado/pulado em `dayByDayLog`.
   2. Persistir todo prazo recém-criado com `status = 'pending_confirmation'` e `is_preliminary = 1` sempre que o calendário não estiver marcado como homologado (`is_verified = 1`), exigindo ação explícita de confirmação do advogado para ativação definitiva.
   3. Gerar o ícone 16×16 BGRA da Bandeja (`TrayManager`) diretamente em memória via `nativeImage.createFromBitmap`, associando menu de contexto, minimização para bandeja, *toasts* nativos com clique roteado e recuperação transparente de lembretes vencidos durante desligamento (`recovered_after_restart = 1`).
+
+### ADR-016 — Contêiner de Backup Autenticado `.jfbackup` e Isolamento E2E via Variáveis de Ambiente de Teste
+- **Status:** Aceita (Fase 5)
+- **Contexto:** Backups completos precisam preservar o SQLCipher (`db/jurisflow.db`), todo o cofre documental (`vault/`) e o envelope de chaves sem depender de bibliotecas externas com superfície vulnerável e sem vazar blobs DPAPI presos ao perfil Windows local. Além disso, testes E2E no Electron real não podem poluir o `%APPDATA%` do usuário.
+- **Decisão:**
+  1. Definir formato binário `JFBK0001` contendo cabeçalho JSON (incluindo `VaultEnvelopeFile` com `dpapiWrappedDekBase64: null` e `manifestSha256`) seguido de payload gzip + `AES-256-GCM` autenticado pela DEK, com verificação *dry-run* de todos os hashes e proteção contra *Zip-Slip* antes de gravar qualquer arquivo na restauração.
+  2. Restringir ao modo não empacotado (`!app.isPackaged`) o suporte em `src/main/index.ts` às variáveis `JURISFLOW_TEST_USER_DATA_DIR` e `JURISFLOW_DISABLE_TRAY=1` para execução isolada da suíte Playwright `_electron.launch`.

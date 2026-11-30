@@ -144,6 +144,10 @@ export class DashboardService {
         .get() as { total: number }
     ).total;
 
+    const lastBackupRow = sqlite
+      .prepare('SELECT created_at, status FROM backups ORDER BY created_at DESC LIMIT 1')
+      .get() as { created_at: string; status: string } | undefined;
+
     const casesByArea = sqlite
       .prepare(
         `SELECT la.id AS areaId, la.name AS areaName, la.color_hex AS colorHex, COUNT(lc.id) AS count
@@ -213,6 +217,8 @@ export class DashboardService {
       pendingConfirmationDeadlines,
       upcomingHearings,
       unreadNotifications,
+      lastBackupAt: lastBackupRow?.created_at ?? null,
+      lastBackupStatus: lastBackupRow?.status ?? null,
       casesByArea,
       recentActivities,
       widgetPrefs,

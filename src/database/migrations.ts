@@ -641,6 +641,25 @@ export const PHASE1_MIGRATIONS: readonly MigrationDefinition[] = [
       CREATE INDEX IF NOT EXISTS idx_notifications_user_read ON notifications(user_id, read_at);
     `,
   },
+  {
+    version: '0005',
+    name: 'phase5_backups_and_security',
+    sql: `
+      CREATE TABLE IF NOT EXISTS backups (
+        id TEXT PRIMARY KEY NOT NULL,
+        backup_kind TEXT NOT NULL DEFAULT 'manual',
+        file_path TEXT NOT NULL,
+        byte_size INTEGER NOT NULL,
+        manifest_sha256 TEXT NOT NULL,
+        is_encrypted INTEGER NOT NULL DEFAULT 1,
+        integrity_verified_at TEXT,
+        status TEXT NOT NULL DEFAULT 'completed',
+        error_message TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_backups_created ON backups(created_at);
+    `,
+  },
 ];
 
 export interface MigrationRunResult {

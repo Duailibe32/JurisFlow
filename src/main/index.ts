@@ -32,8 +32,13 @@ import { DocumentsService } from '@modules/documentsService';
 import { DeadlinesService } from '@modules/deadlinesService';
 import { AgendaService } from '@modules/agendaService';
 import { NotificationService } from '@services/notificationService';
+import { BackupService } from '@services/backupService';
 import { TrayManager } from './trayManager';
 import { registerAllIpcHandlers } from './ipc/handlers';
+
+if (!app.isPackaged && process.env['JURISFLOW_TEST_USER_DATA_DIR']) {
+  app.setPath('userData', process.env['JURISFLOW_TEST_USER_DATA_DIR']);
+}
 
 let mainWindow: BrowserWindow | null = null;
 let activeDbConnection: DatabaseConnection | null = null;
@@ -42,6 +47,9 @@ const sessionManager = new SessionManager();
 const auditService = new AuditService();
 
 function getDefaultDataRoot(): string {
+  if (!app.isPackaged && process.env['JURISFLOW_TEST_USER_DATA_DIR']) {
+    return path.join(process.env['JURISFLOW_TEST_USER_DATA_DIR'], 'JurisFlowData');
+  }
   const localAppData = process.env.LOCALAPPDATA || app.getPath('userData');
   return path.join(localAppData, 'JurisFlowData');
 }
@@ -89,6 +97,7 @@ function createServices() {
   const deadlinesService = new DeadlinesService(auditService);
   const agendaService = new AgendaService(auditService);
   const notificationService = new NotificationService(auditService);
+  const backupService = new BackupService(auditService);
 
   let reminderTicker: NodeJS.Timeout | null = null;
   const trayManager = new TrayManager({
@@ -170,6 +179,7 @@ function createServices() {
     deadlinesService,
     agendaService,
     notificationService,
+    backupService,
     trayManager,
     dispatchNativeToast,
     onSessionUnlocked: () => {
@@ -289,6 +299,7 @@ if (!gotSingleInstanceLock) {
       deadlinesService,
       agendaService,
       notificationService,
+      backupService,
       trayManager,
       dispatchNativeToast,
       onSessionUnlocked,
@@ -296,7 +307,10 @@ if (!gotSingleInstanceLock) {
       applyNotificationPrefs,
     } = createServices();
     nativeTheme.themeSource = configStore.getConfig().theme;
-    trayManager.init();
+    const disableTray = !app.isPackaged && process.env['JURISFLOW_DISABLE_TRAY'] === '1';
+    if (!disableTray) {
+      trayManager.init();
+    }
 
     registerAllIpcHandlers(
       {
@@ -317,6 +331,8 @@ if (!gotSingleInstanceLock) {
         deadlinesService,
         agendaService,
         notificationService,
+        backupService,
+        configStore,
         onSessionUnlocked,
         onSessionLocked,
         applyNotificationPrefs,
@@ -358,6 +374,17 @@ if (!gotSingleInstanceLock) {
             ? await dialog.showOpenDialog(mainWindow, opts)
             : await dialog.showOpenDialog(opts);
           return result.canceled ? [] : result.filePaths;
+        },
+        selectBackupFile: async () => {
+          const opts: Electron.OpenDialogOptions = {
+            properties: ['openFile'],
+            title: 'Selecionar arquivo de backup JurisFlow',
+            filters: [{ name: 'Backup Criptografado JurisFlow (*.jfbackup)', extensions: ['jfbackup'] }],
+          };
+          const result = mainWindow
+            ? await dialog.showOpenDialog(mainWindow, opts)
+            : await dialog.showOpenDialog(opts);
+          return result.canceled ? null : (result.filePaths[0] ?? null);
         },
         openFolderInExplorer: async (folderPath: string) => {
           const resolved = path.resolve(folderPath);
@@ -402,7 +429,7 @@ if (!gotSingleInstanceLock) {
 
     mainWindow = createMainWindow();
     mainWindow.on('close', (event) => {
-      if (!trayManager.isQuitting() && trayManager.shouldMinimizeToTray()) {
+      if (!disableTray && !trayManager.isQuitting() && trayManager.shouldMinimizeToTray()) {
         event.preventDefault();
         mainWindow?.hide();
       }

@@ -238,7 +238,7 @@ export const NAVIGATION_MODULES: readonly NavigationModule[] = [
     label: 'Backup e recuperação',
     description: 'Cópia criptografada completa e restauração validada.',
     plannedPhase: 5,
-    isReady: false,
+    isReady: true,
   },
   {
     id: 'settings',

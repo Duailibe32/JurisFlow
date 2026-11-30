@@ -1,0 +1,494 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import type Database from 'better-sqlite3-multiple-ciphers';
+import { AppError } from '@shared/errors';
+import { openEncryptedDatabase } from '@database/connection';
+import {
+  decryptBuffer,
+  encryptBuffer,
+  normalizeRecoveryKey,
+  sha256Hex,
+  unwrapDekWithSecret,
+} from '@security/crypto';
+import { assertPathInsideRoot } from '@security/pathGuard';
+import type {
+  BackupDryRunResultDto,
+  BackupRecordDto,
+  BackupRestoreResultDto,
+} from '@shared/schemas/backup';
+import type { AuditService } from './auditService';
+import { atomicWriteJson, type VaultEnvelopeFile } from './bootstrapConfig';
+
+const MAGIC = Buffer.from('JFBK0001', 'ascii');
+
+interface BackupOuterHeader {
+  formatVersion: 1;
+  appVersion: string;
+  createdAt: string;
+  backupKind: string;
+  schemaVersion: string;
+  fileCount: number;
+  totalPlainBytes: number;
+  manifestSha256: string;
+  envelope: VaultEnvelopeFile;
+}
+
+interface BackupPayloadManifestEntry {
+  relPath: string;
+  byteSize: number;
+  sha256: string;
+}
+
+interface BackupPayload {
+  manifest: {
+    createdAt: string;
+    appVersion: string;
+    schemaVersion: string;
+    entries: BackupPayloadManifestEntry[];
+  };
+  filesBase64: Record<string, string>;
+}
+
+function collectFilesRel(rootDir: string, subDirRel: string): Array<{ relPath: string; absPath: string }> {
+  const startDir = path.join(rootDir, subDirRel);
+  if (!fs.existsSync(startDir)) return [];
+
+  const collected: Array<{ relPath: string; absPath: string }> = [];
+  const visit = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        visit(full);
+      } else if (entry.isFile()) {
+        const rel = path.relative(rootDir, full).replace(/\\/g, '/');
+        collected.push({ relPath: rel, absPath: full });
+      }
+    }
+  };
+  visit(startDir);
+  return collected;
+}
+
+function isSafeRelativeArchivePath(relPath: string): boolean {
+  if (!relPath || relPath.startsWith('/') || relPath.startsWith('\\')) return false;
+  if (/^[A-Za-z]:/.test(relPath)) return false;
+  const parts = relPath.split(/[\\/]/);
+  return parts.every((p) => p !== '' && p !== '.' && p !== '..');
+}
+
+function parseContainer(backupFilePath: string): {
+  header: BackupOuterHeader;
+  encryptedPayload: Buffer;
+} {
+  if (!fs.existsSync(backupFilePath)) {
+    throw new AppError('NOT_FOUND', 'Arquivo de backup não encontrado.');
+  }
+  const raw = fs.readFileSync(backupFilePath);
+  if (raw.length < MAGIC.length + 4) {
+    throw new AppError('VALIDATION_ERROR', 'Arquivo de backup inválido ou truncado.');
+  }
+  if (!raw.subarray(0, MAGIC.length).equals(MAGIC)) {
+    throw new AppError('VALIDATION_ERROR', 'Formato inválido: assinatura JFBK0001 ausente.');
+  }
+  const headerLen = raw.readUInt32BE(MAGIC.length);
+  const headerStart = MAGIC.length + 4;
+  const headerEnd = headerStart + headerLen;
+  if (headerLen === 0 || headerEnd > raw.length) {
+    throw new AppError('VALIDATION_ERROR', 'Cabeçalho do backup corrompido.');
+  }
+
+  let header: BackupOuterHeader;
+  try {
+    header = JSON.parse(raw.subarray(headerStart, headerEnd).toString('utf8')) as BackupOuterHeader;
+  } catch {
+    throw new AppError('VALIDATION_ERROR', 'Metadados do backup ilegíveis.');
+  }
+
+  return {
+    header,
+    encryptedPayload: raw.subarray(headerEnd),
+  };
+}
+
+export class BackupService {
+  private readonly audit: AuditService;
+
+  public constructor(audit: AuditService) {
+    this.audit = audit;
+  }
+
+  public listBackups(sqlite: Database.Database): BackupRecordDto[] {
+    const rows = sqlite
+      .prepare(
+        `SELECT id, backup_kind, file_path, byte_size, manifest_sha256,
+                is_encrypted, integrity_verified_at, status, error_message, created_at
+         FROM backups
+         ORDER BY created_at DESC
+         LIMIT 50`,
+      )
+      .all() as Array<{
+      id: string;
+      backup_kind: string;
+      file_path: string;
+      byte_size: number;
+      manifest_sha256: string;
+      is_encrypted: number;
+      integrity_verified_at: string | null;
+      status: string;
+      error_message: string;
+      created_at: string;
+    }>;
+
+    return rows.map((r) => ({
+      id: r.id,
+      backupKind: r.backup_kind,
+      filePath: r.file_path,
+      byteSize: r.byte_size,
+      manifestSha256: r.manifest_sha256,
+      isEncrypted: r.is_encrypted === 1,
+      integrityVerifiedAt: r.integrity_verified_at,
+      status: r.status,
+      errorMessage: r.error_message,
+      createdAt: r.created_at,
+    }));
+  }
+
+  public createBackup(
+    sqlite: Database.Database,
+    dek: Buffer,
+    params: {
+      vaultRootPath: string;
+      targetDir: string;
+      userId: string;
+      appVersion: string;
+      envelope: VaultEnvelopeFile;
+      backupKind?: 'manual' | 'scheduled' | 'pre_migration' | 'pre_import';
+    },
+  ): BackupRecordDto {
+    const kind = params.backupKind ?? 'manual';
+    const createdAt = new Date().toISOString();
+
+    // Garante snapshot consistente do banco SQLCipher antes de copiar
+    sqlite.pragma('wal_checkpoint(TRUNCATE)');
+
+    const dbPath = path.join(params.vaultRootPath, 'db', 'jurisflow.db');
+    if (!fs.existsSync(dbPath)) {
+      throw new AppError('NOT_FOUND', 'Banco de dados do cofre não encontrado para backup.');
+    }
+
+    const candidates: Array<{ relPath: string; absPath: string }> = [
+      { relPath: 'db/jurisflow.db', absPath: dbPath },
+      ...collectFilesRel(params.vaultRootPath, 'vault'),
+      ...collectFilesRel(params.vaultRootPath, 'branding'),
+    ];
+
+    const entries: BackupPayloadManifestEntry[] = [];
+    const filesBase64: Record<string, string> = {};
+    let totalPlainBytes = 0;
+
+    for (const item of candidates) {
+      assertPathInsideRoot(params.vaultRootPath, item.absPath);
+      const buf = fs.readFileSync(item.absPath);
+      totalPlainBytes += buf.length;
+      entries.push({
+        relPath: item.relPath,
+        byteSize: buf.length,
+        sha256: sha256Hex(buf),
+      });
+      filesBase64[item.relPath] = buf.toString('base64');
+    }
+
+    const schemaRow = sqlite
+      .prepare('SELECT version FROM _jurisflow_migrations ORDER BY version DESC LIMIT 1')
+      .get() as { version: string } | undefined;
+    const schemaVersion = schemaRow?.version ?? '0000';
+
+    const manifestObj = {
+      createdAt,
+      appVersion: params.appVersion,
+      schemaVersion,
+      entries,
+    };
+    const manifestSha256 = sha256Hex(JSON.stringify(manifestObj));
+
+    const payload: BackupPayload = {
+      manifest: manifestObj,
+      filesBase64,
+    };
+
+    const compressed = zlib.gzipSync(Buffer.from(JSON.stringify(payload), 'utf8'), { level: 6 });
+    const encryptedPayload = encryptBuffer(compressed, dek);
+
+    // Jamais exportar blob DPAPI específico do perfil do Windows de origem
+    const exportEnvelope: VaultEnvelopeFile = {
+      ...params.envelope,
+      dpapiWrappedDekBase64: null,
+    };
+
+    const outerHeader: BackupOuterHeader = {
+      formatVersion: 1,
+      appVersion: params.appVersion,
+      createdAt,
+      backupKind: kind,
+      schemaVersion,
+      fileCount: entries.length,
+      totalPlainBytes,
+      manifestSha256,
+      envelope: exportEnvelope,
+    };
+
+    const headerBuf = Buffer.from(JSON.stringify(outerHeader), 'utf8');
+    const headerLenBuf = Buffer.allocUnsafe(4);
+    headerLenBuf.writeUInt32BE(headerBuf.length, 0);
+
+    const finalBuffer = Buffer.concat([MAGIC, headerLenBuf, headerBuf, encryptedPayload]);
+
+    fs.mkdirSync(params.targetDir, { recursive: true });
+    const stamp = createdAt.replace(/[:.]/g, '-');
+    const destPath = path.join(params.targetDir, `jurisflow-backup-${stamp}.jfbackup`);
+    const tmpPath = `${destPath}.${process.pid}.tmp`;
+    fs.writeFileSync(tmpPath, finalBuffer);
+    fs.renameSync(tmpPath, destPath);
+
+    const id = crypto.randomUUID();
+    sqlite
+      .prepare(
+        `INSERT INTO backups (
+          id, backup_kind, file_path, byte_size, manifest_sha256, is_encrypted,
+          integrity_verified_at, status, error_message, created_at
+        ) VALUES (?, ?, ?, ?, ?, 1, ?, 'completed', '', ?)`,
+      )
+      .run(id, kind, destPath, finalBuffer.length, manifestSha256, createdAt, createdAt);
+
+    this.audit.append(sqlite, {
+      userId: params.userId,
+      action: 'backup.created',
+      entityType: 'backups',
+      entityId: id,
+      summary: {
+        backupKind: kind,
+        fileCount: entries.length,
+        byteSize: finalBuffer.length,
+        manifestSha256,
+      },
+    });
+
+    return {
+      id,
+      backupKind: kind,
+      filePath: destPath,
+      byteSize: finalBuffer.length,
+      manifestSha256,
+      isEncrypted: true,
+      integrityVerifiedAt: createdAt,
+      status: 'completed',
+      errorMessage: '',
+      createdAt,
+    };
+  }
+
+  public validateBackupDryRun(params: {
+    backupFilePath: string;
+    currentDek?: Buffer | null;
+    masterPassword?: string;
+    recoveryKey?: string;
+  }): BackupDryRunResultDto {
+    const errors: string[] = [];
+    const warnings: string[] = [];
+    let resolvedDek: Buffer | null = null;
+    let shouldZeroDek = false;
+
+    try {
+      const { header, encryptedPayload } = parseContainer(params.backupFilePath);
+
+      if (params.currentDek && params.currentDek.length === 32) {
+        resolvedDek = params.currentDek;
+      } else if (params.masterPassword) {
+        resolvedDek = unwrapDekWithSecret(header.envelope.wrappedDek, params.masterPassword);
+        shouldZeroDek = true;
+      } else if (params.recoveryKey) {
+        resolvedDek = unwrapDekWithSecret(
+          header.envelope.recoveryWrappedDek,
+          normalizeRecoveryKey(params.recoveryKey),
+        );
+        shouldZeroDek = true;
+      } else {
+        throw new AppError(
+          'UNAUTHORIZED',
+          'Informe a senha mestre, a chave de recuperação ou mantenha a sessão aberta.',
+        );
+      }
+
+      const compressed = decryptBuffer(encryptedPayload, resolvedDek);
+      const payload = JSON.parse(zlib.gunzipSync(compressed).toString('utf8')) as BackupPayload;
+
+      const recomputedManifestSha = sha256Hex(JSON.stringify(payload.manifest));
+      if (recomputedManifestSha !== header.manifestSha256) {
+        errors.push('Divergência no hash SHA-256 do manifesto.');
+      }
+
+      let hasDatabase = false;
+      let vaultFilesCount = 0;
+
+      for (const entry of payload.manifest.entries) {
+        if (!isSafeRelativeArchivePath(entry.relPath)) {
+          errors.push(`Caminho inseguro detectado no manifesto (Zip-Slip): ${entry.relPath}`);
+          continue;
+        }
+        const b64 = payload.filesBase64[entry.relPath];
+        if (!b64) {
+          errors.push(`Conteúdo ausente no backup para: ${entry.relPath}`);
+          continue;
+        }
+        const fileBuf = Buffer.from(b64, 'base64');
+        if (sha256Hex(fileBuf) !== entry.sha256) {
+          errors.push(`Hash SHA-256 inválido para o arquivo: ${entry.relPath}`);
+        }
+        if (entry.relPath === 'db/jurisflow.db') hasDatabase = true;
+        if (entry.relPath.startsWith('vault/')) vaultFilesCount += 1;
+      }
+
+      if (!hasDatabase) {
+        errors.push('O backup não contém o banco de dados db/jurisflow.db.');
+      }
+
+      if (vaultFilesCount === 0) {
+        warnings.push('Backup não contém arquivos cifrados no cofre documental.');
+      }
+
+      return {
+        valid: errors.length === 0,
+        backupFilePath: params.backupFilePath,
+        createdAt: header.createdAt,
+        appVersion: header.appVersion,
+        schemaVersion: header.schemaVersion,
+        backupKind: header.backupKind,
+        fileCount: payload.manifest.entries.length,
+        vaultFilesCount,
+        hasDatabase,
+        totalPlainBytes: header.totalPlainBytes,
+        manifestSha256: header.manifestSha256,
+        errors,
+        warnings,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Falha ao validar arquivo de backup.';
+      return {
+        valid: false,
+        backupFilePath: params.backupFilePath,
+        createdAt: '',
+        appVersion: '',
+        schemaVersion: '',
+        backupKind: '',
+        fileCount: 0,
+        vaultFilesCount: 0,
+        hasDatabase: false,
+        totalPlainBytes: 0,
+        manifestSha256: '',
+        errors: [msg],
+        warnings,
+      };
+    } finally {
+      if (shouldZeroDek && resolvedDek) {
+        resolvedDek.fill(0);
+      }
+    }
+  }
+
+  public restoreBackupToDirectory(params: {
+    backupFilePath: string;
+    targetVaultRootPath: string;
+    currentDek?: Buffer | null;
+    masterPassword?: string;
+    recoveryKey?: string;
+    allowNonEmptyTarget?: boolean;
+  }): BackupRestoreResultDto {
+    const dryRun = this.validateBackupDryRun(params);
+    if (!dryRun.valid) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `Validação prévia do backup falhou: ${dryRun.errors.join(' | ')}`,
+      );
+    }
+
+    const targetRoot = path.resolve(params.targetVaultRootPath);
+    if (fs.existsSync(targetRoot)) {
+      const existing = fs.readdirSync(targetRoot);
+      if (existing.length > 0 && !params.allowNonEmptyTarget) {
+        throw new AppError(
+          'CONFLICT',
+          'A pasta de destino não está vazia. Selecione uma pasta limpa para restaurar sem risco de sobrescrita.',
+        );
+      }
+    }
+    fs.mkdirSync(targetRoot, { recursive: true });
+
+    const { header, encryptedPayload } = parseContainer(params.backupFilePath);
+    let dek: Buffer | null = null;
+    let shouldZeroDek = false;
+
+    try {
+      if (params.currentDek && params.currentDek.length === 32) {
+        dek = params.currentDek;
+      } else if (params.masterPassword) {
+        dek = unwrapDekWithSecret(header.envelope.wrappedDek, params.masterPassword);
+        shouldZeroDek = true;
+      } else if (params.recoveryKey) {
+        dek = unwrapDekWithSecret(
+          header.envelope.recoveryWrappedDek,
+          normalizeRecoveryKey(params.recoveryKey),
+        );
+        shouldZeroDek = true;
+      } else {
+        throw new AppError('UNAUTHORIZED', 'Credencial necessária para restauração.');
+      }
+
+      const compressed = decryptBuffer(encryptedPayload, dek);
+      const payload = JSON.parse(zlib.gunzipSync(compressed).toString('utf8')) as BackupPayload;
+
+      for (const entry of payload.manifest.entries) {
+        if (!isSafeRelativeArchivePath(entry.relPath)) {
+          throw new AppError('SECURITY_ERROR', `Caminho bloqueado na restauração: ${entry.relPath}`);
+        }
+        const destAbs = path.resolve(targetRoot, entry.relPath);
+        assertPathInsideRoot(targetRoot, destAbs);
+        fs.mkdirSync(path.dirname(destAbs), { recursive: true });
+        const tmpAbs = `${destAbs}.${process.pid}.tmp`;
+        fs.writeFileSync(tmpAbs, Buffer.from(payload.filesBase64[entry.relPath]!, 'base64'));
+        fs.renameSync(tmpAbs, destAbs);
+      }
+
+      atomicWriteJson(path.join(targetRoot, 'vault-envelope.json'), {
+        ...header.envelope,
+        dpapiWrappedDekBase64: null,
+      });
+
+      // Testa abertura SQLCipher e integridade da cadeia de auditoria no destino restaurado
+      const restoredDbPath = path.join(targetRoot, 'db', 'jurisflow.db');
+      const restoredConn = openEncryptedDatabase(restoredDbPath, dek);
+      let auditChainValid = false;
+      let auditCheckedCount = 0;
+      try {
+        const verifyRes = this.audit.verifyChain(restoredConn.sqlite);
+        auditChainValid = verifyRes.valid;
+        auditCheckedCount = verifyRes.checkedCount;
+      } finally {
+        restoredConn.close();
+      }
+
+      return {
+        restoredPath: targetRoot,
+        fileCount: payload.manifest.entries.length,
+        auditChainValid,
+        auditCheckedCount,
+        manifestSha256: header.manifestSha256,
+      };
+    } finally {
+      if (shouldZeroDek && dek) {
+        dek.fill(0);
+      }
+    }
+  }
+}

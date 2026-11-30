@@ -90,6 +90,9 @@ const DeadlinesPage = lazy(() =>
 const HearingsPage = lazy(() =>
   import('../hearings/HearingsPage').then((m) => ({ default: m.HearingsPage })),
 );
+const BackupPage = lazy(() =>
+  import('../backup/BackupPage').then((m) => ({ default: m.BackupPage })),
+);
 const SettingsPage = lazy(() =>
   import('../settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 );
@@ -560,6 +563,8 @@ export function AppShell({
                 <DeadlinesPage />
               ) : activeModule === 'hearings' ? (
                 <HearingsPage />
+              ) : activeModule === 'backup' ? (
+                <BackupPage />
               ) : activeModule === 'settings' ? (
                 <SettingsPage status={status} onStatusChanged={onStatusChanged} />
               ) : (
@@ -580,7 +585,7 @@ export function AppShell({
         </div>
         <div className="flex items-center gap-3">
           <span>Tema: {status.theme}</span>
-          <span>v{status.appVersion} • Fase 4</span>
+          <span>v{status.appVersion} • Fase 5</span>
         </div>
       </footer>
 

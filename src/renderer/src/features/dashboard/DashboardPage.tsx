@@ -89,6 +89,11 @@ export function DashboardPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={data?.lastBackupAt ? 'success' : 'warning'}>
+            {data?.lastBackupAt
+              ? `Último backup: ${data.lastBackupAt.slice(0, 10).split('-').reverse().join('/')}`
+              : 'Backup pendente'}
+          </Badge>
           <Button size="sm" onClick={() => onNavigate('clients')}>
             <Plus className="h-3.5 w-3.5" />
             Novo Cliente
