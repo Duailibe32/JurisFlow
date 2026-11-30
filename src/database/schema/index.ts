@@ -815,3 +815,156 @@ export const backups = sqliteTable(
   },
   (table) => [index('idx_backups_created').on(table.createdAt)],
 );
+
+// =============================================================================
+// FASE 6: Produtividade Jurídica, Modelos, Busca Global, Comunicação e Importações
+// =============================================================================
+
+export const appointments = sqliteTable(
+  'appointments',
+  {
+    id: text('id').primaryKey(),
+    clientId: text('client_id').references(() => clients.id, { onDelete: 'set null' }),
+    caseId: text('case_id').references(() => legalCases.id, { onDelete: 'set null' }),
+    legalAreaId: text('legal_area_id').references(() => legalAreas.id, { onDelete: 'set null' }),
+    title: text('title').notNull(),
+    prospectName: text('prospect_name').notNull().default(''),
+    prospectPhone: text('prospect_phone').notNull().default(''),
+    channel: text('channel').notNull().default('presencial'), // presencial | video | telefone | whatsapp
+    attendanceAt: text('attendance_at').notNull(),
+    summary: text('summary').notNull().default(''),
+    factsText: text('facts_text').notNull().default(''),
+    clientGoal: text('client_goal').notNull().default(''),
+    pendingDocumentsJson: text('pending_documents_json').notNull().default('[]'),
+    nextSteps: text('next_steps').notNull().default(''),
+    nextAttendanceAt: text('next_attendance_at'),
+    calendarEventId: text('calendar_event_id').references(() => calendarEvents.id, {
+      onDelete: 'set null',
+    }),
+    status: text('status').notNull().default('realizado'), // agendado | em_andamento | realizado | convertido | cancelado
+    audioConsentRecorded: integer('audio_consent_recorded', { mode: 'boolean' })
+      .notNull()
+      .default(false),
+    audioConsentText: text('audio_consent_text').notNull().default(''),
+    audioDocumentId: text('audio_document_id').references(() => documents.id, {
+      onDelete: 'set null',
+    }),
+    audioTranscript: text('audio_transcript').notNull().default(''),
+    createdByUserId: text('created_by_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    index('idx_appointments_client').on(table.clientId),
+    index('idx_appointments_case').on(table.caseId),
+    index('idx_appointments_date').on(table.attendanceAt),
+  ],
+);
+
+export const documentTemplates = sqliteTable(
+  'document_templates',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    category: text('category').notNull().default('procuracao'), // procuracao | declaracao | contrato | peticao | requerimento | notificar | snippet
+    kind: text('kind').notNull().default('template'), // template | snippet
+    legalAreaCode: text('legal_area_code').notNull().default(''),
+    description: text('description').notNull().default(''),
+    bodyTemplate: text('body_template').notNull().default(''),
+    sourceFormat: text('source_format').notNull().default('text'), // text | docx
+    sourceVaultPath: text('source_vault_path'),
+    sourceSha256: text('source_sha256'),
+    variablesJson: text('variables_json').notNull().default('[]'),
+    isSystem: integer('is_system', { mode: 'boolean' }).notNull().default(false),
+    isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    index('idx_document_templates_category').on(table.category),
+    index('idx_document_templates_kind').on(table.kind),
+  ],
+);
+
+export const generatedDocuments = sqliteTable(
+  'generated_documents',
+  {
+    id: text('id').primaryKey(),
+    templateId: text('template_id').references(() => documentTemplates.id, {
+      onDelete: 'set null',
+    }),
+    clientId: text('client_id').references(() => clients.id, { onDelete: 'set null' }),
+    caseId: text('case_id').references(() => legalCases.id, { onDelete: 'set null' }),
+    processId: text('process_id').references(() => processes.id, { onDelete: 'set null' }),
+    documentId: text('document_id').references(() => documents.id, { onDelete: 'set null' }),
+    title: text('title').notNull(),
+    outputFormat: text('output_format').notNull(), // docx | pdf
+    missingFieldsJson: text('missing_fields_json').notNull().default('[]'),
+    warningsJson: text('warnings_json').notNull().default('[]'),
+    resolvedVariablesJson: text('resolved_variables_json').notNull().default('{}'),
+    renderedPreview: text('rendered_preview').notNull().default(''),
+    createdByUserId: text('created_by_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    index('idx_generated_documents_client').on(table.clientId),
+    index('idx_generated_documents_case').on(table.caseId),
+    index('idx_generated_documents_template').on(table.templateId),
+  ],
+);
+
+export const communications = sqliteTable(
+  'communications',
+  {
+    id: text('id').primaryKey(),
+    clientId: text('client_id')
+      .notNull()
+      .references(() => clients.id, { onDelete: 'cascade' }),
+    caseId: text('case_id').references(() => legalCases.id, { onDelete: 'set null' }),
+    channel: text('channel').notNull().default('whatsapp'), // whatsapp | email | telefone | presencial
+    templateCode: text('template_code').notNull().default('custom'),
+    recipient: text('recipient').notNull().default(''),
+    subject: text('subject').notNull().default(''),
+    messageBody: text('message_body').notNull(),
+    externalUrl: text('external_url').notNull().default(''),
+    status: text('status').notNull().default('rascunho'), // rascunho | aberto | enviado_confirmado
+    sentAt: text('sent_at'),
+    createdByUserId: text('created_by_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    index('idx_communications_client').on(table.clientId),
+    index('idx_communications_status').on(table.status),
+  ],
+);
+
+export const trelloImportBatches = sqliteTable(
+  'trello_import_batches',
+  {
+    id: text('id').primaryKey(),
+    sourceName: text('source_name').notNull(),
+    sourceFormat: text('source_format').notNull(), // trello_json | trello_csv | clients_csv | clients_xlsx
+    boardId: text('board_id').references(() => boards.id, { onDelete: 'set null' }),
+    createdBoard: integer('created_board', { mode: 'boolean' }).notNull().default(false),
+    createdColumnIdsJson: text('created_column_ids_json').notNull().default('[]'),
+    createdCardIdsJson: text('created_card_ids_json').notNull().default('[]'),
+    createdLabelIdsJson: text('created_label_ids_json').notNull().default('[]'),
+    createdClientIdsJson: text('created_client_ids_json').notNull().default('[]'),
+    importedCount: integer('imported_count').notNull().default(0),
+    skippedCount: integer('skipped_count').notNull().default(0),
+    status: text('status').notNull().default('applied'), // applied | undone
+    createdByUserId: text('created_by_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: text('created_at').notNull(),
+    undoneAt: text('undone_at'),
+  },
+  (table) => [index('idx_import_batches_status').on(table.status)],
+);

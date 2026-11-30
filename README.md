@@ -8,12 +8,12 @@ Aplicação desktop profissional para **Windows 10 e Windows 11 (64 bits)** volt
 
 ## Status Atual do Projeto
 
-- **Fase Atual:** Fase 5 — Segurança Operacional & Validação MVP (concluída)
-- **Versão Atual:** `0.5.0-phase5`
-- **Próximo Marco:** Aprovação para iniciar a **Fase 6 — Produtividade Jurídica (Pós-MVP)**
+- **Fase Atual:** Fase 6 — Produtividade Jurídica (concluída)
+- **Versão Atual:** `0.6.0-phase6`
+- **Próximo Marco:** Aprovação para iniciar a **Fase 7 — Financeiro e Automações (Pós-MVP)**
 
 > [!IMPORTANT]
-> A **Fase 5 (Segurança Operacional & Validação MVP)** está concluída e validada (`typecheck`, `lint`, `vitest` com 29/29 testes passando, `electron-vite build`, Playwright Electron E2E e `npm audit --omit=dev`). Todos os módulos essenciais do **MVP v1.0** encontram-se funcionais e testados de ponta a ponta: Fundação cifrada SQLCipher, Clientes, Casos, Processos, Kanban, Tarefas, Dashboard, Meu Dia, Cofre Imutável, OCR offline `por`, Triagem, Pastas Windows, 19 Checklists, PDF/Dossiês/ZIP, Tarja Verificada, Agenda, Prazos Multi-Regime, Audiências, Notificações/Bandeja Windows, Backup Criptografado (`.jfbackup`) e Restauração Validada com Kit Offline.
+> A **Fase 6 (Produtividade Jurídica)** está concluída e validada (`typecheck`, `lint`, `vitest` com 15/15 arquivos e 34/34 testes passando, `electron-vite build`, Playwright Electron E2E e `npm audit --omit=dev` com 0 vulnerabilidades). Somam-se aos módulos do MVP: Atendimentos com retorno sincronizado e áudio opt-in sob consentimento expresso, Biblioteca de 14 modelos + 4 blocos reutilizáveis com importação/geração `.docx` e `.pdf` e verificação de consistência, Busca Global `Ctrl+K` (SQLite FTS5 sobre OCR com filtro RBAC), Comunicação assistida (`wa.me` / `mailto`) e Importadores de Trello JSON/CSV e Clientes CSV/XLSX com **Desfazer** transacional.
 
 ---
 
@@ -39,7 +39,7 @@ Aplicação desktop profissional para **Windows 10 e Windows 11 (64 bits)** volt
 | Banco de Dados | SQLite + Drizzle ORM | `better-sqlite3-multiple-ciphers` (SQLCipher + FTS5); plano B documentado |
 | Processamento PDF | `pdfjs-dist` + `pdf-lib` + `@pdf-lib/fontkit` | Visualização local, união, divisão, numeração, índice e tarjas definitivas |
 | OCR Local | `tesseract.js` em `UtilityProcess` | Modelo `por.traineddata` embarcado offline |
-| Documentos & Planilhas | `mammoth`, `docxtemplater`, `pizzip`, `exceljs` | Extração e geração DOCX + exportação XLSX/CSV |
+| Documentos & Planilhas | `mammoth`, `docxtemplater`, `docx`, `pizzip`, `xlsxLite` | Extração e geração DOCX (`docx`/`docxtemplater`) + leitor/escritor XLSX/CSV OOXML sobre `pizzip` (0 vulnerabilidades) |
 | Empacotamento & Backup | Electron Builder (NSIS x64), `archiver`, `yauzl` | Instalador Windows com preservação de dados; ZIP seguro |
 | Qualidade & Testes | Vitest, Playwright, ESLint 9, Prettier | Testes unitários, integração SQLite real e E2E Electron |
 | IA (Fase 8 — Opcional) | Camada agnóstica (Ollama, Gemini, OpenAI, Claude) | 100% opt-in e desabilitável |

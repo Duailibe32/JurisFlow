@@ -77,6 +77,27 @@ import type { AgendaService } from '@modules/agendaService';
 import type { NotificationService } from '@services/notificationService';
 import type { BackupService } from '@services/backupService';
 import type { BootstrapConfigStore } from '@services/bootstrapConfig';
+import type { AppointmentsService } from '@modules/appointmentsService';
+import type { TemplatesService } from '@modules/templatesService';
+import type { SearchService } from '@modules/searchService';
+import type { CommunicationsService } from '@modules/communicationsService';
+import type { ImportersService } from '@modules/importersService';
+import {
+  appointmentAudioAttachSchema,
+  appointmentCreateSchema,
+  appointmentUpdateSchema,
+  checkConsistencyRequestSchema,
+  clientsImportSchema,
+  documentTemplateCreateSchema,
+  documentTemplateImportDocxSchema,
+  documentTemplateUpdateSchema,
+  generateDocumentSchema,
+  globalSearchQuerySchema,
+  markCommunicationStatusSchema,
+  prepareCommunicationSchema,
+  trelloImportSchema,
+  trelloPreviewSchema,
+} from '@shared/schemas/productivity';
 import {
   createBackupSchema,
   restoreBackupSchema,
@@ -126,6 +147,11 @@ export interface MainIpcServices {
   notificationService: NotificationService;
   backupService: BackupService;
   configStore: BootstrapConfigStore;
+  appointmentsService?: AppointmentsService;
+  templatesService?: TemplatesService;
+  searchService?: SearchService;
+  communicationsService?: CommunicationsService;
+  importersService?: ImportersService;
   onSessionUnlocked?: () => void;
   onSessionLocked?: () => void;
   applyNotificationPrefs?: (prefs: NotificationPreferencesDto) => void;
@@ -134,6 +160,9 @@ export interface MainIpcServices {
   selectImageFile: () => Promise<string | null>;
   selectImportFiles: () => Promise<string[]>;
   selectBackupFile: () => Promise<string | null>;
+  selectProductivityFile?: (kind: 'docx' | 'trello' | 'clients' | 'audio') => Promise<string | null>;
+  selectSaveFile?: (defaultName: string, ext: 'docx' | 'pdf') => Promise<string | null>;
+  openExternalUrl?: (url: string) => Promise<boolean>;
   openFolderInExplorer: (folderPath: string) => Promise<void>;
   getWatchedFolder: () => string | null;
   setWatchedFolder: (folderPath: string | null) => string | null;
@@ -1431,6 +1460,448 @@ export function createHandlersRegistry(services: MainIpcServices) {
         } finally {
           dek?.fill(0);
         }
+      },
+    }),
+
+    // =========================================================================
+    // FASE 6 — Produtividade Jurídica, Busca Global FTS5, Comunicação e Importações
+    // =========================================================================
+    [IPC_CHANNELS.SYSTEM_OPEN_EXTERNAL_URL]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'clients:write',
+      schema: z.object({ url: z.string().min(5).max(4000) }),
+      handler: async ({ input }) => {
+        if (!services.openExternalUrl) {
+          throw new AppError('INTERNAL_ERROR', 'Abertura externa indisponível neste contexto.');
+        }
+        return services.openExternalUrl(input.url);
+      },
+    }),
+    [IPC_CHANNELS.SYSTEM_SELECT_PRODUCTIVITY_FILE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: z.object({ kind: z.enum(['docx', 'trello', 'clients', 'audio']) }),
+      handler: async ({ input }) => {
+        if (!services.selectProductivityFile) return null;
+        return services.selectProductivityFile(input.kind);
+      },
+    }),
+    [IPC_CHANNELS.SYSTEM_SELECT_SAVE_FILE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: z.object({ defaultName: z.string().min(1), ext: z.enum(['docx', 'pdf']) }),
+      handler: async ({ input }) => {
+        if (!services.selectSaveFile) return null;
+        return services.selectSaveFile(input.defaultName, input.ext);
+      },
+    }),
+    [IPC_CHANNELS.APPOINTMENTS_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'clients:read',
+      schema: z
+        .object({
+          clientId: z.string().optional(),
+          caseId: z.string().optional(),
+          status: z.string().optional(),
+          search: z.string().optional(),
+        })
+        .optional(),
+      handler: ({ conn, input }) => {
+        if (!services.appointmentsService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de atendimentos indisponível.');
+        }
+        return services.appointmentsService.list(requireConn(conn).sqlite, input ?? {});
+      },
+    }),
+    [IPC_CHANNELS.APPOINTMENTS_GET]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'clients:read',
+      schema: z.object({ id: z.string().min(1) }),
+      handler: ({ conn, input }) => {
+        if (!services.appointmentsService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de atendimentos indisponível.');
+        }
+        return services.appointmentsService.getById(requireConn(conn).sqlite, input.id);
+      },
+    }),
+    [IPC_CHANNELS.APPOINTMENTS_CREATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'clients:write',
+      schema: appointmentCreateSchema,
+      handler: ({ conn, userId, input }) => {
+        if (!services.appointmentsService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de atendimentos indisponível.');
+        }
+        const sqlite = requireConn(conn).sqlite;
+        const created = services.appointmentsService.create(sqlite, requireUserId(userId), input);
+        services.searchService?.rebuildIndex(sqlite);
+        return created;
+      },
+    }),
+    [IPC_CHANNELS.APPOINTMENTS_UPDATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'clients:write',
+      schema: appointmentUpdateSchema,
+      handler: ({ conn, userId, input }) => {
+        if (!services.appointmentsService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de atendimentos indisponível.');
+        }
+        const sqlite = requireConn(conn).sqlite;
+        const updated = services.appointmentsService.update(sqlite, requireUserId(userId), input);
+        services.searchService?.rebuildIndex(sqlite);
+        return updated;
+      },
+    }),
+    [IPC_CHANNELS.APPOINTMENTS_ATTACH_AUDIO]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: appointmentAudioAttachSchema,
+      handler: ({ conn, userId, input }) => {
+        if (!services.appointmentsService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de atendimentos indisponível.');
+        }
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        const dek = services.session.getDekCopy();
+        if (!vaultRoot || !dek) {
+          throw new AppError('UNAUTHORIZED', 'Cofre documental bloqueado.');
+        }
+        try {
+          const sqlite = requireConn(conn).sqlite;
+          const res = services.appointmentsService.attachOptInAudio(
+            sqlite,
+            vaultRoot,
+            dek,
+            requireUserId(userId),
+            input,
+          );
+          services.searchService?.rebuildIndex(sqlite);
+          return res;
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.TEMPLATES_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: z
+        .object({
+          kind: z.enum(['template', 'snippet']).optional(),
+          category: z.string().optional(),
+          search: z.string().optional(),
+        })
+        .optional(),
+      handler: ({ conn, input }) => {
+        if (!services.templatesService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de modelos indisponível.');
+        }
+        return services.templatesService.listTemplates(requireConn(conn).sqlite, input ?? {});
+      },
+    }),
+    [IPC_CHANNELS.TEMPLATES_GET]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: z.object({ id: z.string().min(1) }),
+      handler: ({ conn, input }) => {
+        if (!services.templatesService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de modelos indisponível.');
+        }
+        return services.templatesService.getTemplate(requireConn(conn).sqlite, input.id);
+      },
+    }),
+    [IPC_CHANNELS.TEMPLATES_CREATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: documentTemplateCreateSchema,
+      handler: ({ conn, userId, input }) => {
+        if (!services.templatesService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de modelos indisponível.');
+        }
+        const sqlite = requireConn(conn).sqlite;
+        const res = services.templatesService.createTemplate(sqlite, requireUserId(userId), input);
+        services.searchService?.rebuildIndex(sqlite);
+        return res;
+      },
+    }),
+    [IPC_CHANNELS.TEMPLATES_UPDATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: documentTemplateUpdateSchema,
+      handler: ({ conn, userId, input }) => {
+        if (!services.templatesService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de modelos indisponível.');
+        }
+        const sqlite = requireConn(conn).sqlite;
+        const res = services.templatesService.updateTemplate(sqlite, requireUserId(userId), input);
+        services.searchService?.rebuildIndex(sqlite);
+        return res;
+      },
+    }),
+    [IPC_CHANNELS.TEMPLATES_IMPORT_DOCX]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: documentTemplateImportDocxSchema,
+      handler: async ({ conn, userId, input }) => {
+        if (!services.templatesService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de modelos indisponível.');
+        }
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        const dek = services.session.getDekCopy();
+        if (!vaultRoot || !dek) {
+          throw new AppError('UNAUTHORIZED', 'Cofre documental bloqueado.');
+        }
+        try {
+          const sqlite = requireConn(conn).sqlite;
+          const res = await services.templatesService.importDocxTemplate(
+            sqlite,
+            vaultRoot,
+            dek,
+            requireUserId(userId),
+            input,
+          );
+          services.searchService?.rebuildIndex(sqlite);
+          return res;
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.TEMPLATES_PREVIEW_GEN]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: z.object({
+        templateId: z.string().min(1),
+        clientId: z.string().min(1).nullable().optional(),
+        caseId: z.string().min(1).nullable().optional(),
+        processId: z.string().min(1).nullable().optional(),
+        customVariables: z.record(z.string(), z.string()).optional(),
+      }),
+      handler: ({ conn, input }) => {
+        if (!services.templatesService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de modelos indisponível.');
+        }
+        return services.templatesService.previewGeneration(requireConn(conn).sqlite, input);
+      },
+    }),
+    [IPC_CHANNELS.TEMPLATES_GENERATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: generateDocumentSchema,
+      handler: async ({ conn, userId, input }) => {
+        if (!services.templatesService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de modelos indisponível.');
+        }
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        const dek = services.session.getDekCopy();
+        if (!vaultRoot || !dek) {
+          throw new AppError('UNAUTHORIZED', 'Cofre documental bloqueado.');
+        }
+        try {
+          const sqlite = requireConn(conn).sqlite;
+          const res = await services.templatesService.generateDocument(
+            sqlite,
+            vaultRoot,
+            dek,
+            requireUserId(userId),
+            input,
+          );
+          services.searchService?.rebuildIndex(sqlite);
+          return res;
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.TEMPLATES_CHECK_CONSISTENCY]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: checkConsistencyRequestSchema,
+      handler: ({ conn, input }) => {
+        if (!services.templatesService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de modelos indisponível.');
+        }
+        return services.templatesService.checkConsistency(requireConn(conn).sqlite, input);
+      },
+    }),
+    [IPC_CHANNELS.TEMPLATES_LIST_GENERATED]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: z
+        .object({
+          clientId: z.string().optional(),
+          caseId: z.string().optional(),
+        })
+        .optional(),
+      handler: ({ conn, input }) => {
+        if (!services.templatesService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de modelos indisponível.');
+        }
+        return services.templatesService.listGeneratedDocuments(requireConn(conn).sqlite, input ?? {});
+      },
+    }),
+    [IPC_CHANNELS.SEARCH_GLOBAL]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'office:read',
+      schema: globalSearchQuerySchema,
+      handler: ({ conn, session, input }) => {
+        if (!services.searchService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de busca indisponível.');
+        }
+        const roleCode = session.getUser()?.roleCode ?? 'viewer';
+        return services.searchService.search(requireConn(conn).sqlite, roleCode, input);
+      },
+    }),
+    [IPC_CHANNELS.SEARCH_REBUILD_INDEX]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'office:read',
+      schema: emptySchema,
+      handler: ({ conn }) => {
+        if (!services.searchService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de busca indisponível.');
+        }
+        return services.searchService.rebuildIndex(requireConn(conn).sqlite);
+      },
+    }),
+    [IPC_CHANNELS.COMMUNICATIONS_TEMPLATES]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'clients:read',
+      schema: emptySchema,
+      handler: () => {
+        if (!services.communicationsService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de comunicação indisponível.');
+        }
+        return services.communicationsService.listTemplates();
+      },
+    }),
+    [IPC_CHANNELS.COMMUNICATIONS_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'clients:read',
+      schema: z
+        .object({
+          clientId: z.string().optional(),
+          caseId: z.string().optional(),
+        })
+        .optional(),
+      handler: ({ conn, input }) => {
+        if (!services.communicationsService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de comunicação indisponível.');
+        }
+        return services.communicationsService.list(requireConn(conn).sqlite, input ?? {});
+      },
+    }),
+    [IPC_CHANNELS.COMMUNICATIONS_PREPARE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'clients:write',
+      schema: prepareCommunicationSchema,
+      handler: ({ conn, userId, input }) => {
+        if (!services.communicationsService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de comunicação indisponível.');
+        }
+        return services.communicationsService.prepare(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        );
+      },
+    }),
+    [IPC_CHANNELS.COMMUNICATIONS_MARK_STATUS]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'clients:write',
+      schema: markCommunicationStatusSchema,
+      handler: ({ conn, userId, input }) => {
+        if (!services.communicationsService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de comunicação indisponível.');
+        }
+        return services.communicationsService.markStatus(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        );
+      },
+    }),
+    [IPC_CHANNELS.IMPORTERS_BATCHES_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'kanban:read',
+      schema: emptySchema,
+      handler: ({ conn }) => {
+        if (!services.importersService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de importações indisponível.');
+        }
+        return services.importersService.listImportBatches(requireConn(conn).sqlite);
+      },
+    }),
+    [IPC_CHANNELS.IMPORTERS_TRELLO_PREVIEW]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'kanban:write',
+      schema: trelloPreviewSchema,
+      handler: ({ conn, input }) => {
+        if (!services.importersService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de importações indisponível.');
+        }
+        return services.importersService.previewTrello(requireConn(conn).sqlite, input);
+      },
+    }),
+    [IPC_CHANNELS.IMPORTERS_TRELLO_APPLY]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'kanban:write',
+      schema: trelloImportSchema,
+      handler: ({ conn, userId, input }) => {
+        if (!services.importersService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de importações indisponível.');
+        }
+        return services.importersService.importTrello(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        );
+      },
+    }),
+    [IPC_CHANNELS.IMPORTERS_CLIENTS_PREVIEW]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'clients:write',
+      schema: clientsImportSchema.pick({
+        filePath: true,
+        rawBase64: true,
+        fileName: true,
+        sourceFormat: true,
+      }),
+      handler: ({ input }) => {
+        if (!services.importersService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de importações indisponível.');
+        }
+        return services.importersService.previewClients(input);
+      },
+    }),
+    [IPC_CHANNELS.IMPORTERS_CLIENTS_APPLY]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'clients:write',
+      schema: clientsImportSchema,
+      handler: ({ conn, userId, input }) => {
+        if (!services.importersService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de importações indisponível.');
+        }
+        const sqlite = requireConn(conn).sqlite;
+        const res = services.importersService.importClients(sqlite, requireUserId(userId), input);
+        services.searchService?.rebuildIndex(sqlite);
+        return res;
+      },
+    }),
+    [IPC_CHANNELS.IMPORTERS_UNDO_BATCH]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'kanban:write',
+      schema: z.object({ batchId: z.string().min(1) }),
+      handler: ({ conn, userId, input }) => {
+        if (!services.importersService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de importações indisponível.');
+        }
+        const sqlite = requireConn(conn).sqlite;
+        const res = services.importersService.undoImportBatch(
+          sqlite,
+          requireUserId(userId),
+          input.batchId,
+        );
+        services.searchService?.rebuildIndex(sqlite);
+        return res;
       },
     }),
   };

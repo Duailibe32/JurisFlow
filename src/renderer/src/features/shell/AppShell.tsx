@@ -60,6 +60,9 @@ const InboxPage = lazy(() =>
 const ClientsPage = lazy(() =>
   import('../clients/ClientsPage').then((m) => ({ default: m.ClientsPage })),
 );
+const AppointmentsPage = lazy(() =>
+  import('../appointments/AppointmentsPage').then((m) => ({ default: m.AppointmentsPage })),
+);
 const CasesPage = lazy(() =>
   import('../cases/CasesPage').then((m) => ({ default: m.CasesPage })),
 );
@@ -89,6 +92,12 @@ const DeadlinesPage = lazy(() =>
 );
 const HearingsPage = lazy(() =>
   import('../hearings/HearingsPage').then((m) => ({ default: m.HearingsPage })),
+);
+const PetitionsPage = lazy(() =>
+  import('../petitions/PetitionsPage').then((m) => ({ default: m.PetitionsPage })),
+);
+const CommunicationPage = lazy(() =>
+  import('../communication/CommunicationPage').then((m) => ({ default: m.CommunicationPage })),
 );
 const BackupPage = lazy(() =>
   import('../backup/BackupPage').then((m) => ({ default: m.BackupPage })),
@@ -256,6 +265,39 @@ export function AppShell({
         m.description.toLowerCase().includes(q),
     );
   }, [commandSearch]);
+
+  const ftsQuery = useQuery({
+    queryKey: ['global-search', commandSearch.trim()],
+    queryFn: () =>
+      unwrapIpc(
+        window.jurisflow.search.global({
+          query: commandSearch.trim(),
+          limit: 12,
+        }),
+      ),
+    enabled: commandPaletteOpen && commandSearch.trim().length >= 2,
+  });
+
+  const routeTargetToModuleId = (target: string): ModuleId => {
+    switch (target) {
+      case '/clients':
+        return 'clients';
+      case '/cases':
+        return 'cases';
+      case '/processes':
+        return 'judicial_processes';
+      case '/documents':
+        return 'documents';
+      case '/deadlines':
+        return 'deadlines';
+      case '/appointments':
+        return 'appointments';
+      case '/petitions':
+        return 'petitions';
+      default:
+        return 'dashboard';
+    }
+  };
 
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)]">
@@ -541,6 +583,8 @@ export function AppShell({
                 <InboxPage onNavigate={navigateTo} />
               ) : activeModule === 'clients' ? (
                 <ClientsPage onNavigate={navigateTo} />
+              ) : activeModule === 'appointments' ? (
+                <AppointmentsPage />
               ) : activeModule === 'cases' ? (
                 <CasesPage />
               ) : activeModule === 'judicial_processes' ? (
@@ -563,6 +607,10 @@ export function AppShell({
                 <DeadlinesPage />
               ) : activeModule === 'hearings' ? (
                 <HearingsPage />
+              ) : activeModule === 'petitions' ? (
+                <PetitionsPage />
+              ) : activeModule === 'communication' ? (
+                <CommunicationPage />
               ) : activeModule === 'backup' ? (
                 <BackupPage />
               ) : activeModule === 'settings' ? (
@@ -585,7 +633,7 @@ export function AppShell({
         </div>
         <div className="flex items-center gap-3">
           <span>Tema: {status.theme}</span>
-          <span>v{status.appVersion} • Fase 5</span>
+          <span>v{status.appVersion} • Fase 6</span>
         </div>
       </footer>
 
@@ -605,11 +653,35 @@ export function AppShell({
                 autoFocus
                 value={commandSearch}
                 onChange={(e) => setCommandSearch(e.target.value)}
-                placeholder="Digite o nome de um módulo ou ação..."
+                placeholder="Buscar clientes, OCR, processos, prazos ou módulos..."
                 className="border-0 focus-visible:ring-0 px-1"
               />
             </div>
-            <div className="max-h-80 overflow-y-auto p-1.5 space-y-0.5">
+            <div className="max-h-96 overflow-y-auto p-1.5 space-y-1">
+              {commandSearch.trim().length >= 2 && (ftsQuery.data ?? []).length > 0 && (
+                <div className="space-y-0.5 pb-1 border-b border-[var(--border-subtle)]">
+                  <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                    Resultados no Cofre e Escritório (FTS5)
+                  </div>
+                  {(ftsQuery.data ?? []).map((hit) => (
+                    <button
+                      key={`${hit.entityType}-${hit.entityId}`}
+                      type="button"
+                      onClick={() => navigateTo(routeTargetToModuleId(hit.routeTarget))}
+                      className="w-full flex items-center justify-between px-3 py-1.5 rounded-md text-left text-xs hover:bg-[var(--bg-elevated)] cursor-pointer"
+                    >
+                      <div className="min-w-0 pr-2">
+                        <div className="font-medium truncate">{hit.title}</div>
+                        <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                          {hit.subtitle} · {hit.snippet}
+                        </div>
+                      </div>
+                      <Badge variant="accent">{hit.entityType}</Badge>
+                    </button>
+                  ))}
+                </div>
+              )}
+
               {filteredModules.map((mod) => (
                 <button
                   key={mod.id}

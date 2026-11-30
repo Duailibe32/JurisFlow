@@ -388,9 +388,50 @@ export function runDatabaseSeeds(
         }
       }
     }
+
+    // 8. Modelos de documentos e blocos reutilizáveis (Fase 6 — idempotente)
+    const docTplTable = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='document_templates'")
+      .get() as { name: string } | undefined;
+
+    if (docTplTable) {
+      const insertDocTpl = sqlite.prepare(`
+        INSERT OR IGNORE INTO document_templates (
+          id, name, category, kind, legal_area_code, description, body_template,
+          source_format, source_vault_path, source_sha256, variables_json,
+          is_system, is_active, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'text', NULL, NULL, ?, 1, 1, ?, ?)
+      `);
+      for (const tpl of DEFAULT_DOCUMENT_TEMPLATES) {
+        const vars = extractSeedVariables(tpl.bodyTemplate);
+        insertDocTpl.run(
+          tpl.id,
+          tpl.name,
+          tpl.category,
+          tpl.kind,
+          tpl.legalAreaCode,
+          tpl.description,
+          tpl.bodyTemplate,
+          JSON.stringify(vars),
+          now,
+          now,
+        );
+      }
+    }
   });
 
   seedTx();
+}
+
+function extractSeedVariables(body: string): string[] {
+  const found = new Set<string>();
+  const re = /\{\{([a-zA-Z0-9_]+)\}\}/g;
+  let m: RegExpExecArray | null = re.exec(body);
+  while (m) {
+    if (m[1]) found.add(m[1]);
+    m = re.exec(body);
+  }
+  return Array.from(found);
 }
 
 const BASE_PERSONAL_DOCS: Array<{
@@ -650,5 +691,357 @@ const DEFAULT_CHECKLIST_TEMPLATES = [
       { docTypeCode: 'laudo_medico', title: 'Ata de Inspeção de Saúde / Laudos', requirementLevel: 'conditional' },
       { docTypeCode: 'processo_administrativo', title: 'Boletim Interno / Folha de Alterações', requirementLevel: 'suggested' },
     ],
+  },
+];
+
+const DEFAULT_DOCUMENT_TEMPLATES: Array<{
+  id: string;
+  name: string;
+  category: 'procuracao' | 'declaracao' | 'contrato' | 'peticao' | 'requerimento' | 'notificar' | 'snippet';
+  kind: 'template' | 'snippet';
+  legalAreaCode: string;
+  description: string;
+  bodyTemplate: string;
+}> = [
+  {
+    id: 'tpl-sys-01',
+    name: 'Procuração Ad Judicia et Extra (Geral)',
+    category: 'procuracao',
+    kind: 'template',
+    legalAreaCode: '',
+    description: 'Mandato judicial e extrajudicial amplo com poderes da cláusula ad judicia.',
+    bodyTemplate: `PROCURAÇÃO AD JUDICIA ET EXTRA
+
+OUTORGANTE: {{client_name}}, {{client_nationality}}, {{client_marital_status}}, {{client_profession}}, portador(a) do RG nº {{client_rg}} e inscrito(a) no CPF/CNPJ sob o nº {{client_cpf_cnpj}}, residente e domiciliado(a) em {{client_address}}, telefone {{client_phone}}, e-mail {{client_email}}.
+
+OUTORGADO(A): {{lawyer_name}}, advogado(a) inscrito(a) na OAB/{{oab_uf}} sob o nº {{oab_number}}, integrante de {{office_name}}, com endereço profissional em {{office_address}}, telefone {{office_phone}}, e-mail {{office_email}}.
+
+PODERES: Pelo presente instrumento particular de mandato, o(a) Outorgante confere ao(à) Outorgado(a) os poderes da cláusula "ad judicia et extra", para o foro em geral, em qualquer juízo, instância ou tribunal, especialmente para atuar no interesse de {{case_title}} ({{legal_area_name}}) em face de {{opposing_party}}, podendo propor ações, apresentar defesas, recursos, requerer medidas urgentes, acompanhar processos administrativos e judiciais, transigir, desistir, firmar compromissos, receber e dar quitação, substabelecer com ou sem reserva de poderes.
+
+{{city}}, {{today_extenso}}.
+
+_____________________________________________
+{{client_name}}
+CPF/CNPJ: {{client_cpf_cnpj}}`,
+  },
+  {
+    id: 'tpl-sys-02',
+    name: 'Procuração Específica Previdenciária (INSS e Judicial)',
+    category: 'procuracao',
+    kind: 'template',
+    legalAreaCode: 'previdenciario',
+    description: 'Mandato com poderes específicos para requerimentos no Meu INSS e ações previdenciárias.',
+    bodyTemplate: `PROCURAÇÃO PREVIDENCIÁRIA (INSS E JUDICIAL)
+
+OUTORGANTE: {{client_name}}, {{client_nationality}}, {{client_marital_status}}, {{client_profession}}, RG nº {{client_rg}}, CPF nº {{client_cpf_cnpj}}, residente em {{client_address}}.
+
+OUTORGADO(A): {{lawyer_name}}, OAB/{{oab_uf}} nº {{oab_number}}, {{office_name}}, {{office_address}}.
+
+PODERES ESPECÍFICOS: Representar o(a) Outorgante perante o Instituto Nacional do Seguro Social (INSS), Meu INSS, Conselhos de Recursos da Previdência Social (CRPS) e Juizados/Varas Federais, para fins de requerimento, revisão, restabelecimento ou concessão de benefício previdenciário/assistencial referente a {{case_title}}, podendo obter senhas, extratos CNIS, processos administrativos, juntar documentos, desistir de pedidos administrativos, interpor recursos e receber valores por RPV/Precatório mediante alvará específico.
+
+{{city}}, {{today_extenso}}.
+
+_____________________________________________
+{{client_name}}`,
+  },
+  {
+    id: 'tpl-sys-03',
+    name: 'Declaração de Hipossuficiência (Justiça Gratuita)',
+    category: 'declaracao',
+    kind: 'template',
+    legalAreaCode: '',
+    description: 'Declaração nos termos do art. 98 e 99 do CPC para pedido de gratuidade da justiça.',
+    bodyTemplate: `DECLARAÇÃO DE HIPOSSUFICIÊNCIA ECONÔMICA
+
+Eu, {{client_name}}, {{client_nationality}}, {{client_marital_status}}, {{client_profession}}, portador(a) do RG nº {{client_rg}} e inscrito(a) no CPF sob o nº {{client_cpf_cnpj}}, residente e domiciliado(a) em {{client_address}}, DECLARO, sob as penas da lei e nos termos do art. 5º, LXXIV, da Constituição Federal e dos arts. 98 e 99 do Código de Processo Civil, não possuir condições financeiras de arcar com as custas processuais, despesas e honorários de sucumbência sem prejuízo do meu próprio sustento e de minha família, razão pela qual requeiro os benefícios da Justiça Gratuita na demanda {{case_title}}.
+
+Declaro ainda estar ciente das sanções civis e penais previstas em caso de falsidade.
+
+{{city}}, {{today_extenso}}.
+
+_____________________________________________
+{{client_name}}
+CPF: {{client_cpf_cnpj}}`,
+  },
+  {
+    id: 'tpl-sys-04',
+    name: 'Declaração de Residência',
+    category: 'declaracao',
+    kind: 'template',
+    legalAreaCode: '',
+    description: 'Declaração de domicílio conforme Lei nº 7.115/1983 quando não há conta em nome próprio.',
+    bodyTemplate: `DECLARAÇÃO DE RESIDÊNCIA
+
+Eu, {{client_name}}, inscrito(a) no CPF sob o nº {{client_cpf_cnpj}} e portador(a) do RG nº {{client_rg}}, DECLARO para os devidos fins de direito e sob as penas da Lei nº 7.115/1983 que resido e sou domiciliado(a) no endereço {{client_address}}.
+
+Por ser expressão da verdade, firmo a presente declaração para instrução do atendimento/processo {{case_title}}.
+
+{{city}}, {{today_extenso}}.
+
+_____________________________________________
+{{client_name}}`,
+  },
+  {
+    id: 'tpl-sys-05',
+    name: 'Contrato de Honorários Advocatícios (Padrão)',
+    category: 'contrato',
+    kind: 'template',
+    legalAreaCode: '',
+    description: 'Contrato bilateral de prestação de serviços advocatícios e cobrança de honorários.',
+    bodyTemplate: `CONTRATO DE PRESTAÇÃO DE SERVIÇOS ADVOCATÍCIOS
+
+CONTRATANTE: {{client_name}}, CPF/CNPJ nº {{client_cpf_cnpj}}, RG nº {{client_rg}}, residente/sediado(a) em {{client_address}}, e-mail {{client_email}}, telefone {{client_phone}}.
+
+CONTRATADO(A): {{office_name}}, representado por {{lawyer_name}}, OAB/{{oab_uf}} nº {{oab_number}}, com sede em {{office_address}}.
+
+1. OBJETO: Prestação de serviços advocatícios para atuação em {{case_title}} ({{legal_area_name}}), em face de {{opposing_party}}, processo nº {{process_number}}.
+2. HONORÁRIOS: Pelos serviços prestados, o(a) Contratante pagará ao(à) Contratado(a): {{fee_agreement}}. Os honorários sucumbenciais pertencem exclusivamente ao(à) advogado(a), nos termos do art. 23 da Lei nº 8.906/1994.
+3. DEVERES: O(A) Contratante compromete-se a fornecer documentos idôneos e manter seu telefone/endereço atualizados. O(A) Contratado(a) exercerá a atividade como obrigação de meio, sem promessa de resultado.
+4. FORO: Fica eleito o foro da comarca de {{city}}.
+
+{{city}}, {{today_extenso}}.
+
+_____________________________          _____________________________
+{{client_name}}                          {{lawyer_name}} — OAB/{{oab_uf}} {{oab_number}}`,
+  },
+  {
+    id: 'tpl-sys-06',
+    name: 'Contrato de Honorários Ad Exito / Previdenciário',
+    category: 'contrato',
+    kind: 'template',
+    legalAreaCode: 'previdenciario',
+    description: 'Contrato de honorários vinculados ao êxito ou parcelas vencidas em benefícios/ações.',
+    bodyTemplate: `CONTRATO DE HONORÁRIOS ADVOCATÍCIOS AD EXITUM
+
+CONTRATANTE: {{client_name}}, CPF nº {{client_cpf_cnpj}}, residente em {{client_address}}.
+CONTRATADO(A): {{lawyer_name}}, OAB/{{oab_uf}} nº {{oab_number}} ({{office_name}}), endereço {{office_address}}.
+
+CLÁUSULA 1ª — OBJETO: Atuação administrativa e/ou judicial visando {{case_title}} ({{legal_area_name}}).
+CLÁUSULA 2ª — REMUNERAÇÃO: Em caso de êxito, serão devidos honorários conforme ajustado: {{fee_agreement}}, observados os limites éticos da Tabela da OAB/{{oab_uf}}.
+CLÁUSULA 3ª — DESPESAS: Custas, perícias particulares e traslados correm por conta do(a) Contratante, salvo deferimento de gratuidade da justiça.
+CLÁUSULA 4ª — REVOGAÇÃO: A revogação imotivada do mandato não afasta os honorários proporcionais pelo trabalho já realizado.
+
+{{city}}, {{today_extenso}}.
+
+_____________________________          _____________________________
+{{client_name}}                          {{lawyer_name}} — OAB/{{oab_uf}} {{oab_number}}`,
+  },
+  {
+    id: 'tpl-sys-07',
+    name: 'Petição Inicial Cível / Consumidor (Estruturada)',
+    category: 'peticao',
+    kind: 'template',
+    legalAreaCode: 'consumidor',
+    description: 'Estrutura completa conforme art. 319 do CPC com fatos, direito e pedidos.',
+    bodyTemplate: `EXCELENTÍSSIMO(A) SENHOR(A) DOUTOR(A) JUIZ(A) DE DIREITO DA {{court_unit}} — {{court}}
+
+{{client_name}}, {{client_nationality}}, {{client_marital_status}}, {{client_profession}}, RG nº {{client_rg}}, CPF/CNPJ nº {{client_cpf_cnpj}}, residente e domiciliado(a) em {{client_address}}, e-mail {{client_email}}, vem, respeitosamente, à presença de Vossa Excelência, por seu(sua) advogado(a) subscrito(a), propor a presente
+
+AÇÃO {{case_title}}
+
+em face de {{opposing_party}}, pelos fatos e fundamentos jurídicos a seguir expostos:
+
+I — DA GRATUIDADE DA JUSTIÇA
+Nos termos do art. 98 do CPC e da declaração anexa, requer o deferimento dos benefícios da justiça gratuita.
+
+II — DOS FATOS
+{{facts_summary}}
+
+III — DO DIREITO
+Aplicam-se ao caso as disposições constitucionais, do Código Civil, do Código de Defesa do Consumidor (Lei nº 8.078/1990) e do Código de Processo Civil pertinentes à espécie, impondo-se a tutela jurisdicional pleiteada.
+
+IV — DOS PEDIDOS
+Diante do exposto, requer a Vossa Excelência:
+a) A concessão da gratuidade de justiça;
+b) A citação da parte Ré para, querendo, responder no prazo legal;
+c) A procedência dos pedidos relacionados a {{case_title}}, com condenação nas verbas aplicáveis e honorários sucumbenciais;
+d) A produção de todas as provas em direito admitidas.
+
+Dá-se à causa o valor de {{claim_value}}.
+
+{{city}}, {{today_extenso}}.
+
+{{lawyer_name}}
+OAB/{{oab_uf}} nº {{oab_number}}`,
+  },
+  {
+    id: 'tpl-sys-08',
+    name: 'Requerimento Administrativo Previdenciário (INSS)',
+    category: 'requerimento',
+    kind: 'template',
+    legalAreaCode: 'previdenciario',
+    description: 'Requerimento administrativo fundamentado para protocolo no INSS.',
+    bodyTemplate: `AO INSTITUTO NACIONAL DO SEGURO SOCIAL — INSS
+
+REQUERENTE: {{client_name}}, CPF nº {{client_cpf_cnpj}}, RG nº {{client_rg}}, residente em {{client_address}}, telefone {{client_phone}}.
+PROCURADOR(A): {{lawyer_name}}, OAB/{{oab_uf}} nº {{oab_number}}.
+
+ASSUNTO: Requerimento Administrativo — {{case_title}}
+
+O(A) Requerente, por intermédio de seu(sua) procurador(a) constituído(a), vem requerer a apreciação e concessão/revisão do benefício pleiteado, conforme documentação anexa:
+
+1. SÍNTESE FÁTICA: {{facts_summary}}
+2. PEDIDO: Requer a autuação, análise integral dos documentos médicos, trabalhistas e contributivos anexados, com expedição de carta de exigência caso necessário e prolação de decisão fundamentada.
+
+{{city}}, {{today_extenso}}.
+
+{{lawyer_name}}
+OAB/{{oab_uf}} nº {{oab_number}}`,
+  },
+  {
+    id: 'tpl-sys-09',
+    name: 'Notificação Extrajudicial',
+    category: 'notificar',
+    kind: 'template',
+    legalAreaCode: '',
+    description: 'Notificação formal para constituição em mora, entrega de documentos ou resolução amigável.',
+    bodyTemplate: `NOTIFICAÇÃO EXTRAJUDICIAL
+
+NOTIFICANTE: {{client_name}}, CPF/CNPJ nº {{client_cpf_cnpj}}, residente/sediado(a) em {{client_address}}.
+NOTIFICADO(A): {{opposing_party}}.
+
+Pela presente NOTIFICAÇÃO EXTRAJUDICIAL, o(a) Notificante, representado(a) por {{lawyer_name}} (OAB/{{oab_uf}} nº {{oab_number}}), comunica e requer o quanto segue relativamente a {{case_title}}:
+
+{{facts_summary}}
+
+Fica Vossa Senhoria/Empresa formalmente notificada para adotar as providências cabíveis no prazo de 10 (dez) dias corridos contados do recebimento desta, sob pena de adoção das medidas judiciais e administrativas pertinentes.
+
+{{city}}, {{today_extenso}}.
+
+{{lawyer_name}}
+OAB/{{oab_uf}} nº {{oab_number}}`,
+  },
+  {
+    id: 'tpl-sys-10',
+    name: 'Petição de Juntada de Documentos e Procuração',
+    category: 'peticao',
+    kind: 'template',
+    legalAreaCode: '',
+    description: 'Petição intermediária simples para juntada de instrumento de mandato e anexos.',
+    bodyTemplate: `EXCELENTÍSSIMO(A) SENHOR(A) DOUTOR(A) JUIZ(A) DE DIREITO DA {{court_unit}} — {{court}}
+
+Processo nº {{process_number}}
+
+{{client_name}}, já devidamente qualificado(a) nos autos do processo em epígrafe ({{case_title}}), movido em face de/por {{opposing_party}}, vem, respeitosamente, à presença de Vossa Excelência, por seu(sua) advogado(a) que esta subscreve, requerer a JUNTADA dos documentos anexos, bem como da procuração/substabelecimento, solicitando que todas as futuras intimações sejam publicadas exclusivamente em nome de {{lawyer_name}}, OAB/{{oab_uf}} nº {{oab_number}}, sob pena de nulidade (art. 272, § 5º, do CPC).
+
+Termos em que,
+Pede deferimento.
+
+{{city}}, {{today_extenso}}.
+
+{{lawyer_name}}
+OAB/{{oab_uf}} nº {{oab_number}}`,
+  },
+  {
+    id: 'tpl-sys-11',
+    name: 'Requerimento de Desarquivamento e Carga/Vista',
+    category: 'peticao',
+    kind: 'template',
+    legalAreaCode: '',
+    description: 'Pedido de desarquivamento ou vista de autos físicos/digitais.',
+    bodyTemplate: `EXCELENTÍSSIMO(A) SENHOR(A) DOUTOR(A) JUIZ(A) DE DIREITO DA {{court_unit}} — {{court}}
+
+Processo nº {{process_number}}
+
+{{client_name}}, por seu(sua) advogado(a) infrafirmado(a), vem requerer o DESARQUIVAMENTO e posterior vista dos autos do processo em epígrafe ({{case_title}}), nos termos do art. 7º, incisos XIII e XV, da Lei nº 8.906/1994, para análise e adoção das providências cabíveis.
+
+{{city}}, {{today_extenso}}.
+
+{{lawyer_name}}
+OAB/{{oab_uf}} nº {{oab_number}}`,
+  },
+  {
+    id: 'tpl-sys-12',
+    name: 'Petição de Pedido de Justiça Gratuita Incidental',
+    category: 'peticao',
+    kind: 'template',
+    legalAreaCode: '',
+    description: 'Requerimento específico de concessão ou reconsideração de gratuidade judiciária.',
+    bodyTemplate: `EXCELENTÍSSIMO(A) SENHOR(A) DOUTOR(A) JUIZ(A) DE DIREITO DA {{court_unit}} — {{court}}
+
+Processo nº {{process_number}}
+
+{{client_name}}, qualificado(a) nos autos da ação {{case_title}}, vem requerer o deferimento dos benefícios da GRATUIDADE DA JUSTIÇA, com fundamento nos arts. 98 e 99 do CPC e no art. 5º, LXXIV, da Constituição Federal, conforme declaração de hipossuficiência e comprovantes de renda/despesas anexos.
+
+{{city}}, {{today_extenso}}.
+
+{{lawyer_name}}
+OAB/{{oab_uf}} nº {{oab_number}}`,
+  },
+  {
+    id: 'tpl-sys-13',
+    name: 'Termo de Ciência, Recebimento de Documentos e Consentimento LGPD',
+    category: 'declaracao',
+    kind: 'template',
+    legalAreaCode: '',
+    description: 'Termo de ciência sobre guarda documental, sigilo e tratamento de dados (LGPD).',
+    bodyTemplate: `TERMO DE RECEBIMENTO DE DOCUMENTOS E CIÊNCIA (LGPD)
+
+Eu, {{client_name}}, CPF/CNPJ nº {{client_cpf_cnpj}}, confirmo que entreguei ao escritório {{office_name}} (sob responsabilidade de {{lawyer_name}}, OAB/{{oab_uf}} nº {{oab_number}}) cópias/arquivos digitais dos documentos referentes a {{case_title}} ({{legal_area_name}}), autorizando seu tratamento estritamente para fins de análise jurídica, representação administrativa e/ou judicial, nos termos da Lei nº 13.709/2018 (LGPD).
+
+Declaro ciência de que os documentos originais permanecem preservados e que qualquer uso de ferramenta externa depende de autorização expressa.
+
+{{city}}, {{today_extenso}}.
+
+_____________________________________________
+{{client_name}}`,
+  },
+  {
+    id: 'tpl-sys-14',
+    name: 'Checklist de Audiência e Roteiro para Cliente',
+    category: 'declaracao',
+    kind: 'template',
+    legalAreaCode: '',
+    description: 'Informativo objetivo para entrega ao cliente antes de audiência presencial ou virtual.',
+    bodyTemplate: `ORIENTAÇÕES PARA AUDIÊNCIA — {{case_title}}
+
+Cliente: {{client_name}}
+Processo nº: {{process_number}}
+Órgão/Juízo: {{court_unit}} — {{court}}
+Advogado(a) responsável: {{lawyer_name}} (OAB/{{oab_uf}} {{oab_number}})
+
+1. DOCUMENTOS OBRIGATÓRIOS: Comparecer com documento oficial original com foto (RG ou CNH).
+2. PONTUALIDADE: Chegar com pelo menos 30 minutos de antecedência (ou testar câmera, microfone e link 20 minutos antes se telepresencial).
+3. POSTURA E TESTEMUNHAS: Responder de forma clara e objetiva apenas ao que for perguntado pelo(a) Juiz(a) ou advogados. Conferir previamente com {{office_name}} o rol de testemunhas.
+4. CONTATO DO ESCRITÓRIO: {{office_phone}} | {{office_email}}.
+
+Emitido em {{today_date}}.`,
+  },
+  // 4 blocos reutilizáveis (snippets)
+  {
+    id: 'snip-sys-01',
+    name: 'Bloco: Justiça Gratuita (Art. 98 CPC)',
+    category: 'snippet',
+    kind: 'snippet',
+    legalAreaCode: '',
+    description: 'Tópico padrão para inclusão de pedido de gratuidade em petições iniciais.',
+    bodyTemplate: `DA GRATUIDADE DA JUSTIÇA: O(A) Requerente {{client_name}} não dispõe de recursos suficientes para arcar com custas processuais sem comprometimento do sustento próprio e familiar, conforme declaração anexa, fazendo jus à gratuidade prevista no art. 98 do CPC e art. 5º, LXXIV, da CF/88.`,
+  },
+  {
+    id: 'snip-sys-02',
+    name: 'Bloco: Prioridade de Tramitação (Idoso / Doença Grave)',
+    category: 'snippet',
+    kind: 'snippet',
+    legalAreaCode: '',
+    description: 'Requerimento de tramitação prioritária nos termos do art. 1.048 do CPC.',
+    bodyTemplate: `DA PRIORIDADE DE TRAMITAÇÃO: Requer a concessão de tramitação prioritária ao feito de interesse de {{client_name}}, nos termos do art. 1.048, I, do CPC e do Estatuto da Pessoa Idosa / legislação aplicável, conforme documentação comprobatória anexa.`,
+  },
+  {
+    id: 'snip-sys-03',
+    name: 'Bloco: Intimação Exclusiva em Nome do Advogado',
+    category: 'snippet',
+    kind: 'snippet',
+    legalAreaCode: '',
+    description: 'Cláusula de direcionamento de publicações conforme art. 272, § 5º, do CPC.',
+    bodyTemplate: `DAS INTIMAÇÕES: Requer que todas as publicações e intimações relativas ao processo {{process_number}} sejam efetuadas exclusivamente em nome de {{lawyer_name}}, inscrito(a) na OAB/{{oab_uf}} sob o nº {{oab_number}}, sob pena de nulidade (art. 272, § 5º, do CPC).`,
+  },
+  {
+    id: 'snip-sys-04',
+    name: 'Bloco: Inversão do Ônus da Prova (Art. 6º, VIII, CDC)',
+    category: 'snippet',
+    kind: 'snippet',
+    legalAreaCode: 'consumidor',
+    description: 'Cláusula padrão de hipossuficiência técnica/informacional nas relações de consumo.',
+    bodyTemplate: `DA INVERSÃO DO ÔNUS DA PROVA: Caracterizada a relação de consumo entre {{client_name}} e {{opposing_party}}, presentes a verossimilhança das alegações e a hipossuficiência técnica do consumidor, requer a inversão do ônus da prova na forma do art. 6º, inciso VIII, do CDC.`,
   },
 ];

@@ -4,6 +4,17 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ---
 
+## [0.6.0-phase6] - 2026-11-30
+
+### Adicionado (Fase 6 — Produtividade Jurídica)
+- Migration `0006_phase6_legal_productivity_and_fts5`, schema Drizzle e seed idempotente de **14 modelos jurídicos editáveis** (`tpl-sys-01`..`tpl-sys-14`) + **4 blocos reutilizáveis** (`snip-sys-01`..`snip-sys-04`) + tabela virtual FTS5 `global_search_fts` (`unicode61 remove_diacritics 2`).
+- Módulo **Atendimentos** ([appointmentsService.ts](./src/modules/appointmentsService.ts) e [AppointmentsPage.tsx](./src/renderer/src/features/appointments/AppointmentsPage.tsx)) com ficha estruturada, retorno sincronizado em `calendar_events` e anexo/transcrição de áudio **estritamente opt-in** mediante registro de consentimento expresso cifrado no cofre.
+- Motor de **Modelos, Gerador DOCX/PDF e Verificador de Consistência** ([engine.ts](./src/core/templates/engine.ts), [templatesService.ts](./src/modules/templatesService.ts) e [PetitionsPage.tsx](./src/renderer/src/features/petitions/PetitionsPage.tsx)) com importação `.docx` (`docxtemplater` + `pizzip` + `mammoth`), exportação `.docx` (`docx`/`docxtemplater`) e `.pdf` UTF-8 pt-BR (`pdf-lib` + `@pdf-lib/fontkit`), sem inventar campos ausentes (`[CAMPO FALTANTE: ...]`).
+- **Busca Global FTS5 (`Ctrl+K`)** ([searchService.ts](./src/modules/searchService.ts) e [AppShell.tsx](./src/renderer/src/features/shell/AppShell.tsx)) indexando clientes, casos, processos, documentos + texto OCR, prazos, atendimentos e modelos sem diferenciação de acentos, respeitando estritamente o RBAC por perfil.
+- **Comunicação Assistida** ([communicationsService.ts](./src/modules/communicationsService.ts) e [CommunicationPage.tsx](./src/renderer/src/features/communication/CommunicationPage.tsx)) com mensagens prontas, cópia rápida, abertura externa restrita a `https://wa.me/` ou `mailto:` sem automação clandestina e confirmação manual no histórico.
+- **Importadores Trello & Clientes** ([trelloParser.ts](./src/core/importers/trelloParser.ts), [xlsxLite.ts](./src/core/spreadsheets/xlsxLite.ts), [importersService.ts](./src/modules/importersService.ts) e [ImportsSettingsPanel.tsx](./src/renderer/src/features/settings/ImportsSettingsPanel.tsx)) com pré-visualização, deduplicação, mapeamento de colunas CSV/XLSX OOXML e **Desfazer (Undo)** transacional.
+- Novos testes automatizados reais: [phase6Core.test.ts](./tests/unit/phase6Core.test.ts) (4 testes unitários) e [legal-productivity-fts-importers.test.ts](./tests/integration/legal-productivity-fts-importers.test.ts).
+
 ## [0.5.0-phase5] - 2026-11-30
 
 ### Adicionado (Fase 5 — Segurança Operacional & Validação MVP)

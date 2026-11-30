@@ -109,7 +109,7 @@ export const NAVIGATION_MODULES: readonly NavigationModule[] = [
     label: 'Atendimentos',
     description: 'Fichas estruturadas de atendimento inicial e retorno ao cliente.',
     plannedPhase: 6,
-    isReady: false,
+    isReady: true,
   },
   {
     id: 'cases',
@@ -182,7 +182,7 @@ export const NAVIGATION_MODULES: readonly NavigationModule[] = [
     label: 'Petições e modelos',
     description: 'Modelos DOCX/PDF editáveis, biblioteca de peças e revisão de consistência.',
     plannedPhase: 6,
-    isReady: false,
+    isReady: true,
   },
   {
     id: 'ai_assistant',
@@ -198,7 +198,7 @@ export const NAVIGATION_MODULES: readonly NavigationModule[] = [
     label: 'Comunicação',
     description: 'Modelos prontos de mensagens e abertura assistida de conversa.',
     plannedPhase: 6,
-    isReady: false,
+    isReady: true,
   },
   {
     id: 'financial',

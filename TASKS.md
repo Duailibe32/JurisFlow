@@ -74,12 +74,12 @@ Cada tarefa abaixo possui escopo pequeno e critério objetivo de verificação.
 ---
 
 ## FASE 6 — Produtividade Jurídica (Pós-MVP)
-- [ ] `F6-01` Módulo Atendimento ao Cliente + gravação/transcrição de áudio estritamente opt-in com registro de consentimento.
-- [ ] `F6-02` Gerador de Documentos Jurídicos (14 modelos iniciais editáveis + importação DOCX com `docxtemplater` + sinalização de campos faltantes + exportação DOCX/PDF).
-- [ ] `F6-03` Biblioteca de Petições com trechos reutilizáveis, versionamento e verificador de consistência.
-- [ ] `F6-04` Busca Global `Ctrl+K` com `global_search_fts` (FTS5) respeitando bloqueio do cofre e permissões.
-- [ ] `F6-05` Módulo Comunicação (modelos preenchidos, abertura preparada WhatsApp sem automação clandestina, registro no histórico).
-- [ ] `F6-06` Assistente de Importação JSON/CSV do Trello (prévia, deduplicação, undo) e importação de clientes CSV/Excel (`exceljs`).
+- [x] `F6-01` Módulo Atendimento ao Cliente + gravação/transcrição de áudio estritamente opt-in com registro de consentimento. *(Evidência: `AppointmentsService`, `AppointmentsPage.tsx`, sincronização automática com `calendar_events` e `VaultService`)*
+- [x] `F6-02` Gerador de Documentos Jurídicos (14 modelos iniciais editáveis + importação DOCX com `docxtemplater` + sinalização de campos faltantes + exportação DOCX/PDF). *(Evidência: `seed.ts` `tpl-sys-01..14`, `src/core/templates/engine.ts`, `TemplatesService`, `PetitionsPage.tsx`)*
+- [x] `F6-03` Biblioteca de Petições com trechos reutilizáveis, versionamento e verificador de consistência. *(Evidência: 4 snippets `snip-sys-01..04`, `checkDocumentConsistency`, `generated_documents` + `document_versions`)*
+- [x] `F6-04` Busca Global `Ctrl+K` com `global_search_fts` (FTS5) respeitando bloqueio do cofre e permissões. *(Evidência: migration `0006` `global_search_fts` `unicode61 remove_diacritics 2`, `SearchService` com filtro RBAC, `AppShell.tsx`)*
+- [x] `F6-05` Módulo Comunicação (modelos preenchidos, abertura preparada WhatsApp sem automação clandestina, registro no histórico). *(Evidência: `CommunicationsService`, `CommunicationPage.tsx`, URLs `https://wa.me/...` e `mailto:` validadas via `SYSTEM_OPEN_EXTERNAL_URL`)*
+- [x] `F6-06` Assistente de Importação JSON/CSV do Trello (prévia, deduplicação, undo) e importação de clientes CSV/XLSX (`xlsxLite` sobre `pizzip`). *(Evidência: `trelloParser.ts`, `xlsxLite.ts`, `ImportersService`, `ImportsSettingsPanel.tsx`, `legal-productivity-fts-importers.test.ts`)*
 
 ---
 

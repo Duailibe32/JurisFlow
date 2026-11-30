@@ -100,6 +100,23 @@
 
 ---
 
+## Fase 6 — Produtividade Jurídica (30/11/2026)
+
+| Verificação / Comando | Resultado Real Observado |
+|---|---|
+| `npm install docxtemplater pizzip docx` | Exit code `0` (`added 7 packages`, zero vulnerabilidades em produção). |
+| `npm run typecheck` | Exit code `0` (`tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json`). |
+| `npm run lint` | Exit code `0` (ESLint 10, 0 erros e 0 warnings). |
+| `npm run test` (`node scripts/run-vitest.mjs run`) | Exit code `0` — **15/15 arquivos passaram, 34/34 testes passaram** (`5.61s`), incluindo `phase6Core.test.ts` (4 testes), `legal-productivity-fts-importers.test.ts` (fluxo completo: 14 modelos + 4 blocos, atendimento + áudio opt-in, `.docx`/`.pdf` + consistência, FTS5 sem acentos sobre OCR + RBAC, WhatsApp preparado, Trello deduplicação + Undo e Clientes CSV/XLSX + Undo) e `rbac-and-audit-hardening.test.ts` cobrindo todos os novos canais IPC. |
+| `npm run build` (`electron-vite build`) | Exit code `0` — Main (`out/main/index.js` `588.86 kB`, `out/main/ocr.worker.js` `0.62 kB`), Preload (`out/preload/index.cjs` `23.02 kB`), Renderer com *code-splitting* (`AppointmentsPage` `26.47 kB`, `PetitionsPage` `28.51 kB`, `CommunicationPage` `15.72 kB`, `SettingsPage` `49.00 kB`, `index` `914.30 kB`). |
+| `npm run test:e2e` (`playwright test`) | Exit code `0` — **1/1 teste E2E Electron passou** (`6.2s` / `6.9s` total). |
+| `npm audit --omit=dev` | Exit code `0` — **0 vulnerabilidades** em dependências de produção (`found 0 vulnerabilities`). |
+
+### Observações Honestamente Registradas
+- Os fluxos visuais específicos de Atendimentos, Petições, Comunicação, Busca `Ctrl+K` e Importadores foram validados em integração completa sobre SQLCipher + cofre temporário (`os.tmpdir()`), enquanto a regressão Electron E2E completa continua passando com abertura real do `out/main/index.js`; testes visuais dedicados em E2E para cada nova tela e empacotamento NSIS permanecem elegíveis na bateria final da Fase 9.
+
+---
+
 ## Template para Próximas Fases
 ```markdown
 ## Fase X — <Nome> (DD/MM/AAAA)

@@ -19,8 +19,16 @@ import { Card, CardContent, CardHeader } from '../../components/ui/Card';
 import { FieldLabel, Input } from '../../components/ui/Input';
 import { Alert, Badge, Switch } from '../../components/ui/Badge';
 import { unwrapIpc } from '../../lib/ipc';
+import { ImportsSettingsPanel } from './ImportsSettingsPanel';
 
-type SettingsTab = 'office' | 'appearance' | 'security' | 'notifications' | 'areas' | 'audit';
+type SettingsTab =
+  | 'office'
+  | 'appearance'
+  | 'security'
+  | 'notifications'
+  | 'areas'
+  | 'imports'
+  | 'audit';
 
 const ALL_OFFSET_OPTIONS: Array<{
   value: NotificationPreferencesDto['defaultOffsets'][number];
@@ -461,6 +469,7 @@ export function SettingsPage({
     { id: 'security', label: 'Segurança & Sessão' },
     { id: 'notifications', label: 'Notificações & Bandeja' },
     { id: 'areas', label: 'Áreas Jurídicas' },
+    { id: 'imports', label: 'Importações (Trello & Clientes)' },
     { id: 'audit', label: 'Auditoria' },
   ];
 
@@ -726,6 +735,10 @@ export function SettingsPage({
             )}
           </CardContent>
         </Card>
+      )}
+
+      {activeTab === 'imports' && (
+        <ImportsSettingsPanel onFeedback={(fb) => setFeedback(fb)} />
       )}
 
       {activeTab === 'audit' && (

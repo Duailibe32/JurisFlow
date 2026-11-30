@@ -29,8 +29,8 @@ flowchart LR
 | **Fase 3** | Documentos Inteligentes | Importação, Cofre imutável, OCR local, Triagem + Revisão, Pastas, Checklists, PDF/Dossiês | **Concluída** (30/11/2026) |
 | **Fase 4** | Agenda e Prazos | Agenda múltipla, Calculadora multi-regime, Feriados, Notificações Windows, Bandeja | **Concluída** (30/11/2026) |
 | **Fase 5** | Segurança Operacional | Reforço criptográfico, Backup criptografado, Restauração validada, Auditoria e Testes | **Concluída** (30/11/2026) |
-| **Fase 6** | Produtividade Jurídica | Atendimentos, Modelos DOCX/PDF, Petições, Busca Global FTS5, WhatsApp, Trello Import | Pendente (próxima) |
-| **Fase 7** | Financeiro e Automações | Honorários, Fluxo de caixa, Recibos, Relatórios, Motor de Automações | Pendente |
+| **Fase 6** | Produtividade Jurídica | Atendimentos, Modelos DOCX/PDF, Petições, Busca Global FTS5, WhatsApp, Trello Import | **Concluída** (30/11/2026) |
+| **Fase 7** | Financeiro e Automações | Honorários, Fluxo de caixa, Recibos, Relatórios, Motor de Automações | Pendente (próxima) |
 | **Fase 8** | IA Avançada (Opcional) | Ollama, Gemini, OpenAI, Claude, RAG citado, Defesa Prompt Injection | Pendente |
 | **Fase 9** | Auditoria e Entrega | Auditoria completa, Otimização, Instalador NSIS final, Manual e Release v1.0 | Pendente |
 

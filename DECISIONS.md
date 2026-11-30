@@ -107,3 +107,15 @@ Todas as escolhas tecnológicas relevantes e bibliotecas adicionais adotadas no 
 - **Decisão:**
   1. Definir formato binário `JFBK0001` contendo cabeçalho JSON (incluindo `VaultEnvelopeFile` com `dpapiWrappedDekBase64: null` e `manifestSha256`) seguido de payload gzip + `AES-256-GCM` autenticado pela DEK, com verificação *dry-run* de todos os hashes e proteção contra *Zip-Slip* antes de gravar qualquer arquivo na restauração.
   2. Restringir ao modo não empacotado (`!app.isPackaged`) o suporte em `src/main/index.ts` às variáveis `JURISFLOW_TEST_USER_DATA_DIR` e `JURISFLOW_DISABLE_TRAY=1` para execução isolada da suíte Playwright `_electron.launch`.
+
+---
+
+## ADR-017: Planilhas XLSX via OOXML Direto (`xlsxLite.ts` sobre `pizzip`), FTS5 com Filtro RBAC e Guard de URL Assistida (30/11/2026 — Fase 6)
+
+- **Status:** Aceita e Implementada na Fase 6.
+- **Contexto:** Ao planejar o leitor/escritor `.xlsx` da Fase 6, a inspeção prévia de árvore de dependências mostrou que `exceljs` trazia `archiver@5`, `unzipper@0.10`, `minimatch` e `glob` com histórico de vulnerabilidades, enquanto `pizzip` já é dependência direta do `docxtemplater`. Além disso, a Busca Global FTS5 indexa textos OCR confidenciais e o módulo Comunicação aciona apps externos.
+- **Decisão:**
+  1. Implementar [xlsxLite.ts](./src/core/spreadsheets/xlsxLite.ts) diretamente sobre `pizzip` para leitura de `xl/sharedStrings.xml` + `xl/worksheets/sheet*.xml` e escrita OOXML com `inlineStr` em UTF-8, evitando `exceljs` e preservando `0 vulnerabilidades` em `npm audit --omit=dev`.
+  2. Aplicar filtragem estrita de entidades via `hasPermission(roleCode, ENTITY_PERMISSION[type])` em [searchService.ts](./src/modules/searchService.ts) antes de consultar `global_search_fts`, além de exigir `permission` RBAC explícita em todos os canais IPC de busca, comunicação e utilitários.
+  3. Restringir `SYSTEM_OPEN_EXTERNAL_URL` no Main Process apenas aos prefixos `https://wa.me/` e `mailto:`, exigindo clique humano e confirmação manual posterior do usuário.
+- **Consequências:** Zero vulnerabilidades em dependências de produção, isolamento por perfil garantido também nos resultados FTS5 e total aderência às regras contra automação externa clandestina.

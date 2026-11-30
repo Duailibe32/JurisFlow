@@ -660,6 +660,128 @@ export const PHASE1_MIGRATIONS: readonly MigrationDefinition[] = [
       CREATE INDEX IF NOT EXISTS idx_backups_created ON backups(created_at);
     `,
   },
+  {
+    version: '0006',
+    name: 'phase6_legal_productivity_and_fts5',
+    sql: `
+      CREATE TABLE IF NOT EXISTS appointments (
+        id TEXT PRIMARY KEY NOT NULL,
+        client_id TEXT REFERENCES clients(id) ON DELETE SET NULL,
+        case_id TEXT REFERENCES legal_cases(id) ON DELETE SET NULL,
+        legal_area_id TEXT REFERENCES legal_areas(id) ON DELETE SET NULL,
+        title TEXT NOT NULL,
+        prospect_name TEXT NOT NULL DEFAULT '',
+        prospect_phone TEXT NOT NULL DEFAULT '',
+        channel TEXT NOT NULL DEFAULT 'presencial',
+        attendance_at TEXT NOT NULL,
+        summary TEXT NOT NULL DEFAULT '',
+        facts_text TEXT NOT NULL DEFAULT '',
+        client_goal TEXT NOT NULL DEFAULT '',
+        pending_documents_json TEXT NOT NULL DEFAULT '[]',
+        next_steps TEXT NOT NULL DEFAULT '',
+        next_attendance_at TEXT,
+        calendar_event_id TEXT REFERENCES calendar_events(id) ON DELETE SET NULL,
+        status TEXT NOT NULL DEFAULT 'realizado',
+        audio_consent_recorded INTEGER NOT NULL DEFAULT 0,
+        audio_consent_text TEXT NOT NULL DEFAULT '',
+        audio_document_id TEXT REFERENCES documents(id) ON DELETE SET NULL,
+        audio_transcript TEXT NOT NULL DEFAULT '',
+        created_by_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_appointments_client ON appointments(client_id);
+      CREATE INDEX IF NOT EXISTS idx_appointments_case ON appointments(case_id);
+      CREATE INDEX IF NOT EXISTS idx_appointments_date ON appointments(attendance_at);
+
+      CREATE TABLE IF NOT EXISTS document_templates (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'procuracao',
+        kind TEXT NOT NULL DEFAULT 'template',
+        legal_area_code TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
+        body_template TEXT NOT NULL DEFAULT '',
+        source_format TEXT NOT NULL DEFAULT 'text',
+        source_vault_path TEXT,
+        source_sha256 TEXT,
+        variables_json TEXT NOT NULL DEFAULT '[]',
+        is_system INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_document_templates_category ON document_templates(category);
+      CREATE INDEX IF NOT EXISTS idx_document_templates_kind ON document_templates(kind);
+
+      CREATE TABLE IF NOT EXISTS generated_documents (
+        id TEXT PRIMARY KEY NOT NULL,
+        template_id TEXT REFERENCES document_templates(id) ON DELETE SET NULL,
+        client_id TEXT REFERENCES clients(id) ON DELETE SET NULL,
+        case_id TEXT REFERENCES legal_cases(id) ON DELETE SET NULL,
+        process_id TEXT REFERENCES processes(id) ON DELETE SET NULL,
+        document_id TEXT REFERENCES documents(id) ON DELETE SET NULL,
+        title TEXT NOT NULL,
+        output_format TEXT NOT NULL,
+        missing_fields_json TEXT NOT NULL DEFAULT '[]',
+        warnings_json TEXT NOT NULL DEFAULT '[]',
+        resolved_variables_json TEXT NOT NULL DEFAULT '{}',
+        rendered_preview TEXT NOT NULL DEFAULT '',
+        created_by_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_generated_documents_client ON generated_documents(client_id);
+      CREATE INDEX IF NOT EXISTS idx_generated_documents_case ON generated_documents(case_id);
+      CREATE INDEX IF NOT EXISTS idx_generated_documents_template ON generated_documents(template_id);
+
+      CREATE TABLE IF NOT EXISTS communications (
+        id TEXT PRIMARY KEY NOT NULL,
+        client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+        case_id TEXT REFERENCES legal_cases(id) ON DELETE SET NULL,
+        channel TEXT NOT NULL DEFAULT 'whatsapp',
+        template_code TEXT NOT NULL DEFAULT 'custom',
+        recipient TEXT NOT NULL DEFAULT '',
+        subject TEXT NOT NULL DEFAULT '',
+        message_body TEXT NOT NULL,
+        external_url TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'rascunho',
+        sent_at TEXT,
+        created_by_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_communications_client ON communications(client_id);
+      CREATE INDEX IF NOT EXISTS idx_communications_status ON communications(status);
+
+      CREATE TABLE IF NOT EXISTS trello_import_batches (
+        id TEXT PRIMARY KEY NOT NULL,
+        source_name TEXT NOT NULL,
+        source_format TEXT NOT NULL,
+        board_id TEXT REFERENCES boards(id) ON DELETE SET NULL,
+        created_board INTEGER NOT NULL DEFAULT 0,
+        created_column_ids_json TEXT NOT NULL DEFAULT '[]',
+        created_card_ids_json TEXT NOT NULL DEFAULT '[]',
+        created_label_ids_json TEXT NOT NULL DEFAULT '[]',
+        created_client_ids_json TEXT NOT NULL DEFAULT '[]',
+        imported_count INTEGER NOT NULL DEFAULT 0,
+        skipped_count INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'applied',
+        created_by_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        undone_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_import_batches_status ON trello_import_batches(status);
+
+      CREATE VIRTUAL TABLE IF NOT EXISTS global_search_fts USING fts5(
+        entity_type UNINDEXED,
+        entity_id UNINDEXED,
+        title,
+        subtitle,
+        body_text,
+        tokenize='unicode61 remove_diacritics 2'
+      );
+    `,
+  },
 ];
 
 export interface MigrationRunResult {

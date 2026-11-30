@@ -33,6 +33,11 @@ import { DeadlinesService } from '@modules/deadlinesService';
 import { AgendaService } from '@modules/agendaService';
 import { NotificationService } from '@services/notificationService';
 import { BackupService } from '@services/backupService';
+import { AppointmentsService } from '@modules/appointmentsService';
+import { TemplatesService } from '@modules/templatesService';
+import { SearchService } from '@modules/searchService';
+import { CommunicationsService } from '@modules/communicationsService';
+import { ImportersService } from '@modules/importersService';
 import { TrayManager } from './trayManager';
 import { registerAllIpcHandlers } from './ipc/handlers';
 
@@ -98,6 +103,11 @@ function createServices() {
   const agendaService = new AgendaService(auditService);
   const notificationService = new NotificationService(auditService);
   const backupService = new BackupService(auditService);
+  const appointmentsService = new AppointmentsService(vaultService, auditService);
+  const templatesService = new TemplatesService(vaultService, auditService);
+  const searchService = new SearchService();
+  const communicationsService = new CommunicationsService(auditService);
+  const importersService = new ImportersService(clientsService, auditService);
 
   let reminderTicker: NodeJS.Timeout | null = null;
   const trayManager = new TrayManager({
@@ -180,9 +190,17 @@ function createServices() {
     agendaService,
     notificationService,
     backupService,
+    appointmentsService,
+    templatesService,
+    searchService,
+    communicationsService,
+    importersService,
     trayManager,
     dispatchNativeToast,
     onSessionUnlocked: () => {
+      if (activeDbConnection) {
+        searchService.rebuildIndex(activeDbConnection.sqlite);
+      }
       syncNotificationsCycle(true);
       if (reminderTicker) clearInterval(reminderTicker);
       reminderTicker = setInterval(() => {
@@ -300,6 +318,11 @@ if (!gotSingleInstanceLock) {
       agendaService,
       notificationService,
       backupService,
+      appointmentsService,
+      templatesService,
+      searchService,
+      communicationsService,
+      importersService,
       trayManager,
       dispatchNativeToast,
       onSessionUnlocked,
@@ -332,6 +355,11 @@ if (!gotSingleInstanceLock) {
         agendaService,
         notificationService,
         backupService,
+        appointmentsService,
+        templatesService,
+        searchService,
+        communicationsService,
+        importersService,
         configStore,
         onSessionUnlocked,
         onSessionLocked,
@@ -385,6 +413,47 @@ if (!gotSingleInstanceLock) {
             ? await dialog.showOpenDialog(mainWindow, opts)
             : await dialog.showOpenDialog(opts);
           return result.canceled ? null : (result.filePaths[0] ?? null);
+        },
+        selectProductivityFile: async (kind: 'docx' | 'trello' | 'clients' | 'audio') => {
+          const filtersByKind: Record<
+            'docx' | 'trello' | 'clients' | 'audio',
+            Electron.FileFilter[]
+          > = {
+            docx: [{ name: 'Modelos Word (*.docx)', extensions: ['docx'] }],
+            trello: [{ name: 'Exportação Trello (*.json, *.csv)', extensions: ['json', 'csv'] }],
+            clients: [{ name: 'Planilhas de Clientes (*.csv, *.xlsx)', extensions: ['csv', 'xlsx'] }],
+            audio: [{ name: 'Áudios (*.wav, *.mp3, *.m4a, *.ogg, *.webm)', extensions: ['wav', 'mp3', 'm4a', 'ogg', 'webm'] }],
+          };
+          const opts: Electron.OpenDialogOptions = {
+            properties: ['openFile'],
+            title: 'Selecionar arquivo',
+            filters: filtersByKind[kind],
+          };
+          const result = mainWindow
+            ? await dialog.showOpenDialog(mainWindow, opts)
+            : await dialog.showOpenDialog(opts);
+          return result.canceled ? null : (result.filePaths[0] ?? null);
+        },
+        selectSaveFile: async (defaultName: string, ext: 'docx' | 'pdf') => {
+          const opts: Electron.SaveDialogOptions = {
+            defaultPath: `${defaultName}.${ext}`,
+            title: `Exportar arquivo ${ext.toUpperCase()}`,
+            filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
+          };
+          const result = mainWindow
+            ? await dialog.showSaveDialog(mainWindow, opts)
+            : await dialog.showSaveDialog(opts);
+          return result.canceled ? null : (result.filePath ?? null);
+        },
+        openExternalUrl: async (rawUrl: string) => {
+          if (!/^https:\/\/wa\.me\//i.test(rawUrl) && !/^mailto:/i.test(rawUrl)) {
+            throw new AppError(
+              'FORBIDDEN',
+              'Abertura externa permitida apenas para URLs assistidas (wa.me ou mailto).',
+            );
+          }
+          await shell.openExternal(rawUrl);
+          return true;
         },
         openFolderInExplorer: async (folderPath: string) => {
           const resolved = path.resolve(folderPath);

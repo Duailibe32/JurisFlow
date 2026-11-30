@@ -70,6 +70,18 @@ import type {
   BackupRecordDto,
   BackupRestoreResultDto,
 } from '@shared/schemas/backup';
+import type {
+  AppointmentRecordDto,
+  ClientsImportPreviewDto,
+  CommunicationRecordDto,
+  CommunicationTemplateDto,
+  ConsistencyWarningDto,
+  DocumentTemplateDto,
+  GeneratedDocumentDto,
+  GlobalSearchHitDto,
+  ImportBatchSummaryDto as ProductivityImportBatchDto,
+  TrelloPreviewDto,
+} from '@shared/schemas/productivity';
 import type { DeadlineCalculationResult } from '@core/deadlines/calculator';
 
 const api = {
@@ -94,6 +106,17 @@ const api = {
       ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_CHECK_CLOUD_PATH, { path }),
     setTheme: (theme: ThemeMode): Promise<IpcResponse<ThemeMode>> =>
       ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_SET_THEME, { theme }),
+    openExternalUrl: (url: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_OPEN_EXTERNAL_URL, { url }),
+    selectProductivityFile: (
+      kind: 'docx' | 'trello' | 'clients' | 'audio',
+    ): Promise<IpcResponse<string | null>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_SELECT_PRODUCTIVITY_FILE, { kind }),
+    selectSaveFile: (
+      defaultName: string,
+      ext: 'docx' | 'pdf',
+    ): Promise<IpcResponse<string | null>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_SELECT_SAVE_FILE, { defaultName, ext }),
   },
   auth: {
     generateRecoveryKey: (): Promise<IpcResponse<string>> =>
@@ -682,6 +705,210 @@ const api = {
       allowNonEmptyTarget?: boolean;
     }): Promise<IpcResponse<BackupRestoreResultDto>> =>
       ipcRenderer.invoke(IPC_CHANNELS.BACKUP_RESTORE, input),
+  },
+  appointments: {
+    list: (filters?: {
+      clientId?: string;
+      caseId?: string;
+      status?: string;
+      search?: string;
+    }): Promise<IpcResponse<AppointmentRecordDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.APPOINTMENTS_LIST, filters ?? {}),
+    get: (id: string): Promise<IpcResponse<AppointmentRecordDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.APPOINTMENTS_GET, { id }),
+    create: (input: {
+      clientId?: string | null;
+      caseId?: string | null;
+      legalAreaId?: string | null;
+      title: string;
+      prospectName?: string;
+      prospectPhone?: string;
+      channel?: 'presencial' | 'video' | 'telefone' | 'whatsapp';
+      attendanceAt: string;
+      summary?: string;
+      factsText?: string;
+      clientGoal?: string;
+      pendingDocuments?: string[];
+      nextSteps?: string;
+      nextAttendanceAt?: string | null;
+      status?: 'agendado' | 'em_andamento' | 'realizado' | 'convertido' | 'cancelado';
+    }): Promise<IpcResponse<AppointmentRecordDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.APPOINTMENTS_CREATE, input),
+    update: (input: {
+      id: string;
+      clientId?: string | null;
+      caseId?: string | null;
+      legalAreaId?: string | null;
+      title?: string;
+      prospectName?: string;
+      prospectPhone?: string;
+      channel?: 'presencial' | 'video' | 'telefone' | 'whatsapp';
+      attendanceAt?: string;
+      summary?: string;
+      factsText?: string;
+      clientGoal?: string;
+      pendingDocuments?: string[];
+      nextSteps?: string;
+      nextAttendanceAt?: string | null;
+      status?: 'agendado' | 'em_andamento' | 'realizado' | 'convertido' | 'cancelado';
+    }): Promise<IpcResponse<AppointmentRecordDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.APPOINTMENTS_UPDATE, input),
+    attachAudio: (input: {
+      appointmentId: string;
+      filePath?: string;
+      audioBase64?: string;
+      originalName?: string;
+      consentConfirmed: true;
+      consentText: string;
+      transcript?: string;
+    }): Promise<IpcResponse<AppointmentRecordDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.APPOINTMENTS_ATTACH_AUDIO, input),
+  },
+  templates: {
+    list: (filters?: {
+      kind?: 'template' | 'snippet';
+      category?: string;
+      search?: string;
+    }): Promise<IpcResponse<DocumentTemplateDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEMPLATES_LIST, filters ?? {}),
+    get: (id: string): Promise<IpcResponse<DocumentTemplateDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEMPLATES_GET, { id }),
+    create: (input: {
+      name: string;
+      category: DocumentTemplateDto['category'];
+      kind?: 'template' | 'snippet';
+      legalAreaCode?: string;
+      description?: string;
+      bodyTemplate: string;
+    }): Promise<IpcResponse<DocumentTemplateDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEMPLATES_CREATE, input),
+    update: (input: {
+      id: string;
+      name?: string;
+      category?: DocumentTemplateDto['category'];
+      legalAreaCode?: string;
+      description?: string;
+      bodyTemplate?: string;
+      isActive?: boolean;
+    }): Promise<IpcResponse<DocumentTemplateDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEMPLATES_UPDATE, input),
+    importDocx: (input: {
+      filePath: string;
+      name?: string;
+      category?: DocumentTemplateDto['category'];
+      legalAreaCode?: string;
+      description?: string;
+    }): Promise<IpcResponse<DocumentTemplateDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEMPLATES_IMPORT_DOCX, input),
+    previewGeneration: (input: {
+      templateId: string;
+      clientId?: string | null;
+      caseId?: string | null;
+      processId?: string | null;
+      customVariables?: Record<string, string>;
+    }): Promise<
+      IpcResponse<{
+        renderedText: string;
+        missingFields: string[];
+        warnings: ConsistencyWarningDto[];
+        resolvedVariables: Record<string, string>;
+      }>
+    > => ipcRenderer.invoke(IPC_CHANNELS.TEMPLATES_PREVIEW_GEN, input),
+    generate: (input: {
+      templateId: string;
+      clientId?: string | null;
+      caseId?: string | null;
+      processId?: string | null;
+      title?: string;
+      outputFormat: 'docx' | 'pdf';
+      customVariables?: Record<string, string>;
+      overrideBodyText?: string;
+      exportToPath?: string;
+    }): Promise<IpcResponse<GeneratedDocumentDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEMPLATES_GENERATE, input),
+    checkConsistency: (input: {
+      bodyText: string;
+      missingFields?: string[];
+      clientId?: string | null;
+      processId?: string | null;
+    }): Promise<IpcResponse<ConsistencyWarningDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEMPLATES_CHECK_CONSISTENCY, input),
+    listGenerated: (filters?: {
+      clientId?: string;
+      caseId?: string;
+    }): Promise<IpcResponse<GeneratedDocumentDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEMPLATES_LIST_GENERATED, filters ?? {}),
+  },
+  search: {
+    global: (input: {
+      query: string;
+      limit?: number;
+      entityTypes?: Array<GlobalSearchHitDto['entityType']>;
+    }): Promise<IpcResponse<GlobalSearchHitDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SEARCH_GLOBAL, input),
+    rebuildIndex: (): Promise<IpcResponse<number>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SEARCH_REBUILD_INDEX),
+  },
+  communications: {
+    listTemplates: (): Promise<IpcResponse<CommunicationTemplateDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.COMMUNICATIONS_TEMPLATES),
+    list: (filters?: {
+      clientId?: string;
+      caseId?: string;
+    }): Promise<IpcResponse<CommunicationRecordDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.COMMUNICATIONS_LIST, filters ?? {}),
+    prepare: (input: {
+      clientId: string;
+      caseId?: string | null;
+      channel?: 'whatsapp' | 'email' | 'telefone' | 'presencial';
+      templateCode?: string;
+      recipient?: string;
+      subject?: string;
+      messageBody: string;
+    }): Promise<IpcResponse<CommunicationRecordDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.COMMUNICATIONS_PREPARE, input),
+    markStatus: (input: {
+      id: string;
+      status: 'rascunho' | 'aberto' | 'enviado_confirmado';
+    }): Promise<IpcResponse<CommunicationRecordDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.COMMUNICATIONS_MARK_STATUS, input),
+  },
+  importers: {
+    listBatches: (): Promise<IpcResponse<ProductivityImportBatchDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMPORTERS_BATCHES_LIST),
+    previewTrello: (input: {
+      filePath?: string;
+      rawContent?: string;
+      fileName?: string;
+      sourceFormat?: 'trello_json' | 'trello_csv';
+    }): Promise<IpcResponse<TrelloPreviewDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMPORTERS_TRELLO_PREVIEW, input),
+    importTrello: (input: {
+      filePath?: string;
+      rawContent?: string;
+      fileName?: string;
+      sourceFormat?: 'trello_json' | 'trello_csv';
+      targetBoardId?: string | null;
+      boardName?: string;
+    }): Promise<IpcResponse<ProductivityImportBatchDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMPORTERS_TRELLO_APPLY, input),
+    previewClients: (input: {
+      filePath?: string;
+      rawBase64?: string;
+      fileName?: string;
+      sourceFormat?: 'csv' | 'xlsx';
+    }): Promise<IpcResponse<ClientsImportPreviewDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMPORTERS_CLIENTS_PREVIEW, input),
+    importClients: (input: {
+      filePath?: string;
+      rawBase64?: string;
+      fileName?: string;
+      sourceFormat?: 'csv' | 'xlsx';
+      columnMap?: Record<string, string>;
+    }): Promise<IpcResponse<ProductivityImportBatchDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMPORTERS_CLIENTS_APPLY, input),
+    undoBatch: (batchId: string): Promise<IpcResponse<ProductivityImportBatchDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMPORTERS_UNDO_BATCH, { batchId }),
   },
 } as const;
 
