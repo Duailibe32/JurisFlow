@@ -4,6 +4,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ---
 
+## [0.2.0-phase2] - 2026-11-30
+
+### Adicionado (Fase 2 — Gestão Jurídica Básica)
+- Validadores e formatadores brasileiros em [validators.ts](./src/core/validators.ts) (CPF, CNPJ, CEP, CNJ Resolução 65/2008, conversão segura de moeda `R$` em centavos inteiros).
+- Migration `0002_phase2_legal_management` e schema Drizzle para 14 novas tabelas (`clients`, `client_contacts`, `legal_cases`, `case_parties`, `processes`, `process_movements`, `boards`, `board_columns`, `cards`, `labels`, `card_labels`, `card_comments`, `tasks`, `task_checklists`) e seed do quadro Kanban padrão com 17 etapas jurídicas e 6 etiquetas.
+- Serviços de domínio transacionais com trilha de auditoria e RBAC: `ClientsService` (duplicidade e conflito de interesses), `CasesService`, `ProcessesService` (protocolo e movimentações manuais), `KanbanService` (movimentação, duplicação, arquivamento, checklists, comentários, etiquetas), `TasksService` e `DashboardService` (Dashboard + Meu Dia).
+- Canais IPC validados e interfaces desktop completas: [DashboardPage.tsx](./src/renderer/src/features/dashboard/DashboardPage.tsx), [MyDayPage.tsx](./src/renderer/src/features/myday/MyDayPage.tsx), [ClientsPage.tsx](./src/renderer/src/features/clients/ClientsPage.tsx), [ClientDetailView.tsx](./src/renderer/src/features/clients/ClientDetailView.tsx), [CasesPage.tsx](./src/renderer/src/features/cases/CasesPage.tsx), [ProcessesPage.tsx](./src/renderer/src/features/processes/ProcessesPage.tsx), [KanbanPage.tsx](./src/renderer/src/features/kanban/KanbanPage.tsx), [CardDetailModal.tsx](./src/renderer/src/features/kanban/CardDetailModal.tsx) e [TasksPage.tsx](./src/renderer/src/features/tasks/TasksPage.tsx).
+- Novos testes reais: `brazilianValidators.test.ts` (3 testes) e `legal-management.test.ts` (fluxo completo Antônio Duailibe & Vanessa Lima com reabertura do cofre).
+
 ## [0.1.0-phase1] - 2026-11-30
 
 ### Adicionado (Fase 1 — Fundação)

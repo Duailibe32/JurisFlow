@@ -18,12 +18,14 @@
     "baseUrl": ".",
     "paths": {
       "@shared/*": ["src/shared/*"],
+      "@core/*": ["src/core/*"],
       "@renderer/*": ["src/renderer/src/*"]
     }
   },
   "include": [
     "src/renderer/src/**/*",
     "src/preload/index.d.ts",
-    "src/shared/**/*"
+    "src/shared/**/*",
+    "src/core/validators.ts"
   ]
 }

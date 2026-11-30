@@ -200,13 +200,13 @@ describe('Integração: Banco Criptografado, Onboarding, Auth e Auditoria', () =
 
     const migrationResult = runDatabaseMigrations(conn.sqlite, dbPath, [
       {
-        version: '0002',
+        version: '9999',
         name: 'test_extra_table',
         sql: 'CREATE TABLE IF NOT EXISTS _test_extra (id TEXT PRIMARY KEY);',
       },
     ]);
 
-    expect(migrationResult.appliedVersions).toEqual(['0002']);
+    expect(migrationResult.appliedVersions).toEqual(['9999']);
     expect(migrationResult.preMigrationBackupPath).not.toBeNull();
     expect(fs.existsSync(migrationResult.preMigrationBackupPath!)).toBe(true);
 

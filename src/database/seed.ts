@@ -86,6 +86,35 @@ export const DEFAULT_LEGAL_AREAS = [
   },
 ] as const;
 
+export const DEFAULT_KANBAN_STAGES = [
+  { stageKey: 'new_attendance', name: 'Novo atendimento', colorHex: '#2563EB' },
+  { stageKey: 'initial_analysis', name: 'Análise inicial', colorHex: '#4F46E5' },
+  { stageKey: 'awaiting_docs', name: 'Aguardando documentação', colorHex: '#D97706' },
+  { stageKey: 'docs_complete', name: 'Documentação completa', colorHex: '#168B76' },
+  { stageKey: 'legal_analysis', name: 'Análise jurídica', colorHex: '#263D57' },
+  { stageKey: 'petition_drafting', name: 'Elaboração da petição', colorHex: '#7C3AED' },
+  { stageKey: 'review', name: 'Revisão', colorHex: '#9333EA' },
+  { stageKey: 'ready_for_filing', name: 'Pronto para protocolo', colorHex: '#0D9488' },
+  { stageKey: 'filed', name: 'Protocolado', colorHex: '#14263D' },
+  { stageKey: 'awaiting_movement', name: 'Aguardando movimentação', colorHex: '#4B5563' },
+  { stageKey: 'deadline_fulfillment', name: 'Cumprimento de prazo', colorHex: '#B91C1C' },
+  { stageKey: 'hearing', name: 'Audiência', colorHex: '#B45309' },
+  { stageKey: 'judgment', name: 'Sentença', colorHex: '#0F766E' },
+  { stageKey: 'appeal', name: 'Recurso', colorHex: '#991B1B' },
+  { stageKey: 'judgment_enforcement', name: 'Cumprimento de sentença', colorHex: '#1D4ED8' },
+  { stageKey: 'finished', name: 'Finalizado', colorHex: '#168B76' },
+  { stageKey: 'archived', name: 'Arquivado', colorHex: '#6B7280' },
+] as const;
+
+export const DEFAULT_KANBAN_LABELS = [
+  { name: 'Urgente', colorHex: '#B91C1C' },
+  { name: 'Idoso / Prioridade', colorHex: '#B45309' },
+  { name: 'Aguardando Cliente', colorHex: '#D97706' },
+  { name: 'Pronto para Protocolo', colorHex: '#168B76' },
+  { name: 'INSS / Previdenciário', colorHex: '#0F766E' },
+  { name: 'Consumidor', colorHex: '#2563EB' },
+] as const;
+
 export function runDatabaseSeeds(
   sqlite: Database.Database,
   activeAreaCodes?: readonly string[],
@@ -147,6 +176,57 @@ export function runDatabaseSeeds(
         area.sortOrder,
         now,
       );
+    }
+
+    // Quadro Kanban padrão da Fase 2 (somente se a tabela já existir e não houver quadro padrão)
+    const boardsTable = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='boards'")
+      .get() as { name: string } | undefined;
+
+    if (boardsTable) {
+      const existingBoard = sqlite
+        .prepare('SELECT id FROM boards WHERE is_default = 1 AND deleted_at IS NULL LIMIT 1')
+        .get() as { id: string } | undefined;
+
+      if (!existingBoard) {
+        const boardId = crypto.randomUUID();
+        sqlite
+          .prepare(
+            `INSERT INTO boards (id, legal_area_id, name, description, is_default, created_at, updated_at)
+             VALUES (?, NULL, ?, ?, 1, ?, ?)`,
+          )
+          .run(
+            boardId,
+            'Fluxo Jurídico Principal',
+            'Quadro padrão do escritório cobrindo todas as 17 etapas jurídicas.',
+            now,
+            now,
+          );
+
+        const insertCol = sqlite.prepare(`
+          INSERT INTO board_columns (id, board_id, name, stage_key, position, color_hex, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `);
+        DEFAULT_KANBAN_STAGES.forEach((stage, index) => {
+          insertCol.run(
+            crypto.randomUUID(),
+            boardId,
+            stage.name,
+            stage.stageKey,
+            index,
+            stage.colorHex,
+            now,
+          );
+        });
+
+        const insertLabel = sqlite.prepare(`
+          INSERT INTO labels (id, board_id, name, color_hex, created_at)
+          VALUES (?, ?, ?, ?, ?)
+        `);
+        for (const lbl of DEFAULT_KANBAN_LABELS) {
+          insertLabel.run(crypto.randomUUID(), boardId, lbl.name, lbl.colorHex, now);
+        }
+      }
     }
   });
 

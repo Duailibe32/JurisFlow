@@ -69,7 +69,7 @@ export const NAVIGATION_MODULES: readonly NavigationModule[] = [
     label: 'Meu dia',
     description: 'Prazos urgentes, compromissos, pendências de revisão e ações do dia.',
     plannedPhase: 2,
-    isReady: false,
+    isReady: true,
   },
   {
     id: 'inbox',
@@ -93,7 +93,7 @@ export const NAVIGATION_MODULES: readonly NavigationModule[] = [
     label: 'Quadros Kanban',
     description: 'Fluxo jurídico visual estilo Trello com listas, cartões e etiquetas.',
     plannedPhase: 2,
-    isReady: false,
+    isReady: true,
   },
   {
     id: 'clients',
@@ -101,7 +101,7 @@ export const NAVIGATION_MODULES: readonly NavigationModule[] = [
     label: 'Clientes',
     description: 'Cadastro PF/PJ, validação CPF/CNPJ, duplicidade e conflito de interesses.',
     plannedPhase: 2,
-    isReady: false,
+    isReady: true,
   },
   {
     id: 'appointments',
@@ -117,7 +117,7 @@ export const NAVIGATION_MODULES: readonly NavigationModule[] = [
     label: 'Casos jurídicos',
     description: 'Demandas, fatos, provas, estratégia e vínculo com clientes e processos.',
     plannedPhase: 2,
-    isReady: false,
+    isReady: true,
   },
   {
     id: 'judicial_processes',
@@ -125,7 +125,7 @@ export const NAVIGATION_MODULES: readonly NavigationModule[] = [
     label: 'Processos judiciais',
     description: 'Acompanhamento CNJ, protocolos, movimentações e instâncias.',
     plannedPhase: 2,
-    isReady: false,
+    isReady: true,
   },
   {
     id: 'admin_processes',
@@ -133,7 +133,7 @@ export const NAVIGATION_MODULES: readonly NavigationModule[] = [
     label: 'Processos administrativos',
     description: 'Requerimentos INSS, PROCON e órgãos administrativos.',
     plannedPhase: 2,
-    isReady: false,
+    isReady: true,
   },
   {
     id: 'documents',
@@ -174,7 +174,7 @@ export const NAVIGATION_MODULES: readonly NavigationModule[] = [
     label: 'Tarefas',
     description: 'Atividades internas, subtarefas e checklists operacionais.',
     plannedPhase: 2,
-    isReady: false,
+    isReady: true,
   },
   {
     id: 'petitions',

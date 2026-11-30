@@ -14,6 +14,12 @@ import { BootstrapConfigStore } from '@services/bootstrapConfig';
 import { AuditService } from '@services/auditService';
 import { AuthService } from '@services/authService';
 import { OfficeService } from '@services/officeService';
+import { ClientsService } from '@modules/clientsService';
+import { CasesService } from '@modules/casesService';
+import { ProcessesService } from '@modules/processesService';
+import { KanbanService } from '@modules/kanbanService';
+import { TasksService } from '@modules/tasksService';
+import { DashboardService } from '@modules/dashboardService';
 import { registerAllIpcHandlers } from './ipc/handlers';
 
 let mainWindow: BrowserWindow | null = null;
@@ -55,6 +61,12 @@ function createServices() {
   });
 
   const officeService = new OfficeService(configStore, auditService);
+  const clientsService = new ClientsService(auditService);
+  const casesService = new CasesService(auditService);
+  const processesService = new ProcessesService(auditService);
+  const kanbanService = new KanbanService(auditService);
+  const tasksService = new TasksService(auditService);
+  const dashboardService = new DashboardService(tasksService, kanbanService);
 
   sessionManager.setAutoLockHandler(() => {
     const status = authService.lock('inactivity');
@@ -63,7 +75,17 @@ function createServices() {
     }
   });
 
-  return { configStore, authService, officeService };
+  return {
+    configStore,
+    authService,
+    officeService,
+    clientsService,
+    casesService,
+    processesService,
+    kanbanService,
+    tasksService,
+    dashboardService,
+  };
 }
 
 function createMainWindow(): BrowserWindow {
@@ -144,7 +166,17 @@ if (!gotSingleInstanceLock) {
 
   void app.whenReady().then(() => {
     applySecurityPolicies();
-    const { configStore, authService, officeService } = createServices();
+    const {
+      configStore,
+      authService,
+      officeService,
+      clientsService,
+      casesService,
+      processesService,
+      kanbanService,
+      tasksService,
+      dashboardService,
+    } = createServices();
     nativeTheme.themeSource = configStore.getConfig().theme;
 
     registerAllIpcHandlers(
@@ -154,6 +186,12 @@ if (!gotSingleInstanceLock) {
         authService,
         officeService,
         auditService,
+        clientsService,
+        casesService,
+        processesService,
+        kanbanService,
+        tasksService,
+        dashboardService,
         selectDirectory: async (defaultPath?: string) => {
           const opts: Electron.OpenDialogOptions = {
             properties: ['openDirectory', 'createDirectory'],

@@ -37,6 +37,22 @@
 
 ---
 
+## Fase 2 — Gestão Jurídica Básica (30/11/2026)
+
+| Comando Executado | Resultado Real Observado |
+| :--- | :--- |
+| `npm install @dnd-kit/core@^6.3.1 @dnd-kit/sortable@^10.0.0 @dnd-kit/utilities@^3.2.2` | Exit code `0` — bibliotecas drag-and-drop instaladas com compatibilidade React 19. |
+| `npm run typecheck` | Exit code `0` (`tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json`). |
+| `npm run lint` | Exit code `0` (ESLint 10, 0 erros e 0 warnings). |
+| `npm run test` (`node scripts/run-vitest.mjs run`) | Exit code `0` — **7/7 arquivos passaram, 15/15 testes passaram** (`pathGuard.test.ts` 3, `rbac.test.ts` 2, `brazilianValidators.test.ts` 3, `crypto.test.ts` 3, `ipc-security.test.ts` 1, `legal-management.test.ts` 1, `database-and-auth.test.ts` 2). |
+| `npm run build` (`electron-vite build`) | Exit code `0` — `out/main/index.js` (`196.66 kB`), `out/preload/index.cjs` (`9.05 kB`), `out/renderer/assets/index-*.js` (`1.187,94 kB`). |
+| `npm audit --omit=dev` | Exit code `0` — **0 vulnerabilidades** em dependências de produção. |
+
+### Observações Honestamente Registradas
+- Testes visuais E2E via Playwright abrindo a janela Electron permanecem programados para validação consolidada no Cenário Integrado da Fase 5 (e instalação na Fase 9); nesta fase todos os fluxos de dados, conflitos de interesses, protocolo, Kanban e persistência pós-fechamento foram testados via Vitest integrado contra SQLCipher real em `os.tmpdir()`.
+
+---
+
 ## Template para Próximas Fases
 ```markdown
 ## Fase X — <Nome> (DD/MM/AAAA)

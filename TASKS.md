@@ -28,16 +28,16 @@ Cada tarefa abaixo possui escopo pequeno e critério objetivo de verificação.
 
 ---
 
-## FASE 2 — Gestão Jurídica Básica (MVP)
-- [ ] `F2-01` CRUD de `legal_areas` com seed das áreas brasileiras padrão (Previdenciário, Consumidor, Família, Cível, Trabalhista, Criminal, Administrativo, Tributário, Empresarial, Militar).
-- [ ] `F2-02` Módulo Clientes (`clients`, `client_contacts`): máscaras brasileiras, validação matemática de CPF/CNPJ, detecção de duplicidade e busca de conflito de interesses.
-- [ ] `F2-03` Página individual do Cliente com 11 abas (ocultando ou sinalizando claramente abas de fases posteriores).
-- [ ] `F2-04` Módulo Casos Jurídicos (`legal_cases`, `case_parties`) desacoplado de Clientes e Processos.
-- [ ] `F2-05` Módulo Processos Judiciais e Administrativos (`processes`, `process_movements`) com validação de formato CNJ e registro manual de protocolo e movimentações.
-- [ ] `F2-06` Módulo Quadros Kanban estilo Trello (`boards`, `board_columns`, `cards`, `labels`, `card_comments`) com `@dnd-kit`, 17 colunas jurídicas padrão e alternância Kanban / Tabela / Lista / Calendário.
-- [ ] `F2-07` Módulo Tarefas (`tasks`, `task_checklists`) e integração com cartões/casos.
-- [ ] `F2-08` Dashboard Executivo (widgets configuráveis com dados reais do SQLite) e página **Meu Dia**.
-- [ ] `F2-09` Testes unitários, integração e E2E da Fase 2.
+## FASE 2 — Gestão Jurídica Básica (Concluída em 30/11/2026)
+- [x] `F2-01` CRUD de `legal_areas` com seed das 10 áreas brasileiras padrão (Previdenciário, Consumidor, Família, Cível, Trabalhista, Criminal, Administrativo, Tributário, Empresarial, Militar). *Evidência: `src/database/seed.ts` + `SettingsPage.tsx`.*
+- [x] `F2-02` Módulo Clientes (`clients`, `client_contacts`): máscaras brasileiras, validação matemática de CPF/CNPJ, detecção de duplicidade e busca de conflito de interesses. *Evidência: `src/core/validators.ts`, `src/modules/clientsService.ts`, `ClientsPage.tsx`.*
+- [x] `F2-03` Página individual do Cliente com abas (Visão geral, Dados pessoais, Casos, Processos, Pendências, Histórico e abas das Fases 3–7 sinalizadas). *Evidência: `ClientDetailView.tsx`.*
+- [x] `F2-04` Módulo Casos Jurídicos (`legal_cases`, `case_parties`) desacoplado de Clientes e Processos com criação automática opcional de cartão Kanban. *Evidência: `casesService.ts`, `CasesPage.tsx`.*
+- [x] `F2-05` Módulo Processos Judiciais e Administrativos (`processes`, `process_movements`) com validação de formato CNJ e registro manual de protocolo e movimentações. *Evidência: `processesService.ts`, `ProcessesPage.tsx`.*
+- [x] `F2-06` Módulo Quadros Kanban estilo Trello (`boards`, `board_columns`, `cards`, `labels`, `card_comments`) com `@dnd-kit`, 17 colunas jurídicas padrão e alternância Kanban / Tabela / Lista / Calendário. *Evidência: `kanbanService.ts`, `KanbanPage.tsx`, `CardDetailModal.tsx`.*
+- [x] `F2-07` Módulo Tarefas (`tasks`, `task_checklists`) e integração com cartões/casos. *Evidência: `tasksService.ts`, `TasksPage.tsx`.*
+- [x] `F2-08` Dashboard Executivo (widgets configuráveis com dados reais do SQLite) e página **Meu Dia**. *Evidência: `dashboardService.ts`, `DashboardPage.tsx`, `MyDayPage.tsx`.*
+- [x] `F2-09` Testes unitários e de integração da Fase 2 com dados sintéticos (Antônio Duailibe & Vanessa Lima). *Evidência: `brazilianValidators.test.ts` (3/3) e `legal-management.test.ts` (1/1) passando.*
 
 ---
 

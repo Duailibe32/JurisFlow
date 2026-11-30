@@ -8,12 +8,12 @@ Aplicação desktop profissional para **Windows 10 e Windows 11 (64 bits)** volt
 
 ## Status Atual do Projeto
 
-- **Fase Atual:** Fase 1 — Fundação (concluída)
-- **Versão Atual:** `0.1.0-phase1`
-- **Próximo Marco:** Aprovação para iniciar a **Fase 2 — Gestão Jurídica Básica**
+- **Fase Atual:** Fase 2 — Gestão Jurídica Básica (concluída)
+- **Versão Atual:** `0.2.0-phase2`
+- **Próximo Marco:** Aprovação para iniciar a **Fase 3 — Documentos Inteligentes (Triagem, OCR, Pastas e PDF)**
 
 > [!IMPORTANT]
-> A **Fase 1 (Fundação)** está concluída e validada (`typecheck`, `lint`, `vitest` com SQLCipher e `electron-vite build`). A aplicação desktop já conta com segurança criptográfica, autenticação, onboarding, banco SQLCipher, shell principal, temas e configurações. Os módulos jurídicos operacionais iniciarão na **Fase 2**.
+> A **Fase 2 (Gestão Jurídica Básica)** está concluída e validada (`typecheck`, `lint`, `vitest` com SQLCipher e `electron-vite build`). Já estão operacionais: Clientes (CPF/CNPJ, duplicidade e conflito de interesses), Casos Jurídicos, Processos Judiciais/Administrativos, Quadros Kanban estilo Trello (`@dnd-kit` + 4 visualizações), Tarefas, Dashboard Executivo real e Meu Dia. Os módulos de Triagem Inteligente/OCR/PDF iniciarão na **Fase 3**.
 
 ---
 

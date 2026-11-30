@@ -43,7 +43,13 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Input } from '../../components/ui/Input';
 import { unwrapIpc } from '../../lib/ipc';
-import { FoundationHome } from '../workspace/FoundationHome';
+import { DashboardPage } from '../dashboard/DashboardPage';
+import { MyDayPage } from '../myday/MyDayPage';
+import { ClientsPage } from '../clients/ClientsPage';
+import { CasesPage } from '../cases/CasesPage';
+import { ProcessesPage } from '../processes/ProcessesPage';
+import { KanbanPage } from '../kanban/KanbanPage';
+import { TasksPage } from '../tasks/TasksPage';
 import { PlannedModuleView } from '../workspace/PlannedModuleView';
 import { SettingsPage } from '../settings/SettingsPage';
 
@@ -336,7 +342,21 @@ export function AppShell({
 
           <main className="flex-1 overflow-y-auto p-5">
             {activeModule === 'dashboard' ? (
-              <FoundationHome status={status} onNavigate={navigateTo} />
+              <DashboardPage status={status} onNavigate={navigateTo} />
+            ) : activeModule === 'my_day' ? (
+              <MyDayPage onNavigate={navigateTo} />
+            ) : activeModule === 'clients' ? (
+              <ClientsPage onNavigate={navigateTo} />
+            ) : activeModule === 'cases' ? (
+              <CasesPage />
+            ) : activeModule === 'judicial_processes' ? (
+              <ProcessesPage kind="judicial" />
+            ) : activeModule === 'admin_processes' ? (
+              <ProcessesPage kind="administrative" />
+            ) : activeModule === 'kanban' ? (
+              <KanbanPage />
+            ) : activeModule === 'tasks' ? (
+              <TasksPage />
             ) : activeModule === 'settings' ? (
               <SettingsPage status={status} onStatusChanged={onStatusChanged} />
             ) : (
@@ -356,7 +376,7 @@ export function AppShell({
         </div>
         <div className="flex items-center gap-3">
           <span>Tema: {status.theme}</span>
-          <span>v{status.appVersion} • Fase 1</span>
+          <span>v{status.appVersion} • Fase 2</span>
         </div>
       </footer>
 

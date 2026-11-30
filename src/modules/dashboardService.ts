@@ -1,0 +1,222 @@
+import type Database from 'better-sqlite3-multiple-ciphers';
+import type { DashboardSummaryDto, MyDaySummaryDto } from '@shared/schemas/kanban';
+import type { TasksService } from './tasksService';
+import type { KanbanService } from './kanbanService';
+
+export class DashboardService {
+  private readonly tasksService: TasksService;
+  private readonly kanbanService: KanbanService;
+
+  public constructor(tasksService: TasksService, kanbanService: KanbanService) {
+    this.tasksService = tasksService;
+    this.kanbanService = kanbanService;
+  }
+
+  public getDashboardSummary(sqlite: Database.Database): DashboardSummaryDto {
+    const now = new Date();
+    const monthPrefix = now.toISOString().slice(0, 7);
+    const todayIso = now.toISOString().slice(0, 10);
+
+    const activeClients = (
+      sqlite
+        .prepare("SELECT COUNT(*) AS total FROM clients WHERE status = 'active' AND deleted_at IS NULL")
+        .get() as { total: number }
+    ).total;
+
+    const newClientsThisMonth = (
+      sqlite
+        .prepare(
+          'SELECT COUNT(*) AS total FROM clients WHERE created_at LIKE ? AND deleted_at IS NULL',
+        )
+        .get(`${monthPrefix}%`) as { total: number }
+    ).total;
+
+    const activeCases = (
+      sqlite
+        .prepare(
+          "SELECT COUNT(*) AS total FROM legal_cases WHERE status = 'active' AND deleted_at IS NULL",
+        )
+        .get() as { total: number }
+    ).total;
+
+    const judicialProcesses = (
+      sqlite
+        .prepare(
+          "SELECT COUNT(*) AS total FROM processes WHERE process_kind = 'judicial' AND status != 'archived' AND deleted_at IS NULL",
+        )
+        .get() as { total: number }
+    ).total;
+
+    const adminProcesses = (
+      sqlite
+        .prepare(
+          "SELECT COUNT(*) AS total FROM processes WHERE process_kind = 'administrative' AND status != 'archived' AND deleted_at IS NULL",
+        )
+        .get() as { total: number }
+    ).total;
+
+    const awaitingFilingProcesses = (
+      sqlite
+        .prepare(
+          "SELECT COUNT(*) AS total FROM processes WHERE status = 'awaiting_filing' AND deleted_at IS NULL",
+        )
+        .get() as { total: number }
+    ).total;
+
+    const pendingTasks = (
+      sqlite
+        .prepare(
+          "SELECT COUNT(*) AS total FROM tasks WHERE status IN ('todo', 'doing', 'waiting') AND deleted_at IS NULL",
+        )
+        .get() as { total: number }
+    ).total;
+
+    const overdueTasks = (
+      sqlite
+        .prepare(
+          `SELECT COUNT(*) AS total FROM tasks
+           WHERE status IN ('todo', 'doing', 'waiting')
+             AND due_at IS NOT NULL AND substr(due_at, 1, 10) < ?
+             AND deleted_at IS NULL`,
+        )
+        .get(todayIso) as { total: number }
+    ).total;
+
+    const casesByArea = sqlite
+      .prepare(
+        `SELECT la.id AS areaId, la.name AS areaName, la.color_hex AS colorHex, COUNT(lc.id) AS count
+         FROM legal_areas la
+         LEFT JOIN legal_cases lc ON lc.legal_area_id = la.id AND lc.deleted_at IS NULL
+         WHERE la.is_active = 1
+         GROUP BY la.id
+         ORDER BY count DESC, la.sort_order ASC`,
+      )
+      .all() as Array<{ areaId: string; areaName: string; colorHex: string; count: number }>;
+
+    const recentActivities = sqlite
+      .prepare(
+        `SELECT id, action, entity_type AS entityType, occurred_at AS occurredAt, summary_json AS summaryJson
+         FROM audit_logs
+         ORDER BY rowid DESC
+         LIMIT 12`,
+      )
+      .all() as Array<{
+      id: string;
+      action: string;
+      entityType: string;
+      occurredAt: string;
+      summaryJson: string;
+    }>;
+
+    const prefRow = sqlite
+      .prepare("SELECT value_json FROM app_settings WHERE key = 'dashboard_widget_prefs'")
+      .get() as { value_json: string } | undefined;
+
+    let widgetPrefs = {
+      hiddenWidgets: [] as string[],
+      widgetOrder: [
+        'kpis_clients',
+        'kpis_processes',
+        'kpis_tasks',
+        'cases_by_area',
+        'recent_activities',
+      ],
+    };
+    if (prefRow) {
+      try {
+        const parsed = JSON.parse(prefRow.value_json) as Partial<typeof widgetPrefs>;
+        widgetPrefs = {
+          hiddenWidgets: Array.isArray(parsed.hiddenWidgets) ? parsed.hiddenWidgets : [],
+          widgetOrder: Array.isArray(parsed.widgetOrder)
+            ? parsed.widgetOrder
+            : widgetPrefs.widgetOrder,
+        };
+      } catch {
+        // Mantém padrão
+      }
+    }
+
+    return {
+      activeClients,
+      newClientsThisMonth,
+      activeCases,
+      judicialProcesses,
+      adminProcesses,
+      awaitingFilingProcesses,
+      pendingTasks,
+      overdueTasks,
+      casesByArea,
+      recentActivities,
+      widgetPrefs,
+    };
+  }
+
+  public saveWidgetPreferences(
+    sqlite: Database.Database,
+    userId: string,
+    prefs: { hiddenWidgets: string[]; widgetOrder: string[] },
+  ): void {
+    sqlite
+      .prepare(
+        `INSERT OR REPLACE INTO app_settings (key, value_json, is_sensitive, updated_by, updated_at)
+         VALUES ('dashboard_widget_prefs', ?, 0, ?, ?)`,
+      )
+      .run(JSON.stringify(prefs), userId, new Date().toISOString());
+  }
+
+  public getMyDaySummary(sqlite: Database.Database): MyDaySummaryDto {
+    const now = new Date();
+    const todayIso = now.toISOString().slice(0, 10);
+    const inSevenDays = new Date(now.getTime() + 7 * 86400_000).toISOString().slice(0, 10);
+
+    const allOpenTasks = this.tasksService
+      .list(sqlite)
+      .filter((t) => t.status !== 'done' && t.status !== 'canceled');
+
+    const overdueTasks = allOpenTasks.filter(
+      (t) => t.dueAt !== null && t.dueAt.slice(0, 10) < todayIso,
+    );
+    const todayTasks = allOpenTasks.filter(
+      (t) => t.dueAt !== null && t.dueAt.slice(0, 10) === todayIso,
+    );
+    const upcomingTasks = allOpenTasks.filter(
+      (t) =>
+        t.dueAt === null ||
+        (t.dueAt.slice(0, 10) > todayIso && t.dueAt.slice(0, 10) <= inSevenDays),
+    );
+
+    const awaitingFilingProcesses = sqlite
+      .prepare(
+        `SELECT p.id, p.case_id AS caseId, lc.title AS caseTitle, c.full_name AS clientName,
+                p.process_kind AS processKind, p.next_action AS nextAction
+         FROM processes p
+         JOIN legal_cases lc ON lc.id = p.case_id
+         JOIN clients c ON c.id = lc.client_id
+         WHERE p.status = 'awaiting_filing' AND p.deleted_at IS NULL AND lc.deleted_at IS NULL
+         ORDER BY p.updated_at DESC
+         LIMIT 20`,
+      )
+      .all() as MyDaySummaryDto['awaitingFilingProcesses'];
+
+    const boards = this.kanbanService.listBoards(sqlite);
+    const upcomingCards: MyDaySummaryDto['upcomingCards'] = [];
+    for (const b of boards) {
+      const data = this.kanbanService.getBoardData(sqlite, b.id, false);
+      for (const card of data.cards) {
+        if (card.dueDate && card.dueDate.slice(0, 10) <= inSevenDays) {
+          upcomingCards.push(card);
+        }
+      }
+    }
+    upcomingCards.sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? ''));
+
+    return {
+      todayIso,
+      overdueTasks,
+      todayTasks,
+      upcomingTasks,
+      awaitingFilingProcesses,
+      upcomingCards: upcomingCards.slice(0, 15),
+    };
+  }
+}

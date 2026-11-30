@@ -558,6 +558,9 @@ export class AuthService {
     const conn = openEncryptedDatabase(dbFilePath, dek);
     try {
       const migrationResult = runDatabaseMigrations(conn.sqlite, dbFilePath);
+      if (migrationResult.appliedVersions.length > 0) {
+        runDatabaseSeeds(conn.sqlite);
+      }
       const now = new Date().toISOString();
 
       conn.sqlite
