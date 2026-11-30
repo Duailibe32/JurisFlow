@@ -72,6 +72,26 @@ import type { DashboardService } from '@modules/dashboardService';
 import type { TriageService } from '@modules/triageService';
 import type { DocumentsService } from '@modules/documentsService';
 import type { ChecklistsService } from '@modules/checklistsService';
+import type { DeadlinesService } from '@modules/deadlinesService';
+import type { AgendaService } from '@modules/agendaService';
+import type { NotificationService } from '@services/notificationService';
+import {
+  agendaRangeSchema,
+  calculateDeadlinePreviewSchema,
+  completeDeadlineSchema,
+  confirmDeadlineSchema,
+  createCalendarEventSchema,
+  createCourtCalendarSchema,
+  createDeadlineSchema,
+  createHearingSchema,
+  createHolidaySchema,
+  notificationPrefsSchema,
+  snoozeNotificationSchema,
+  updateHearingSchema,
+  verifyCourtCalendarSchema,
+  type NotificationItemDto,
+  type NotificationPreferencesDto,
+} from '@shared/schemas/deadlines';
 import {
   defineSecureHandler,
   executeSecureHandler,
@@ -94,6 +114,13 @@ export interface MainIpcServices {
   triageService: TriageService;
   documentsService: DocumentsService;
   checklistsService: ChecklistsService;
+  deadlinesService: DeadlinesService;
+  agendaService: AgendaService;
+  notificationService: NotificationService;
+  onSessionUnlocked?: () => void;
+  onSessionLocked?: () => void;
+  applyNotificationPrefs?: (prefs: NotificationPreferencesDto) => void;
+  dispatchNativeToast?: (notif: NotificationItemDto) => void;
   selectDirectory: (defaultPath?: string) => Promise<string | null>;
   selectImageFile: () => Promise<string | null>;
   selectImportFiles: () => Promise<string[]>;
@@ -165,6 +192,7 @@ export function createHandlersRegistry(services: MainIpcServices) {
       handler: ({ input }) => {
         const status = services.authService.completeOnboarding(input);
         services.applyNativeTheme(status.theme);
+        services.onSessionUnlocked?.();
         return status;
       },
     }),
@@ -174,6 +202,7 @@ export function createHandlersRegistry(services: MainIpcServices) {
       handler: ({ input }) => {
         const status = services.authService.loginWithPassword(input.password);
         services.applyNativeTheme(status.theme);
+        services.onSessionUnlocked?.();
         return status;
       },
     }),
@@ -183,13 +212,18 @@ export function createHandlersRegistry(services: MainIpcServices) {
       handler: () => {
         const status = services.authService.unlockWithDpapi();
         services.applyNativeTheme(status.theme);
+        services.onSessionUnlocked?.();
         return status;
       },
     }),
     [IPC_CHANNELS.AUTH_RECOVER]: defineSecureHandler({
       requireAuth: false,
       schema: recoverPasswordInputSchema,
-      handler: ({ input }) => services.authService.recoverWithOfflineKey(input),
+      handler: ({ input }) => {
+        const res = services.authService.recoverWithOfflineKey(input);
+        services.onSessionUnlocked?.();
+        return res;
+      },
     }),
     [IPC_CHANNELS.AUTH_CHANGE_PASSWORD]: defineSecureHandler({
       requireAuth: true,
@@ -203,7 +237,10 @@ export function createHandlersRegistry(services: MainIpcServices) {
     [IPC_CHANNELS.AUTH_LOCK]: defineSecureHandler({
       requireAuth: false,
       schema: emptySchema,
-      handler: () => services.authService.lock('manual'),
+      handler: () => {
+        services.onSessionLocked?.();
+        return services.authService.lock('manual');
+      },
     }),
     [IPC_CHANNELS.AUTH_HEARTBEAT]: defineSecureHandler({
       requireAuth: true,
@@ -974,6 +1011,321 @@ export function createHandlersRegistry(services: MainIpcServices) {
       schema: addCaseChecklistItemSchema,
       handler: ({ input, conn }) =>
         services.checklistsService.addCustomItem(requireConn(conn).sqlite, input),
+    }),
+
+    // === Fase 4: Prazos, Calendários, Feriados, Audiências, Agenda e Notificações ===
+    [IPC_CHANNELS.DEADLINES_PREVIEW]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'deadlines:read',
+      schema: calculateDeadlinePreviewSchema,
+      handler: ({ input, conn }) =>
+        services.deadlinesService.previewCalculation(requireConn(conn).sqlite, input),
+    }),
+    [IPC_CHANNELS.DEADLINES_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'deadlines:read',
+      schema: z
+        .object({
+          status: z.string().optional(),
+          clientId: z.string().optional(),
+          caseId: z.string().optional(),
+        })
+        .optional(),
+      handler: ({ input, conn }) =>
+        services.deadlinesService.listDeadlines(requireConn(conn).sqlite, input),
+    }),
+    [IPC_CHANNELS.DEADLINES_GET]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'deadlines:read',
+      schema: z.object({ deadlineId: z.string().min(1) }),
+      handler: ({ input, conn }) =>
+        services.deadlinesService.getDeadlineDetail(requireConn(conn).sqlite, input.deadlineId),
+    }),
+    [IPC_CHANNELS.DEADLINES_CREATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'deadlines:write',
+      schema: createDeadlineSchema,
+      handler: ({ input, conn, userId }) =>
+        services.deadlinesService.createDeadline(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        ),
+    }),
+    [IPC_CHANNELS.DEADLINES_CONFIRM]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'deadlines:write',
+      schema: confirmDeadlineSchema,
+      handler: ({ input, conn, userId }) =>
+        services.deadlinesService.confirmDeadline(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        ),
+    }),
+    [IPC_CHANNELS.DEADLINES_COMPLETE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'deadlines:write',
+      schema: completeDeadlineSchema,
+      handler: ({ input, conn, userId }) =>
+        services.deadlinesService.completeDeadline(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        ),
+    }),
+    [IPC_CHANNELS.DEADLINES_DELETE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'deadlines:write',
+      schema: z.object({ deadlineId: z.string().min(1) }),
+      handler: ({ input, conn, userId }) => {
+        services.deadlinesService.deleteDeadline(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.deadlineId,
+        );
+        return true;
+      },
+    }),
+    [IPC_CHANNELS.CALENDARS_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'deadlines:read',
+      schema: emptySchema,
+      handler: ({ conn }) => services.deadlinesService.listCalendars(requireConn(conn).sqlite),
+    }),
+    [IPC_CHANNELS.CALENDARS_CREATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'deadlines:write',
+      schema: createCourtCalendarSchema,
+      handler: ({ input, conn, userId }) =>
+        services.deadlinesService.createCalendar(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        ),
+    }),
+    [IPC_CHANNELS.CALENDARS_SET_VERIFIED]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'deadlines:write',
+      schema: verifyCourtCalendarSchema,
+      handler: ({ input, conn, userId }) => {
+        services.deadlinesService.setCalendarVerified(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.calendarId,
+          input.isVerified,
+        );
+        return true;
+      },
+    }),
+    [IPC_CHANNELS.HOLIDAYS_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'deadlines:read',
+      schema: z.object({ courtCalendarId: z.string().optional() }).optional(),
+      handler: ({ input, conn }) =>
+        services.deadlinesService.listHolidays(requireConn(conn).sqlite, input?.courtCalendarId),
+    }),
+    [IPC_CHANNELS.HOLIDAYS_CREATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'deadlines:write',
+      schema: createHolidaySchema,
+      handler: ({ input, conn, userId }) =>
+        services.deadlinesService.createHoliday(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        ),
+    }),
+    [IPC_CHANNELS.HOLIDAYS_DELETE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'deadlines:write',
+      schema: z.object({ holidayId: z.string().min(1) }),
+      handler: ({ input, conn, userId }) => {
+        services.deadlinesService.deleteHoliday(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.holidayId,
+        );
+        return true;
+      },
+    }),
+    [IPC_CHANNELS.HEARINGS_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'deadlines:read',
+      schema: z
+        .object({
+          status: z.string().optional(),
+          caseId: z.string().optional(),
+          clientId: z.string().optional(),
+        })
+        .optional(),
+      handler: ({ input, conn }) =>
+        services.agendaService.listHearings(requireConn(conn).sqlite, input),
+    }),
+    [IPC_CHANNELS.HEARINGS_CREATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'deadlines:write',
+      schema: createHearingSchema,
+      handler: ({ input, conn, userId }) =>
+        services.agendaService.createHearing(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        ),
+    }),
+    [IPC_CHANNELS.HEARINGS_UPDATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'deadlines:write',
+      schema: updateHearingSchema,
+      handler: ({ input, conn, userId }) =>
+        services.agendaService.updateHearing(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        ),
+    }),
+    [IPC_CHANNELS.HEARINGS_DELETE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'deadlines:write',
+      schema: z.object({ hearingId: z.string().min(1) }),
+      handler: ({ input, conn, userId }) => {
+        services.agendaService.deleteHearing(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.hearingId,
+        );
+        return true;
+      },
+    }),
+    [IPC_CHANNELS.AGENDA_RANGE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'deadlines:read',
+      schema: agendaRangeSchema,
+      handler: ({ input, conn }) =>
+        services.agendaService.listRange(requireConn(conn).sqlite, input),
+    }),
+    [IPC_CHANNELS.AGENDA_EVENT_CREATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'deadlines:write',
+      schema: createCalendarEventSchema,
+      handler: ({ input, conn, userId }) =>
+        services.agendaService.createEvent(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        ),
+    }),
+    [IPC_CHANNELS.AGENDA_EVENT_DELETE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'deadlines:write',
+      schema: z.object({ eventId: z.string().min(1) }),
+      handler: ({ input, conn, userId }) => {
+        services.agendaService.deleteEvent(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.eventId,
+        );
+        return true;
+      },
+    }),
+    [IPC_CHANNELS.NOTIFICATIONS_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'office:read',
+      schema: z.object({ unreadOnly: z.boolean().optional() }).optional(),
+      handler: ({ input, conn, userId }) =>
+        services.notificationService.listNotifications(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          Boolean(input?.unreadOnly),
+        ),
+    }),
+    [IPC_CHANNELS.NOTIFICATIONS_BRIEFING]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'office:read',
+      schema: emptySchema,
+      handler: ({ conn, userId }) =>
+        services.notificationService.getDailyBriefing(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+        ),
+    }),
+    [IPC_CHANNELS.NOTIFICATIONS_MARK_READ]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'office:read',
+      schema: z.object({ notificationId: z.string().min(1) }),
+      handler: ({ input, conn, userId }) => {
+        services.notificationService.markRead(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.notificationId,
+        );
+        return true;
+      },
+    }),
+    [IPC_CHANNELS.NOTIFICATIONS_ACKNOWLEDGE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'office:read',
+      schema: z.object({ notificationId: z.string().min(1) }),
+      handler: ({ input, conn, userId }) => {
+        services.notificationService.acknowledge(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.notificationId,
+        );
+        return true;
+      },
+    }),
+    [IPC_CHANNELS.NOTIFICATIONS_MARK_ALL_READ]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'office:read',
+      schema: emptySchema,
+      handler: ({ conn, userId }) => {
+        services.notificationService.markAllRead(requireConn(conn).sqlite, requireUserId(userId));
+        return true;
+      },
+    }),
+    [IPC_CHANNELS.NOTIFICATIONS_SNOOZE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'office:read',
+      schema: snoozeNotificationSchema,
+      handler: ({ input, conn, userId }) =>
+        services.notificationService.snoozeNotification(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.notificationId,
+          input.minutes,
+        ),
+    }),
+    [IPC_CHANNELS.NOTIFICATIONS_PREFS_GET]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'settings:read',
+      schema: emptySchema,
+      handler: ({ conn }) => services.notificationService.getPreferences(requireConn(conn).sqlite),
+    }),
+    [IPC_CHANNELS.NOTIFICATIONS_PREFS_SET]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'settings:write',
+      schema: notificationPrefsSchema,
+      handler: ({ input, conn, userId }) => {
+        const saved = services.notificationService.savePreferences(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        );
+        services.applyNotificationPrefs?.(saved);
+        return saved;
+      },
+    }),
+    [IPC_CHANNELS.NOTIFICATIONS_TEST_WINDOWS]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'settings:write',
+      schema: emptySchema,
+      handler: ({ conn, userId }) =>
+        services.notificationService.createTestNotification(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          services.dispatchNativeToast,
+        ),
     }),
   };
 }

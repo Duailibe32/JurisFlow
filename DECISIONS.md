@@ -92,3 +92,11 @@ Todas as escolhas tecnológicas relevantes e bibliotecas adicionais adotadas no 
   2. Adotar `@pdf-lib/fontkit` embutindo fonte TrueType do sistema (`arial.ttf` / `segoeui.ttf` com fallback seguro) para acentuação pt-BR nativa em capas, sumários e numeração de dossiês.
   3. Implementar `applyVerifiedRedaction` convertendo páginas tarjadas para imagem PNG rasterizada (com retângulos pretos sobrepostos) e executando leitura pós-salvamento via `pdfjs-dist` para validar `verifiedTextRemoved = true`, preservando sempre o arquivo original intacto no cofre.
   4. Substituir `archiver` por `yazl` para criação de arquivos `.zip` por possuir superfície mínima de dependências (`buffer-crc32` apenas), zerando vulnerabilidades no `npm audit --omit=dev` (eliminando a cadeia `glob` / `minimatch` reportada em `archiver` v7/v8).
+
+### ADR-015 — Aritmética de Prazos Segura em Fuso, Salvaguarda Preliminar e Bandeja Windows Programática
+- **Status:** Aceita (Fase 4)
+- **Contexto:** Cálculos de data usando `new Date('YYYY-MM-DD')` ou `Date` local sofrem desvios de 1 dia em mudanças de horário de verão/fuso; além disso, prazos baseados apenas em calendário genérico sem feriados municipais/estaduais podem induzir erro se exibidos como definitivos, e a Bandeja do Windows precisa funcionar sem depender de assets `.ico` externos em testes/builds.
+- **Decisão:**
+  1. Executar toda aritmética de datas em `src/core/deadlines/calculator.ts` via parsing explícito `YYYY-MM-DD` e `Date.UTC(..., 12, 0, 0)`, registrando cada dia contado/pulado em `dayByDayLog`.
+  2. Persistir todo prazo recém-criado com `status = 'pending_confirmation'` e `is_preliminary = 1` sempre que o calendário não estiver marcado como homologado (`is_verified = 1`), exigindo ação explícita de confirmação do advogado para ativação definitiva.
+  3. Gerar o ícone 16×16 BGRA da Bandeja (`TrayManager`) diretamente em memória via `nativeImage.createFromBitmap`, associando menu de contexto, minimização para bandeja, *toasts* nativos com clique roteado e recuperação transparente de lembretes vencidos durante desligamento (`recovered_after_restart = 1`).

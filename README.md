@@ -8,12 +8,12 @@ Aplicação desktop profissional para **Windows 10 e Windows 11 (64 bits)** volt
 
 ## Status Atual do Projeto
 
-- **Fase Atual:** Fase 3 — Documentos Inteligentes (concluída)
-- **Versão Atual:** `0.3.0-phase3`
-- **Próximo Marco:** Aprovação para iniciar a **Fase 4 — Agenda e Prazos**
+- **Fase Atual:** Fase 4 — Agenda, Prazos e Notificações (concluída)
+- **Versão Atual:** `0.4.0-phase4`
+- **Próximo Marco:** Aprovação para iniciar a **Fase 5 — Segurança Operacional & Validação MVP**
 
 > [!IMPORTANT]
-> A **Fase 3 (Documentos Inteligentes)** está concluída e validada (`typecheck`, `lint`, `vitest` com SQLCipher + OCR offline `por` + PDF/Dossiês, `electron-vite build` e `npm audit --omit=dev`). Já estão operacionais: Cofre Imutável cifrado (`AES-256-GCM`), Central de Importação (drag-and-drop, pastas e pasta monitorada), OCR offline (`tesseract.js` + `@tesseract.js-data/por`), Motor de Classificação (`30` tipos e detecção de múltiplos titulares), Fila de Revisão Humana, Árvore lógica (`Área -> Cliente -> Caso -> 01..10`) com exportação real no Windows, 19 modelos de Checklists Inteligentes, Manipulação de PDF e Montador de Dossiês + ZIP. A **Agenda e Central de Prazos** iniciarão na **Fase 4**.
+> A **Fase 4 (Agenda, Prazos e Notificações)** está concluída e validada (`typecheck`, `lint`, `vitest` com 27/27 testes passando, `electron-vite build` e `npm audit --omit=dev`). Já estão operacionais: Motor de Cálculo de Prazos Multi-Regime (`cpc_dias_uteis`, `penal_dias_corridos`, `clt_dias_uteis`, `administrativo_corridos`, `horas`, `data_fixa`, `personalizado`) com memória dia a dia e confirmação humana obrigatória, Calendário Nacional + Recesso Art. 220 CPC, Audiências, Agenda Unificada (5 visualizações), Notificações Nativas Windows, Bandeja do Sistema (`Tray`), adiamento e recuperação pós-reinício. O Backup/Restauração completa e o Cenário Integrado E2E serão validados na **Fase 5**.
 
 ---
 

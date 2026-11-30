@@ -56,12 +56,12 @@ Cada tarefa abaixo possui escopo pequeno e critério objetivo de verificação.
 ---
 
 ## FASE 4 — Agenda, Prazos e Notificações (MVP)
-- [ ] `F4-01` Motor puro de cálculo de prazos (`cpc_dias_uteis`, `penal_dias_corridos`, `clt_dias_uteis`, `administrativo_corridos`, `horas`, `data_fixa`, `personalizado`) + memória de cálculo dia a dia.
-- [ ] `F4-02` Gestão de Calendários Forenses (`court_calendars`, `holidays`) com feriados nacionais base, estaduais/municipais/forenses editáveis, recessos e suspensões.
-- [ ] `F4-03` Central de Prazos com confirmação humana obrigatória, flag `preliminar` quando calendário não verificado e vínculo com comprovante de cumprimento.
-- [ ] `F4-04` Módulo Agenda (mensal, semanal, diária, lista, linha do tempo) e Audiências.
-- [ ] `F4-05` Sistema de Notificações Nativas Windows, Bandeja do Sistema (`Tray`), inicialização opcional com Windows, alertas persistentes, adiamento e recuperação pós-reinício.
-- [ ] `F4-06` Testes de prazos (finais de semana, virada de ano, feriados, recesso forense, suspensões) e notificações.
+- [x] `F4-01` Motor puro de cálculo de prazos (`cpc_dias_uteis`, `penal_dias_corridos`, `clt_dias_uteis`, `administrativo_corridos`, `horas`, `data_fixa`, `personalizado`) + memória de cálculo dia a dia. *(Evidência: `src/core/deadlines/calculator.ts`, `tests/unit/deadlineCalculator.test.ts`)*
+- [x] `F4-02` Gestão de Calendários Forenses (`court_calendars`, `holidays`) com feriados nacionais base, estaduais/municipais/forenses editáveis, recessos e suspensões. *(Evidência: `src/database/seed.ts` 2025-2027 + Recesso Art. 220 CPC, `DeadlinesService`, `DeadlinesPage.tsx`)*
+- [x] `F4-03` Central de Prazos com confirmação humana obrigatória, flag `preliminar` quando calendário não verificado e vínculo com comprovante de cumprimento. *(Evidência: `src/modules/deadlinesService.ts`, `DeadlinesPage.tsx`, `agenda-deadlines-notifications.test.ts`)*
+- [x] `F4-04` Módulo Agenda (mensal, semanal, diária, lista, linha do tempo) e Audiências. *(Evidência: `src/modules/agendaService.ts`, `AgendaPage.tsx`, `HearingsPage.tsx`)*
+- [x] `F4-05` Sistema de Notificações Nativas Windows, Bandeja do Sistema (`Tray`), inicialização opcional com Windows, alertas persistentes, adiamento e recuperação pós-reinício. *(Evidência: `src/services/notificationService.ts`, `src/main/trayManager.ts`, `src/main/index.ts`, `AppShell.tsx`, `SettingsPage.tsx`)*
+- [x] `F4-06` Testes de prazos (finais de semana, virada de ano, feriados, recesso forense, suspensões) e notificações. *(Evidência: `tests/unit/deadlineCalculator.test.ts` + `tests/integration/agenda-deadlines-notifications.test.ts`, 11/11 arquivos e 27/27 testes passando)*
 
 ---
 

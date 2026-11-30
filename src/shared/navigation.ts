@@ -85,7 +85,7 @@ export const NAVIGATION_MODULES: readonly NavigationModule[] = [
     label: 'Agenda',
     description: 'Calendário mensal, semanal, diário e linha do tempo do escritório.',
     plannedPhase: 4,
-    isReady: false,
+    isReady: true,
   },
   {
     id: 'kanban',
@@ -158,7 +158,7 @@ export const NAVIGATION_MODULES: readonly NavigationModule[] = [
     label: 'Central de prazos',
     description: 'Calculadora multi-regime (CPC, Penal, CLT, Adm) com confirmação humana.',
     plannedPhase: 4,
-    isReady: false,
+    isReady: true,
   },
   {
     id: 'hearings',
@@ -166,7 +166,7 @@ export const NAVIGATION_MODULES: readonly NavigationModule[] = [
     label: 'Audiências',
     description: 'Controle de audiências, perícias, links virtuais e roteiros.',
     plannedPhase: 4,
-    isReady: false,
+    isReady: true,
   },
   {
     id: 'tasks',

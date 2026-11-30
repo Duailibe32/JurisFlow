@@ -82,6 +82,68 @@ export class DashboardService {
         .get(todayIso) as { total: number }
     ).total;
 
+    const inSevenDays = new Date(now.getTime() + 7 * 86400_000).toISOString().slice(0, 10);
+
+    const deadlinesToday = (
+      sqlite
+        .prepare(
+          `SELECT COUNT(*) AS total FROM deadlines
+           WHERE deleted_at IS NULL AND status IN ('pending_confirmation', 'active')
+             AND substr(COALESCE(confirmed_due_at, calculated_due_at), 1, 10) = ?`,
+        )
+        .get(todayIso) as { total: number }
+    ).total;
+
+    const overdueDeadlines = (
+      sqlite
+        .prepare(
+          `SELECT COUNT(*) AS total FROM deadlines
+           WHERE deleted_at IS NULL AND (
+             status = 'overdue' OR (
+               status IN ('pending_confirmation', 'active')
+               AND substr(COALESCE(confirmed_due_at, calculated_due_at), 1, 10) < ?
+             )
+           )`,
+        )
+        .get(todayIso) as { total: number }
+    ).total;
+
+    const deadlinesNext7Days = (
+      sqlite
+        .prepare(
+          `SELECT COUNT(*) AS total FROM deadlines
+           WHERE deleted_at IS NULL AND status IN ('pending_confirmation', 'active')
+             AND substr(COALESCE(confirmed_due_at, calculated_due_at), 1, 10) >= ?
+             AND substr(COALESCE(confirmed_due_at, calculated_due_at), 1, 10) <= ?`,
+        )
+        .get(todayIso, inSevenDays) as { total: number }
+    ).total;
+
+    const pendingConfirmationDeadlines = (
+      sqlite
+        .prepare(
+          `SELECT COUNT(*) AS total FROM deadlines
+           WHERE deleted_at IS NULL AND status = 'pending_confirmation'`,
+        )
+        .get() as { total: number }
+    ).total;
+
+    const upcomingHearings = (
+      sqlite
+        .prepare(
+          `SELECT COUNT(*) AS total FROM hearings
+           WHERE deleted_at IS NULL AND status = 'scheduled'
+             AND substr(scheduled_at, 1, 10) >= ?`,
+        )
+        .get(todayIso) as { total: number }
+    ).total;
+
+    const unreadNotifications = (
+      sqlite
+        .prepare('SELECT COUNT(*) AS total FROM notifications WHERE read_at IS NULL')
+        .get() as { total: number }
+    ).total;
+
     const casesByArea = sqlite
       .prepare(
         `SELECT la.id AS areaId, la.name AS areaName, la.color_hex AS colorHex, COUNT(lc.id) AS count
@@ -145,6 +207,12 @@ export class DashboardService {
       awaitingFilingProcesses,
       pendingTasks,
       overdueTasks,
+      deadlinesToday,
+      overdueDeadlines,
+      deadlinesNext7Days,
+      pendingConfirmationDeadlines,
+      upcomingHearings,
+      unreadNotifications,
       casesByArea,
       recentActivities,
       widgetPrefs,
@@ -210,11 +278,79 @@ export class DashboardService {
     }
     upcomingCards.sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? ''));
 
+    const deadlineRows = sqlite
+      .prepare(
+        `SELECT d.id, d.title,
+                COALESCE(d.confirmed_due_at, d.calculated_due_at) AS effective_due_at,
+                c.full_name AS client_name, lc.title AS case_title,
+                d.is_preliminary, d.status
+         FROM deadlines d
+         LEFT JOIN clients c ON c.id = d.client_id
+         LEFT JOIN legal_cases lc ON lc.id = d.case_id
+         WHERE d.deleted_at IS NULL AND d.status IN ('pending_confirmation', 'active', 'overdue')
+         ORDER BY effective_due_at ASC`,
+      )
+      .all() as Array<{
+      id: string;
+      title: string;
+      effective_due_at: string;
+      client_name: string | null;
+      case_title: string | null;
+      is_preliminary: number;
+      status: string;
+    }>;
+
+    const mapDl = (d: (typeof deadlineRows)[number]) => ({
+      id: d.id,
+      title: d.title,
+      effectiveDueAt: d.effective_due_at,
+      clientName: d.client_name,
+      caseTitle: d.case_title,
+      isPreliminary: d.is_preliminary === 1,
+      status: d.status,
+    });
+
+    const overdueDeadlines = deadlineRows
+      .filter((d) => d.status === 'overdue' || d.effective_due_at.slice(0, 10) < todayIso)
+      .map(mapDl);
+    const todayDeadlines = deadlineRows
+      .filter((d) => d.status !== 'overdue' && d.effective_due_at.slice(0, 10) === todayIso)
+      .map(mapDl);
+    const upcomingDeadlines = deadlineRows
+      .filter(
+        (d) =>
+          d.effective_due_at.slice(0, 10) > todayIso &&
+          d.effective_due_at.slice(0, 10) <= inSevenDays,
+      )
+      .map(mapDl);
+
+    const todayHearings = sqlite
+      .prepare(
+        `SELECT h.id, h.title, h.scheduled_at AS scheduledAt, h.modality,
+                h.location_or_link AS locationOrLink, c.full_name AS clientName
+         FROM hearings h
+         LEFT JOIN clients c ON c.id = h.client_id
+         WHERE h.deleted_at IS NULL AND h.status = 'scheduled' AND substr(h.scheduled_at, 1, 10) = ?
+         ORDER BY h.scheduled_at ASC`,
+      )
+      .all(todayIso) as MyDaySummaryDto['todayHearings'];
+
+    const unreadNotifications = (
+      sqlite
+        .prepare('SELECT COUNT(*) AS total FROM notifications WHERE read_at IS NULL')
+        .get() as { total: number }
+    ).total;
+
     return {
       todayIso,
       overdueTasks,
       todayTasks,
       upcomingTasks,
+      overdueDeadlines,
+      todayDeadlines,
+      upcomingDeadlines,
+      todayHearings,
+      unreadNotifications,
       awaitingFilingProcesses,
       upcomingCards: upcomingCards.slice(0, 15),
     };

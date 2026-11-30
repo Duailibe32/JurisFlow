@@ -69,6 +69,21 @@
 
 ---
 
+## Fase 4 — Agenda, Prazos e Notificações (30/11/2026)
+
+| Verificação / Comando | Resultado Real Observado |
+|---|---|
+| `npm run typecheck` | Exit code `0` (`tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json`). |
+| `npm run lint` | Exit code `0` (ESLint 10, 0 erros e 0 warnings). |
+| `npm run test` (`node scripts/run-vitest.mjs run`) | Exit code `0` — **11/11 arquivos passaram, 27/27 testes passaram** (`deadlineCalculator.test.ts` 5 testes cobrindo os 7 regimes + recesso 20/12 a 20/01; `agenda-deadlines-notifications.test.ts` 1 teste integrado completo + todas as suítes das Fases 1–3). |
+| `npm run build` (`electron-vite build`) | Exit code `0` — Main (`out/main/index.js` `430.29 kB`, `out/main/ocr.worker.js` `0.62 kB`), Preload (`out/preload/index.cjs` `18.04 kB`), Renderer com *code-splitting* (`DeadlinesPage` `39.83 kB`, `AgendaPage` `20.91 kB`, `HearingsPage` `15.02 kB`, `DashboardPage` `20.71 kB`, `MyDayPage` `15.38 kB`, `SettingsPage` `36.58 kB`, `index` `910.69 kB`). |
+| `npm audit --omit=dev` | Exit code `0` — **0 vulnerabilidades** em dependências de produção. |
+
+### Observações Honestamente Registradas
+- A lógica de disparo, recuperação pós-reinício (`recoveredAfterRestart`), adiamento (*snooze*) e callback de *toast* nativo foi verificada em teste de integração real contra SQLCipher; a interação visual com `Tray` e balões do sistema operacional Windows 11 será exercitada manualmente e no Cenário E2E da Fase 5/9.
+
+---
+
 ## Template para Próximas Fases
 ```markdown
 ## Fase X — <Nome> (DD/MM/AAAA)

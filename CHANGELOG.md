@@ -4,6 +4,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ---
 
+## [0.4.0-phase4] - 2026-11-30
+
+### Adicionado (Fase 4 — Agenda, Prazos e Notificações)
+- Migration `0004_phase4_agenda_deadlines_notifications` e schema Drizzle para 8 tabelas (`court_calendars`, `holidays`, `deadlines`, `deadline_calculations`, `hearings`, `calendar_events`, `reminders`, `notifications`) + seed idempotente do calendário nacional base (`cal-br-nacional-base`) com feriados estatutários 2025–2027 e Recesso Forense CPC Art. 220 (`20/12` a `20/01`).
+- Motor puro de contagem processual ([calculator.ts](./src/core/deadlines/calculator.ts)) cobrindo os 7 regimes (`cpc_dias_uteis`, `penal_dias_corridos`, `clt_dias_uteis`, `administrativo_corridos`, `horas`, `data_fixa`, `personalizado`) com aritmética UTC sem desvio de fuso, memória passo a passo, marcação automática como **Preliminar** quando o calendário não está homologado e prorrogação legal quando cabível.
+- Serviços transacionais e auditados: `DeadlinesService` (cálculo, criação obrigatoriamente `pending_confirmation`, confirmação humana pelo advogado, cumprimento com documento vinculado, atualização de vencidos e gestão de calendários/feriados), `AgendaService` (Audiências + Eventos unificados com tarefas) e `NotificationService` (régua `30d..same_day`, recuperação pós-reinício, leitura/ciência/adiamento e resumo diário).
+- Integração nativa Windows no Main Process via [trayManager.ts](./src/main/trayManager.ts) (`Tray` programático, menu de contexto, minimização para bandeja, *toast* Windows via `Notification` com roteamento de clique, inicialização opcional via `app.setLoginItemSettings` em build empacotado e ticker periódico de lembretes).
+- Interfaces desktop com *code-splitting*: [DeadlinesPage.tsx](./src/renderer/src/features/deadlines/DeadlinesPage.tsx), [AgendaPage.tsx](./src/renderer/src/features/agenda/AgendaPage.tsx) (Mensal, Semanal, Diária, Lista e Linha do Tempo), [HearingsPage.tsx](./src/renderer/src/features/hearings/HearingsPage.tsx), Central de Notificações no topo de [AppShell.tsx](./src/renderer/src/features/shell/AppShell.tsx), aba **Notificações & Bandeja** em [SettingsPage.tsx](./src/renderer/src/features/settings/SettingsPage.tsx) e indicadores reais em [DashboardPage.tsx](./src/renderer/src/features/dashboard/DashboardPage.tsx) e [MyDayPage.tsx](./src/renderer/src/features/myday/MyDayPage.tsx).
+- Novos testes reais: `deadlineCalculator.test.ts` (5 testes unitários cobrindo 7 regimes e virada de ano/recesso) e `agenda-deadlines-notifications.test.ts` (fluxo completo Antônio Duailibe & Vanessa Lima com calendário homologado, confirmação humana, agenda, recuperação pós-reinício, snooze e persistência pós-bloqueio).
+
 ## [0.3.0-phase3] - 2026-11-30
 
 ### Adicionado (Fase 3 — Documentos Inteligentes)

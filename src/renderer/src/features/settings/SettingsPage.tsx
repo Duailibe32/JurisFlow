@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Bell,
   CheckCircle2,
   FolderOpen,
   ImagePlus,
@@ -11,6 +12,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { ThemeMode } from '@shared/schemas/auth';
+import type { NotificationPreferencesDto } from '@shared/schemas/deadlines';
 import type { OfficeSettingsDto, SystemStatusDto } from '@shared/schemas/ipc';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader } from '../../components/ui/Card';
@@ -18,7 +20,156 @@ import { FieldLabel, Input } from '../../components/ui/Input';
 import { Alert, Badge, Switch } from '../../components/ui/Badge';
 import { unwrapIpc } from '../../lib/ipc';
 
-type SettingsTab = 'office' | 'appearance' | 'security' | 'areas' | 'audit';
+type SettingsTab = 'office' | 'appearance' | 'security' | 'notifications' | 'areas' | 'audit';
+
+const ALL_OFFSET_OPTIONS: Array<{
+  value: NotificationPreferencesDto['defaultOffsets'][number];
+  label: string;
+}> = [
+  { value: '30d', label: '30 dias antes' },
+  { value: '15d', label: '15 dias antes' },
+  { value: '7d', label: '7 dias antes' },
+  { value: '5d', label: '5 dias antes' },
+  { value: '3d', label: '3 dias antes' },
+  { value: '2d', label: '2 dias antes' },
+  { value: '1d', label: '1 dia antes' },
+  { value: 'same_day', label: 'No dia do vencimento' },
+];
+
+function NotificationPrefsPanel({
+  initial,
+  onSaved,
+  onError,
+}: {
+  initial: NotificationPreferencesDto;
+  onSaved: (msg: string) => Promise<void>;
+  onError: (msg: string) => void;
+}) {
+  const [prefs, setPrefs] = useState<NotificationPreferencesDto>(initial);
+
+  const toggleOffset = (offset: NotificationPreferencesDto['defaultOffsets'][number]) => {
+    const exists = prefs.defaultOffsets.includes(offset);
+    setPrefs({
+      ...prefs,
+      defaultOffsets: exists
+        ? prefs.defaultOffsets.filter((o) => o !== offset)
+        : [...prefs.defaultOffsets, offset],
+    });
+  };
+
+  const handleSave = async () => {
+    try {
+      await unwrapIpc(window.jurisflow.notifications.savePreferences(prefs));
+      await onSaved('Preferências de notificações e bandeja salvas.');
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Erro ao salvar preferências.');
+    }
+  };
+
+  const handleTest = async () => {
+    try {
+      await unwrapIpc(window.jurisflow.notifications.testWindowsToast());
+      await onSaved('Notificação de teste disparada na Central e no Windows.');
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Erro ao disparar notificação de teste.');
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <Alert variant="info">
+        As notificações nativas do Windows funcionam localmente com o computador ligado. Ao reiniciar o sistema, alertas vencidos nesse intervalo são recuperados automaticamente na Central de Notificações.
+      </Alert>
+
+      <div className="space-y-2.5 text-xs">
+        <div className="flex items-center justify-between">
+          <span>Habilitar alertas e lembretes de prazos/audiências</span>
+          <Switch
+            checked={prefs.enabled}
+            onChange={(v) => setPrefs({ ...prefs, enabled: v })}
+            label="Habilitar alertas"
+          />
+        </div>
+        <div className="flex items-center justify-between">
+          <span>Exibir notificações nativas (Toast) do Windows</span>
+          <Switch
+            checked={prefs.windowsToastEnabled}
+            onChange={(v) => setPrefs({ ...prefs, windowsToastEnabled: v })}
+            label="Toast Windows"
+          />
+        </div>
+        <div className="flex items-center justify-between">
+          <span>Minimizar para a Bandeja do Sistema ao fechar janela</span>
+          <Switch
+            checked={prefs.minimizeToTray}
+            onChange={(v) => setPrefs({ ...prefs, minimizeToTray: v })}
+            label="Minimizar para bandeja"
+          />
+        </div>
+        <div className="flex items-center justify-between">
+          <span>Iniciar automaticamente com o Windows (app instalado)</span>
+          <Switch
+            checked={prefs.launchAtStartup}
+            onChange={(v) => setPrefs({ ...prefs, launchAtStartup: v })}
+            label="Iniciar com Windows"
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <FieldLabel>Horário do resumo matinal</FieldLabel>
+          <Input
+            type="time"
+            value={prefs.morningSummaryTime}
+            onChange={(e) => setPrefs({ ...prefs, morningSummaryTime: e.target.value })}
+          />
+        </div>
+        <div>
+          <FieldLabel>Horário do fechamento do dia</FieldLabel>
+          <Input
+            type="time"
+            value={prefs.eveningSummaryTime}
+            onChange={(e) => setPrefs({ ...prefs, eveningSummaryTime: e.target.value })}
+          />
+        </div>
+      </div>
+
+      <div>
+        <div className="text-xs font-semibold mb-2">Régua padrão de antecedência para novos prazos</div>
+        <div className="flex flex-wrap gap-2">
+          {ALL_OFFSET_OPTIONS.map((opt) => {
+            const active = prefs.defaultOffsets.includes(opt.value);
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => toggleOffset(opt.value)}
+                className={`px-2.5 py-1 rounded text-xs border cursor-pointer ${
+                  active
+                    ? 'bg-[#14263D] text-white border-[#14263D] dark:bg-[#D6B47A] dark:text-[#0E1726]'
+                    : 'border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2 pt-2">
+        <Button size="sm" onClick={() => void handleSave()}>
+          Salvar Preferências
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => void handleTest()}>
+          <Bell className="h-3.5 w-3.5" />
+          Testar Notificação Windows
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 function OfficeSettingsForm({
   office,
@@ -185,6 +336,11 @@ export function SettingsPage({
     queryFn: () => unwrapIpc(window.jurisflow.audit.verify()),
   });
 
+  const notifPrefsQuery = useQuery({
+    queryKey: ['notification-prefs'],
+    queryFn: () => unwrapIpc(window.jurisflow.notifications.getPreferences()),
+  });
+
   // Form Segurança
   const [inactivityMinutes, setInactivityMinutes] = useState(status.inactivityMinutes);
   const [dpapiEnabled, setDpapiEnabled] = useState(status.dpapiEnabled);
@@ -303,6 +459,7 @@ export function SettingsPage({
     { id: 'office', label: 'Escritório' },
     { id: 'appearance', label: 'Aparência & Atalhos' },
     { id: 'security', label: 'Segurança & Sessão' },
+    { id: 'notifications', label: 'Notificações & Bandeja' },
     { id: 'areas', label: 'Áreas Jurídicas' },
     { id: 'audit', label: 'Auditoria' },
   ];
@@ -543,6 +700,30 @@ export function SettingsPage({
                 />
               </div>
             ))}
+          </CardContent>
+        </Card>
+      )}
+
+      {activeTab === 'notifications' && (
+        <Card>
+          <CardHeader>
+            <span className="text-sm font-semibold">Notificações Nativas Windows e Bandeja</span>
+          </CardHeader>
+          <CardContent>
+            {notifPrefsQuery.data ? (
+              <NotificationPrefsPanel
+                key={JSON.stringify(notifPrefsQuery.data)}
+                initial={notifPrefsQuery.data}
+                onSaved={async (msg) => {
+                  await queryClient.invalidateQueries({ queryKey: ['notification-prefs'] });
+                  await queryClient.invalidateQueries({ queryKey: ['notifications-list'] });
+                  setFeedback({ type: 'success', msg });
+                }}
+                onError={(msg) => setFeedback({ type: 'danger', msg })}
+              />
+            ) : (
+              <div className="text-xs text-[var(--text-secondary)]">Carregando preferências...</div>
+            )}
           </CardContent>
         </Card>
       )}

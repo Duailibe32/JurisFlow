@@ -1,10 +1,13 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BarChart3,
+  Bell,
   Bot,
   Briefcase,
   Calendar,
   CalendarClock,
+  CheckCheck,
   CheckSquare,
   ChevronLeft,
   ChevronRight,
@@ -78,6 +81,15 @@ const DocumentsPage = lazy(() =>
 const VaultPage = lazy(() =>
   import('../vault/VaultPage').then((m) => ({ default: m.VaultPage })),
 );
+const AgendaPage = lazy(() =>
+  import('../agenda/AgendaPage').then((m) => ({ default: m.AgendaPage })),
+);
+const DeadlinesPage = lazy(() =>
+  import('../deadlines/DeadlinesPage').then((m) => ({ default: m.DeadlinesPage })),
+);
+const HearingsPage = lazy(() =>
+  import('../hearings/HearingsPage').then((m) => ({ default: m.HearingsPage })),
+);
 const SettingsPage = lazy(() =>
   import('../settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 );
@@ -116,12 +128,25 @@ export function AppShell({
   status: SystemStatusDto;
   onStatusChanged: (next: SystemStatusDto) => void;
 }) {
+  const queryClient = useQueryClient();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [openTabs, setOpenTabs] = useState<ModuleId[]>(['dashboard']);
   const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [commandSearch, setCommandSearch] = useState('');
+  const [notifOpen, setNotifOpen] = useState(false);
   const lastHeartbeatRef = useRef<number>(0);
+
+  const notifQuery = useQuery({
+    queryKey: ['notifications-list'],
+    queryFn: () => unwrapIpc(window.jurisflow.notifications.list()),
+    refetchInterval: 60_000,
+  });
+
+  const unreadCount = useMemo(
+    () => (notifQuery.data ?? []).filter((n) => n.readAt === null).length,
+    [notifQuery.data],
+  );
 
   const navigateTo = (moduleId: ModuleId) => {
     setOpenTabs((prev) => (prev.includes(moduleId) ? prev : [...prev, moduleId]));
@@ -129,6 +154,24 @@ export function AppShell({
     setCommandPaletteOpen(false);
     setCommandSearch('');
   };
+
+  useEffect(() => {
+    const offNew = window.jurisflow.notifications.onNew(() => {
+      void queryClient.invalidateQueries({ queryKey: ['notifications-list'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['my-day'] });
+    });
+    const offOpen = window.jurisflow.notifications.onOpenModule((modId) => {
+      setOpenTabs((prev) =>
+        prev.includes(modId as ModuleId) ? prev : [...prev, modId as ModuleId],
+      );
+      setActiveModule(modId as ModuleId);
+    });
+    return () => {
+      offNew();
+      offOpen();
+    };
+  }, [queryClient]);
 
   const closeTab = (moduleId: ModuleId) => {
     if (openTabs.length <= 1) return;
@@ -245,6 +288,113 @@ export function AppShell({
         </button>
 
         <div className="flex items-center gap-2 shrink-0">
+          <div className="relative">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setNotifOpen((o) => !o)}
+              title="Central de Notificações e Alertas"
+            >
+              <Bell className="h-4 w-4" />
+              {unreadCount > 0 && (
+                <span className="ml-1 px-1.5 py-0.2 rounded-full bg-[#B91C1C] text-white text-[10px] font-semibold">
+                  {unreadCount}
+                </span>
+              )}
+            </Button>
+
+            {notifOpen && (
+              <div className="absolute right-0 mt-2 w-96 max-h-[460px] flex flex-col rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl z-50 overflow-hidden">
+                <div className="p-3 border-b border-[var(--border-subtle)] flex items-center justify-between">
+                  <span className="text-xs font-semibold">Notificações & Lembretes</span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      void unwrapIpc(window.jurisflow.notifications.markAllRead()).then(() =>
+                        queryClient.invalidateQueries({ queryKey: ['notifications-list'] }),
+                      );
+                    }}
+                  >
+                    <CheckCheck className="h-3.5 w-3.5" />
+                    Limpar lidas
+                  </Button>
+                </div>
+                <div className="px-3 py-1.5 bg-[var(--bg-elevated)] text-[10px] text-[var(--text-secondary)] border-b border-[var(--border-subtle)]">
+                  Alertas locais disparam com o computador ligado; lembretes perdidos são recuperados ao reabrir.
+                </div>
+                <div className="flex-1 overflow-y-auto divide-y divide-[var(--border-subtle)]">
+                  {(notifQuery.data ?? []).length === 0 ? (
+                    <div className="p-4 text-xs text-[var(--text-secondary)]">
+                      Nenhuma notificação registrada.
+                    </div>
+                  ) : (
+                    (notifQuery.data ?? []).map((n) => (
+                      <div
+                        key={n.id}
+                        className={`p-3 space-y-1.5 text-xs ${
+                          n.readAt ? 'opacity-65' : 'bg-[#D6B47A]/10'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="font-semibold">{n.title}</span>
+                          {n.recoveredAfterRestart && (
+                            <Badge variant="warning">Recuperado</Badge>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-[var(--text-secondary)]">{n.body}</div>
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {!n.acknowledgedAt && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                void unwrapIpc(
+                                  window.jurisflow.notifications.acknowledge(n.id),
+                                ).then(() =>
+                                  queryClient.invalidateQueries({
+                                    queryKey: ['notifications-list'],
+                                  }),
+                                );
+                              }}
+                            >
+                              Confirmar ciência
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              void unwrapIpc(
+                                window.jurisflow.notifications.snooze(n.id, 60),
+                              ).then(() =>
+                                queryClient.invalidateQueries({ queryKey: ['notifications-list'] }),
+                              );
+                            }}
+                          >
+                            Adiar 1h
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              void unwrapIpc(
+                                window.jurisflow.notifications.snooze(n.id, 1440),
+                              ).then(() =>
+                                queryClient.invalidateQueries({ queryKey: ['notifications-list'] }),
+                              );
+                            }}
+                          >
+                            Amanhã
+                          </Button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
           <Button
             size="sm"
             variant="ghost"
@@ -404,6 +554,12 @@ export function AppShell({
                 <DocumentsPage />
               ) : activeModule === 'vault' ? (
                 <VaultPage status={status} />
+              ) : activeModule === 'agenda' ? (
+                <AgendaPage />
+              ) : activeModule === 'deadlines' ? (
+                <DeadlinesPage />
+              ) : activeModule === 'hearings' ? (
+                <HearingsPage />
               ) : activeModule === 'settings' ? (
                 <SettingsPage status={status} onStatusChanged={onStatusChanged} />
               ) : (
@@ -424,7 +580,7 @@ export function AppShell({
         </div>
         <div className="flex items-center gap-3">
           <span>Tema: {status.theme}</span>
-          <span>v{status.appVersion} • Fase 3</span>
+          <span>v{status.appVersion} • Fase 4</span>
         </div>
       </footer>
 

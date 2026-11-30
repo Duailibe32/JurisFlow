@@ -27,6 +27,7 @@
     "src/preload/index.d.ts",
     "src/shared/**/*",
     "src/core/validators.ts",
-    "src/core/triage/documentTypes.ts"
+    "src/core/triage/documentTypes.ts",
+    "src/core/deadlines/calculator.ts"
   ]
 }

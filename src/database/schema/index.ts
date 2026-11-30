@@ -627,3 +627,172 @@ export const caseChecklistItems = sqliteTable(
   },
   (table) => [index('idx_case_checklist_items_cc').on(table.caseChecklistId)],
 );
+
+// === FASE 4: Agenda, Prazos, Audiências e Notificações ===
+
+export const courtCalendars = sqliteTable('court_calendars', {
+  id: text('id').primaryKey(),
+  courtCode: text('court_code').notNull(),
+  name: text('name').notNull(),
+  uf: text('uf').notNull().default('BR'),
+  year: integer('year').notNull(),
+  sourceName: text('source_name').notNull().default('Base Nacional'),
+  sourceUrl: text('source_url').notNull().default(''),
+  versionTag: text('version_tag').notNull().default('1.0'),
+  isVerified: integer('is_verified', { mode: 'boolean' }).notNull().default(false),
+  createdAt: text('created_at').notNull(),
+});
+
+export const holidays = sqliteTable(
+  'holidays',
+  {
+    id: text('id').primaryKey(),
+    courtCalendarId: text('court_calendar_id').references(() => courtCalendars.id, {
+      onDelete: 'cascade',
+    }),
+    holidayDate: text('holiday_date').notNull(), // YYYY-MM-DD
+    scope: text('scope').notNull(), // national | state | municipal | forensic | recess | suspension
+    uf: text('uf').notNull().default(''),
+    city: text('city').notNull().default(''),
+    name: text('name').notNull(),
+    suspendsDeadline: integer('suspends_deadline', { mode: 'boolean' }).notNull().default(true),
+    sourceReference: text('source_reference').notNull().default(''),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('idx_holidays_date').on(table.holidayDate)],
+);
+
+export const deadlines = sqliteTable(
+  'deadlines',
+  {
+    id: text('id').primaryKey(),
+    processId: text('process_id').references(() => processes.id),
+    caseId: text('case_id').references(() => legalCases.id),
+    clientId: text('client_id').references(() => clients.id),
+    title: text('title').notNull(),
+    deadlineType: text('deadline_type').notNull().default('processual'),
+    initialEventDate: text('initial_event_date').notNull(), // YYYY-MM-DD
+    infoSource: text('info_source').notNull().default(''),
+    publicationDate: text('publication_date'),
+    serviceDate: text('service_date'),
+    countingRegime: text('counting_regime').notNull(),
+    amount: integer('amount').notNull().default(15),
+    unit: text('unit').notNull().default('days'), // days | hours
+    courtCalendarId: text('court_calendar_id').references(() => courtCalendars.id),
+    calculatedDueAt: text('calculated_due_at').notNull(),
+    confirmedDueAt: text('confirmed_due_at'),
+    isPreliminary: integer('is_preliminary', { mode: 'boolean' }).notNull().default(true),
+    confirmedByUserId: text('confirmed_by_user_id').references(() => users.id),
+    confirmedAt: text('confirmed_at'),
+    priority: text('priority').notNull().default('high'),
+    responsibleUserId: text('responsible_user_id')
+      .notNull()
+      .references(() => users.id),
+    status: text('status').notNull().default('pending_confirmation'), // pending_confirmation | active | completed | overdue | canceled
+    fulfillmentDocumentId: text('fulfillment_document_id').references(() => documents.id),
+    notes: text('notes').notNull().default(''),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    deletedAt: text('deleted_at'),
+  },
+  (table) => [index('idx_deadlines_status_due').on(table.status, table.calculatedDueAt)],
+);
+
+export const deadlineCalculations = sqliteTable(
+  'deadline_calculations',
+  {
+    id: text('id').primaryKey(),
+    deadlineId: text('deadline_id')
+      .notNull()
+      .references(() => deadlines.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull().default(1),
+    inputSnapshotJson: text('input_snapshot_json').notNull(),
+    dayByDayLogJson: text('day_by_day_log_json').notNull(),
+    warningsJson: text('warnings_json').notNull().default('[]'),
+    isPreliminary: integer('is_preliminary', { mode: 'boolean' }).notNull().default(true),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('idx_deadline_calcs_dl').on(table.deadlineId)],
+);
+
+export const hearings = sqliteTable(
+  'hearings',
+  {
+    id: text('id').primaryKey(),
+    processId: text('process_id').references(() => processes.id),
+    caseId: text('case_id').references(() => legalCases.id),
+    clientId: text('client_id').references(() => clients.id),
+    title: text('title').notNull(),
+    hearingType: text('hearing_type').notNull().default('conciliation'),
+    scheduledAt: text('scheduled_at').notNull(),
+    locationOrLink: text('location_or_link').notNull().default(''),
+    modality: text('modality').notNull().default('virtual'),
+    scriptNotes: text('script_notes').notNull().default(''),
+    status: text('status').notNull().default('scheduled'), // scheduled | completed | postponed | canceled
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    deletedAt: text('deleted_at'),
+  },
+  (table) => [index('idx_hearings_scheduled').on(table.scheduledAt)],
+);
+
+export const calendarEvents = sqliteTable(
+  'calendar_events',
+  {
+    id: text('id').primaryKey(),
+    eventKind: text('event_kind').notNull(), // deadline | hearing | appointment | meeting | task | personal
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    startAt: text('start_at').notNull(),
+    endAt: text('end_at'),
+    allDay: integer('all_day', { mode: 'boolean' }).notNull().default(false),
+    clientId: text('client_id').references(() => clients.id),
+    caseId: text('case_id').references(() => legalCases.id),
+    processId: text('process_id').references(() => processes.id),
+    deadlineId: text('deadline_id').references(() => deadlines.id, { onDelete: 'cascade' }),
+    hearingId: text('hearing_id').references(() => hearings.id, { onDelete: 'cascade' }),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    deletedAt: text('deleted_at'),
+  },
+  (table) => [index('idx_calendar_events_start').on(table.startAt)],
+);
+
+export const reminders = sqliteTable(
+  'reminders',
+  {
+    id: text('id').primaryKey(),
+    targetType: text('target_type').notNull(), // deadline | hearing | calendar_event | task
+    targetId: text('target_id').notNull(),
+    offsetRule: text('offset_rule').notNull(), // 30d | 15d | 7d | 5d | 3d | 2d | 1d | same_day | custom
+    scheduledFor: text('scheduled_for').notNull(),
+    snoozedUntil: text('snoozed_until'),
+    isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+    lastTriggeredAt: text('last_triggered_at'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('idx_reminders_scheduled').on(table.isActive, table.scheduledFor)],
+);
+
+export const notifications = sqliteTable(
+  'notifications',
+  {
+    id: text('id').primaryKey(),
+    reminderId: text('reminder_id').references(() => reminders.id, { onDelete: 'set null' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    severity: text('severity').notNull().default('info'), // info | warning | urgent
+    deliveryChannel: text('delivery_channel').notNull().default('windows_toast'),
+    deliveredAt: text('delivered_at').notNull(),
+    readAt: text('read_at'),
+    acknowledgedAt: text('acknowledged_at'),
+    recoveredAfterRestart: integer('recovered_after_restart', { mode: 'boolean' })
+      .notNull()
+      .default(false),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('idx_notifications_user_read').on(table.userId, table.readAt)],
+);

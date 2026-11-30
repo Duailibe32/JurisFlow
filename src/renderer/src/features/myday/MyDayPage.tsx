@@ -197,6 +197,88 @@ export function MyDayPage({ onNavigate }: { onNavigate: (moduleId: ModuleId) => 
               )}
             </CardContent>
           </Card>
+
+          <Card>
+            <CardHeader className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-semibold">
+                <Clock className="h-4 w-4 text-[#B91C1C]" />
+                Prazos Críticos (Vencidos / Hoje / 7 dias)
+              </div>
+              <Badge
+                variant={data.overdueDeadlines.length > 0 ? 'danger' : 'accent'}
+              >
+                {data.overdueDeadlines.length +
+                  data.todayDeadlines.length +
+                  data.upcomingDeadlines.length}
+              </Badge>
+            </CardHeader>
+            <CardContent className="divide-y divide-[var(--border-subtle)] p-0">
+              {data.overdueDeadlines.length +
+                data.todayDeadlines.length +
+                data.upcomingDeadlines.length ===
+              0 ? (
+                <div className="p-4 text-xs text-[var(--text-secondary)]">
+                  Nenhum prazo vencido ou previsto nos próximos 7 dias.
+                </div>
+              ) : (
+                [
+                  ...data.overdueDeadlines,
+                  ...data.todayDeadlines,
+                  ...data.upcomingDeadlines,
+                ].map((dl) => (
+                  <div key={dl.id} className="p-3 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium truncate">
+                        {dl.title}{' '}
+                        {dl.isPreliminary && (
+                          <span className="text-[#B45309]">[Preliminar]</span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-[var(--text-secondary)]">
+                        Vence em: {dl.effectiveDueAt}
+                        {dl.clientName ? ` • ${dl.clientName}` : ''}
+                      </div>
+                    </div>
+                    <Button size="sm" variant="outline" onClick={() => onNavigate('deadlines')}>
+                      Ver Prazo
+                    </Button>
+                  </div>
+                ))
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-semibold">
+                <CalendarClock className="h-4 w-4 text-[#D6B47A]" />
+                Audiências de Hoje
+              </div>
+              <Badge variant="accent">{data.todayHearings.length}</Badge>
+            </CardHeader>
+            <CardContent className="divide-y divide-[var(--border-subtle)] p-0">
+              {data.todayHearings.length === 0 ? (
+                <div className="p-4 text-xs text-[var(--text-secondary)]">
+                  Nenhuma audiência agendada para hoje.
+                </div>
+              ) : (
+                data.todayHearings.map((h) => (
+                  <div key={h.id} className="p-3 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium truncate">{h.title}</div>
+                      <div className="text-[11px] text-[var(--text-secondary)]">
+                        {h.scheduledAt.replace('T', ' às ')} • {h.modality}
+                        {h.clientName ? ` • ${h.clientName}` : ''}
+                      </div>
+                    </div>
+                    <Button size="sm" variant="outline" onClick={() => onNavigate('hearings')}>
+                      Abrir
+                    </Button>
+                  </div>
+                ))
+              )}
+            </CardContent>
+          </Card>
         </div>
       )}
     </div>

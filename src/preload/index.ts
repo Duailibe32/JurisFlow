@@ -54,6 +54,18 @@ import type {
   ReviewDetailDto,
   ReviewQueueItemDto,
 } from '@shared/schemas/documents';
+import type {
+  AgendaItemDto,
+  CourtCalendarDto,
+  DailyBriefingDto,
+  DeadlineDetailDto,
+  DeadlineListItemDto,
+  HearingDto,
+  HolidayDto,
+  NotificationItemDto,
+  NotificationPreferencesDto,
+} from '@shared/schemas/deadlines';
+import type { DeadlineCalculationResult } from '@core/deadlines/calculator';
 
 const api = {
   system: {
@@ -449,6 +461,197 @@ const api = {
       requirementLevel?: 'suggested' | 'conditional' | 'mandatory_by_user';
     }): Promise<IpcResponse<CaseChecklistDto>> =>
       ipcRenderer.invoke(IPC_CHANNELS.CHECKLISTS_CASE_ADD_ITEM, input),
+  },
+  deadlines: {
+    previewCalculation: (input: {
+      initialEventDate: string;
+      initialEventTime?: string;
+      countingRegime:
+        | 'cpc_dias_uteis'
+        | 'penal_dias_corridos'
+        | 'clt_dias_uteis'
+        | 'administrativo_corridos'
+        | 'horas'
+        | 'data_fixa'
+        | 'personalizado';
+      amount: number;
+      unit: 'days' | 'hours';
+      courtCalendarId: string | null;
+      includeStartDay?: boolean;
+      countBusinessDays?: boolean;
+      suspendDuringRecess?: boolean;
+      extendToNextBusinessDay?: boolean;
+    }): Promise<IpcResponse<DeadlineCalculationResult>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DEADLINES_PREVIEW, input),
+    list: (filters?: {
+      status?: string;
+      clientId?: string;
+      caseId?: string;
+    }): Promise<IpcResponse<DeadlineListItemDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DEADLINES_LIST, filters),
+    get: (deadlineId: string): Promise<IpcResponse<DeadlineDetailDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DEADLINES_GET, { deadlineId }),
+    create: (input: {
+      title: string;
+      deadlineType?: string;
+      processId?: string | null;
+      caseId?: string | null;
+      clientId?: string | null;
+      initialEventDate: string;
+      initialEventTime?: string;
+      infoSource?: string;
+      publicationDate?: string | null;
+      serviceDate?: string | null;
+      countingRegime:
+        | 'cpc_dias_uteis'
+        | 'penal_dias_corridos'
+        | 'clt_dias_uteis'
+        | 'administrativo_corridos'
+        | 'horas'
+        | 'data_fixa'
+        | 'personalizado';
+      amount: number;
+      unit?: 'days' | 'hours';
+      courtCalendarId?: string | null;
+      priority?: 'low' | 'medium' | 'high' | 'urgent';
+      notes?: string;
+      includeStartDay?: boolean;
+      countBusinessDays?: boolean;
+      suspendDuringRecess?: boolean;
+      extendToNextBusinessDay?: boolean;
+    }): Promise<IpcResponse<DeadlineDetailDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DEADLINES_CREATE, input),
+    confirm: (input: {
+      deadlineId: string;
+      confirmedDueAt: string;
+      notes?: string;
+    }): Promise<IpcResponse<DeadlineDetailDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DEADLINES_CONFIRM, input),
+    complete: (input: {
+      deadlineId: string;
+      fulfillmentDocumentId?: string | null;
+      notes?: string;
+    }): Promise<IpcResponse<DeadlineDetailDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DEADLINES_COMPLETE, input),
+    delete: (deadlineId: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DEADLINES_DELETE, { deadlineId }),
+    listCalendars: (): Promise<IpcResponse<CourtCalendarDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CALENDARS_LIST),
+    createCalendar: (input: {
+      courtCode: string;
+      name: string;
+      uf?: string;
+      year: number;
+      sourceName?: string;
+      sourceUrl?: string;
+      versionTag?: string;
+      isVerified?: boolean;
+    }): Promise<IpcResponse<CourtCalendarDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CALENDARS_CREATE, input),
+    setCalendarVerified: (calendarId: string, isVerified: boolean): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CALENDARS_SET_VERIFIED, { calendarId, isVerified }),
+    listHolidays: (courtCalendarId?: string): Promise<IpcResponse<HolidayDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.HOLIDAYS_LIST, { courtCalendarId }),
+    createHoliday: (input: {
+      courtCalendarId?: string | null;
+      holidayDate: string;
+      scope: 'national' | 'state' | 'municipal' | 'forensic' | 'recess' | 'suspension';
+      uf?: string;
+      city?: string;
+      name: string;
+      suspendsDeadline?: boolean;
+      sourceReference?: string;
+    }): Promise<IpcResponse<HolidayDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.HOLIDAYS_CREATE, input),
+    deleteHoliday: (holidayId: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.HOLIDAYS_DELETE, { holidayId }),
+  },
+  hearings: {
+    list: (filters?: {
+      status?: string;
+      caseId?: string;
+      clientId?: string;
+    }): Promise<IpcResponse<HearingDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.HEARINGS_LIST, filters),
+    create: (input: {
+      processId?: string | null;
+      caseId?: string | null;
+      clientId?: string | null;
+      title: string;
+      hearingType?: 'conciliation' | 'instruction' | 'initial' | 'pericia' | 'other';
+      scheduledAt: string;
+      locationOrLink?: string;
+      modality?: 'presencial' | 'virtual' | 'hibrida';
+      scriptNotes?: string;
+    }): Promise<IpcResponse<HearingDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.HEARINGS_CREATE, input),
+    update: (input: {
+      id: string;
+      title?: string;
+      hearingType?: 'conciliation' | 'instruction' | 'initial' | 'pericia' | 'other';
+      scheduledAt?: string;
+      locationOrLink?: string;
+      modality?: 'presencial' | 'virtual' | 'hibrida';
+      scriptNotes?: string;
+      status?: 'scheduled' | 'completed' | 'postponed' | 'canceled';
+    }): Promise<IpcResponse<HearingDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.HEARINGS_UPDATE, input),
+    delete: (hearingId: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.HEARINGS_DELETE, { hearingId }),
+  },
+  agenda: {
+    listRange: (input: {
+      startDate: string;
+      endDate: string;
+      eventKinds?: string[];
+    }): Promise<IpcResponse<AgendaItemDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AGENDA_RANGE, input),
+    createEvent: (input: {
+      eventKind?: 'appointment' | 'meeting' | 'task' | 'personal';
+      title: string;
+      description?: string;
+      startAt: string;
+      endAt?: string | null;
+      allDay?: boolean;
+      clientId?: string | null;
+      caseId?: string | null;
+      processId?: string | null;
+    }): Promise<IpcResponse<AgendaItemDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AGENDA_EVENT_CREATE, input),
+    deleteEvent: (eventId: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AGENDA_EVENT_DELETE, { eventId }),
+  },
+  notifications: {
+    list: (unreadOnly?: boolean): Promise<IpcResponse<NotificationItemDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.NOTIFICATIONS_LIST, { unreadOnly }),
+    getBriefing: (): Promise<IpcResponse<DailyBriefingDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.NOTIFICATIONS_BRIEFING),
+    markRead: (notificationId: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.NOTIFICATIONS_MARK_READ, { notificationId }),
+    acknowledge: (notificationId: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.NOTIFICATIONS_ACKNOWLEDGE, { notificationId }),
+    markAllRead: (): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.NOTIFICATIONS_MARK_ALL_READ),
+    snooze: (notificationId: string, minutes: number): Promise<IpcResponse<string>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.NOTIFICATIONS_SNOOZE, { notificationId, minutes }),
+    getPreferences: (): Promise<IpcResponse<NotificationPreferencesDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.NOTIFICATIONS_PREFS_GET),
+    savePreferences: (
+      prefs: NotificationPreferencesDto,
+    ): Promise<IpcResponse<NotificationPreferencesDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.NOTIFICATIONS_PREFS_SET, prefs),
+    testWindowsToast: (): Promise<IpcResponse<NotificationItemDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.NOTIFICATIONS_TEST_WINDOWS),
+    onNew: (cb: (notif: NotificationItemDto) => void): (() => void) => {
+      const listener = (_evt: Electron.IpcRendererEvent, notif: NotificationItemDto) => cb(notif);
+      ipcRenderer.on(IPC_CHANNELS.NOTIFICATIONS_EVENT_NEW, listener);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.NOTIFICATIONS_EVENT_NEW, listener);
+    },
+    onOpenModule: (cb: (moduleId: string) => void): (() => void) => {
+      const listener = (_evt: Electron.IpcRendererEvent, moduleId: string) => cb(moduleId);
+      ipcRenderer.on(IPC_CHANNELS.NAVIGATION_EVENT_OPEN_MODULE, listener);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.NAVIGATION_EVENT_OPEN_MODULE, listener);
+    },
   },
 } as const;
 

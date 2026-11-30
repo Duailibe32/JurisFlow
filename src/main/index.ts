@@ -29,6 +29,10 @@ import { DashboardService } from '@modules/dashboardService';
 import { ChecklistsService } from '@modules/checklistsService';
 import { TriageService } from '@modules/triageService';
 import { DocumentsService } from '@modules/documentsService';
+import { DeadlinesService } from '@modules/deadlinesService';
+import { AgendaService } from '@modules/agendaService';
+import { NotificationService } from '@services/notificationService';
+import { TrayManager } from './trayManager';
 import { registerAllIpcHandlers } from './ipc/handlers';
 
 let mainWindow: BrowserWindow | null = null;
@@ -82,14 +86,72 @@ function createServices() {
   const triageService = new TriageService(vaultService, checklistsService, auditService);
   const documentsService = new DocumentsService(vaultService, pdfService, auditService);
   const watchedFolderService = new WatchedFolderService();
+  const deadlinesService = new DeadlinesService(auditService);
+  const agendaService = new AgendaService(auditService);
+  const notificationService = new NotificationService(auditService);
+
+  let reminderTicker: NodeJS.Timeout | null = null;
+  const trayManager = new TrayManager({
+    getWindow: () => mainWindow,
+    onOpenModule: (moduleId) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(IPC_CHANNELS.NAVIGATION_EVENT_OPEN_MODULE, moduleId);
+      }
+    },
+    onLockVault: () => {
+      if (reminderTicker) {
+        clearInterval(reminderTicker);
+        reminderTicker = null;
+      }
+      watchedFolderService.stop();
+      const status = authService.lock('manual');
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(IPC_CHANNELS.AUTH_EVENT_LOCKED, status);
+      }
+    },
+  });
 
   sessionManager.setAutoLockHandler(() => {
+    if (reminderTicker) {
+      clearInterval(reminderTicker);
+      reminderTicker = null;
+    }
     watchedFolderService.stop();
     const status = authService.lock('inactivity');
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(IPC_CHANNELS.AUTH_EVENT_LOCKED, status);
     }
   });
+
+  const dispatchNativeToast = (notif: {
+    title: string;
+    body: string;
+    severity: 'info' | 'warning' | 'urgent';
+  }) => {
+    trayManager.showNativeToast({
+      title: notif.title,
+      body: notif.body,
+      severity: notif.severity,
+      targetModule: notif.title.includes('Audiência') ? 'hearings' : 'deadlines',
+    });
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(IPC_CHANNELS.NOTIFICATIONS_EVENT_NEW, notif);
+    }
+  };
+
+  const syncNotificationsCycle = (isStartupRecovery: boolean) => {
+    const conn = activeDbConnection;
+    const user = sessionManager.getUser();
+    if (!conn || !user) return;
+    deadlinesService.refreshOverdueStatuses(conn.sqlite);
+    const prefs = notificationService.getPreferences(conn.sqlite);
+    trayManager.setMinimizeToTray(prefs.minimizeToTray);
+    notificationService.processDueReminders(conn.sqlite, user.id, {
+      isStartupRecovery,
+      dispatchNativeToast,
+    });
+    trayManager.updateBriefing(notificationService.getDailyBriefing(conn.sqlite, user.id));
+  };
 
   return {
     configStore,
@@ -105,6 +167,30 @@ function createServices() {
     triageService,
     documentsService,
     watchedFolderService,
+    deadlinesService,
+    agendaService,
+    notificationService,
+    trayManager,
+    dispatchNativeToast,
+    onSessionUnlocked: () => {
+      syncNotificationsCycle(true);
+      if (reminderTicker) clearInterval(reminderTicker);
+      reminderTicker = setInterval(() => {
+        syncNotificationsCycle(false);
+      }, 60_000);
+    },
+    onSessionLocked: () => {
+      if (reminderTicker) {
+        clearInterval(reminderTicker);
+        reminderTicker = null;
+      }
+    },
+    applyNotificationPrefs: (prefs: { minimizeToTray: boolean; launchAtStartup: boolean }) => {
+      trayManager.setMinimizeToTray(prefs.minimizeToTray);
+      if (app.isPackaged) {
+        app.setLoginItemSettings({ openAtLogin: prefs.launchAtStartup });
+      }
+    },
   };
 }
 
@@ -200,8 +286,17 @@ if (!gotSingleInstanceLock) {
       triageService,
       documentsService,
       watchedFolderService,
+      deadlinesService,
+      agendaService,
+      notificationService,
+      trayManager,
+      dispatchNativeToast,
+      onSessionUnlocked,
+      onSessionLocked,
+      applyNotificationPrefs,
     } = createServices();
     nativeTheme.themeSource = configStore.getConfig().theme;
+    trayManager.init();
 
     registerAllIpcHandlers(
       {
@@ -219,6 +314,13 @@ if (!gotSingleInstanceLock) {
         triageService,
         documentsService,
         checklistsService,
+        deadlinesService,
+        agendaService,
+        notificationService,
+        onSessionUnlocked,
+        onSessionLocked,
+        applyNotificationPrefs,
+        dispatchNativeToast,
         selectDirectory: async (defaultPath?: string) => {
           const opts: Electron.OpenDialogOptions = {
             properties: ['openDirectory', 'createDirectory'],
@@ -299,6 +401,18 @@ if (!gotSingleInstanceLock) {
     );
 
     mainWindow = createMainWindow();
+    mainWindow.on('close', (event) => {
+      if (!trayManager.isQuitting() && trayManager.shouldMinimizeToTray()) {
+        event.preventDefault();
+        mainWindow?.hide();
+      }
+    });
+
+    app.on('before-quit', () => {
+      trayManager.markQuitting();
+      onSessionLocked();
+      trayManager.destroy();
+    });
   });
 
   app.on('before-quit', () => {

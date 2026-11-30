@@ -205,6 +205,12 @@ export interface DashboardSummaryDto {
   awaitingFilingProcesses: number;
   pendingTasks: number;
   overdueTasks: number;
+  deadlinesToday: number;
+  overdueDeadlines: number;
+  deadlinesNext7Days: number;
+  pendingConfirmationDeadlines: number;
+  upcomingHearings: number;
+  unreadNotifications: number;
   casesByArea: Array<{
     areaId: string;
     areaName: string;
@@ -229,6 +235,42 @@ export interface MyDaySummaryDto {
   overdueTasks: TaskDto[];
   todayTasks: TaskDto[];
   upcomingTasks: TaskDto[];
+  overdueDeadlines: Array<{
+    id: string;
+    title: string;
+    effectiveDueAt: string;
+    clientName: string | null;
+    caseTitle: string | null;
+    isPreliminary: boolean;
+    status: string;
+  }>;
+  todayDeadlines: Array<{
+    id: string;
+    title: string;
+    effectiveDueAt: string;
+    clientName: string | null;
+    caseTitle: string | null;
+    isPreliminary: boolean;
+    status: string;
+  }>;
+  upcomingDeadlines: Array<{
+    id: string;
+    title: string;
+    effectiveDueAt: string;
+    clientName: string | null;
+    caseTitle: string | null;
+    isPreliminary: boolean;
+    status: string;
+  }>;
+  todayHearings: Array<{
+    id: string;
+    title: string;
+    scheduledAt: string;
+    modality: string;
+    locationOrLink: string;
+    clientName: string | null;
+  }>;
+  unreadNotifications: number;
   awaitingFilingProcesses: Array<{
     id: string;
     caseId: string;

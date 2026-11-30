@@ -3,7 +3,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
   Briefcase,
+  CalendarClock,
   CheckSquare,
+  Clock,
   Eye,
   EyeOff,
   Gavel,
@@ -23,6 +25,7 @@ const WIDGET_LABELS: Record<string, string> = {
   kpis_clients: 'Indicadores de Clientes e Casos',
   kpis_processes: 'Indicadores de Processos e Protocolos',
   kpis_tasks: 'Indicadores de Tarefas',
+  kpis_deadlines: 'Indicadores de Prazos e Audiências',
   cases_by_area: 'Distribuição de Casos por Área Jurídica',
   recent_activities: 'Atividades Recentes do Escritório',
 };
@@ -225,6 +228,74 @@ export function DashboardPage({
               </Card>
             )}
           </div>
+
+          {!hidden.has('kpis_deadlines') && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <Card
+                className="cursor-pointer hover:border-[#D6B47A] transition-colors"
+                onClick={() => onNavigate('deadlines')}
+              >
+                <CardContent className="flex items-start justify-between">
+                  <div>
+                    <div className="text-xs text-[var(--text-secondary)]">Prazos de hoje</div>
+                    <div className="text-2xl font-semibold mt-1">{data.deadlinesToday}</div>
+                    <div className="text-[11px] text-[var(--text-secondary)] mt-1">
+                      {data.pendingConfirmationDeadlines} aguard. confirmação
+                    </div>
+                  </div>
+                  <Clock className="h-5 w-5 text-[#D6B47A]" />
+                </CardContent>
+              </Card>
+
+              <Card
+                className="cursor-pointer hover:border-[#D6B47A] transition-colors"
+                onClick={() => onNavigate('deadlines')}
+              >
+                <CardContent className="flex items-start justify-between">
+                  <div>
+                    <div className="text-xs text-[var(--text-secondary)]">Prazos vencidos</div>
+                    <div className="text-2xl font-semibold mt-1 text-[#B91C1C]">
+                      {data.overdueDeadlines}
+                    </div>
+                    <div className="text-[11px] text-[var(--text-secondary)] mt-1">
+                      Atenção imediata
+                    </div>
+                  </div>
+                  <Clock className="h-5 w-5 text-[#B91C1C]" />
+                </CardContent>
+              </Card>
+
+              <Card
+                className="cursor-pointer hover:border-[#D6B47A] transition-colors"
+                onClick={() => onNavigate('deadlines')}
+              >
+                <CardContent className="flex items-start justify-between">
+                  <div>
+                    <div className="text-xs text-[var(--text-secondary)]">Prazos próximos 7 dias</div>
+                    <div className="text-2xl font-semibold mt-1">{data.deadlinesNext7Days}</div>
+                    <div className="text-[11px] text-[#168B76] mt-1">Janela semanal ativa</div>
+                  </div>
+                  <CalendarClock className="h-5 w-5 text-[#168B76]" />
+                </CardContent>
+              </Card>
+
+              <Card
+                className="cursor-pointer hover:border-[#D6B47A] transition-colors"
+                onClick={() => onNavigate('hearings')}
+              >
+                <CardContent className="flex items-start justify-between">
+                  <div>
+                    <div className="text-xs text-[var(--text-secondary)]">Audiências próximas</div>
+                    <div className="text-2xl font-semibold mt-1">{data.upcomingHearings}</div>
+                    <div className="text-[11px] text-[var(--text-secondary)] mt-1">
+                      {data.unreadNotifications} notificação(ões) não lida(s)
+                    </div>
+                  </div>
+                  <Gavel className="h-5 w-5 text-[#263D57] dark:text-[#D6B47A]" />
+                </CardContent>
+              </Card>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {!hidden.has('cases_by_area') && (

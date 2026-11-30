@@ -283,6 +283,111 @@ export function runDatabaseSeeds(
         }
       }
     }
+
+    // 7. Calendário nacional base, feriados estatutários (2025-2027) e recesso CPC Art. 220 (idempotente)
+    const calCheck = sqlite
+      .prepare('SELECT id FROM court_calendars WHERE id = ?')
+      .get('cal-br-nacional-base') as { id: string } | undefined;
+
+    if (!calCheck) {
+      sqlite
+        .prepare(
+          `INSERT OR IGNORE INTO court_calendars (
+            id, court_code, name, uf, year, source_name, source_url, version_tag, is_verified, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+        )
+        .run(
+          'cal-br-nacional-base',
+          'BR-NACIONAL',
+          'Calendário Nacional Base (Feriados Federais + Recesso Art. 220 CPC)',
+          'BR',
+          2026,
+          'Leis Federais 662/1949, 6.802/1980, 14.759/2023 e CPC Art. 220',
+          '',
+          '2026.1',
+          now,
+        );
+
+      const insertHoliday = sqlite.prepare(`
+        INSERT OR IGNORE INTO holidays (
+          id, court_calendar_id, holiday_date, scope, uf, city, name, suspends_deadline, source_reference, created_at
+        ) VALUES (?, ?, ?, ?, 'BR', '', ?, 1, ?, ?)
+      `);
+
+      for (const year of [2025, 2026, 2027]) {
+        const fixedNational: Array<[string, string, string]> = [
+          [`${year}-01-01`, 'Confraternização Universal', 'Lei 662/1949'],
+          [`${year}-04-21`, 'Tiradentes', 'Lei 662/1949'],
+          [`${year}-05-01`, 'Dia Mundial do Trabalho', 'Lei 662/1949'],
+          [`${year}-09-07`, 'Independência do Brasil', 'Lei 662/1949'],
+          [`${year}-10-12`, 'Nossa Senhora Aparecida', 'Lei 6.802/1980'],
+          [`${year}-11-02`, 'Finados', 'Lei 10.607/2002'],
+          [`${year}-11-15`, 'Proclamação da República', 'Lei 662/1949'],
+          [`${year}-11-20`, 'Dia Nacional de Zumbi e da Consciência Negra', 'Lei 14.759/2023'],
+          [`${year}-12-25`, 'Natal', 'Lei 662/1949'],
+        ];
+        for (const [dateStr, name, ref] of fixedNational) {
+          insertHoliday.run(
+            `hol-br-${dateStr}`,
+            'cal-br-nacional-base',
+            dateStr,
+            'national',
+            name,
+            ref,
+            now,
+          );
+        }
+      }
+
+      const movableHolidays: Array<[string, string, string, string]> = [
+        ['2025-04-18', 'Sexta-Feira Santa (Paixão de Cristo)', 'national', 'Lei 9.093/1995'],
+        ['2025-06-19', 'Corpus Christi (Ponto/Feriado Forense)', 'forensic', 'Calendário Forense'],
+        ['2026-04-03', 'Sexta-Feira Santa (Paixão de Cristo)', 'national', 'Lei 9.093/1995'],
+        ['2026-06-04', 'Corpus Christi (Ponto/Feriado Forense)', 'forensic', 'Calendário Forense'],
+        ['2027-03-26', 'Sexta-Feira Santa (Paixão de Cristo)', 'national', 'Lei 9.093/1995'],
+        ['2027-05-27', 'Corpus Christi (Ponto/Feriado Forense)', 'forensic', 'Calendário Forense'],
+      ];
+      for (const [dateStr, name, scope, ref] of movableHolidays) {
+        insertHoliday.run(
+          `hol-br-${dateStr}`,
+          'cal-br-nacional-base',
+          dateStr,
+          scope,
+          name,
+          ref,
+          now,
+        );
+      }
+
+      // Recesso Forense Anual (Art. 220 CPC: 20 de dezembro a 20 de janeiro)
+      for (const startYear of [2025, 2026]) {
+        for (let day = 20; day <= 31; day += 1) {
+          const d = `${startYear}-12-${String(day).padStart(2, '0')}`;
+          insertHoliday.run(
+            `recess-cpc-${d}`,
+            'cal-br-nacional-base',
+            d,
+            'recess',
+            'Recesso Forense (Art. 220 do CPC)',
+            'CPC Art. 220',
+            now,
+          );
+        }
+        const nextYear = startYear + 1;
+        for (let day = 1; day <= 20; day += 1) {
+          const d = `${nextYear}-01-${String(day).padStart(2, '0')}`;
+          insertHoliday.run(
+            `recess-cpc-${d}`,
+            'cal-br-nacional-base',
+            d,
+            'recess',
+            'Recesso Forense (Art. 220 do CPC)',
+            'CPC Art. 220',
+            now,
+          );
+        }
+      }
+    }
   });
 
   seedTx();

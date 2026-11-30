@@ -500,6 +500,147 @@ export const PHASE1_MIGRATIONS: readonly MigrationDefinition[] = [
       CREATE INDEX IF NOT EXISTS idx_case_checklist_items_cc ON case_checklist_items(case_checklist_id);
     `,
   },
+  {
+    version: '0004',
+    name: 'phase4_agenda_deadlines_notifications',
+    sql: `
+      CREATE TABLE IF NOT EXISTS court_calendars (
+        id TEXT PRIMARY KEY NOT NULL,
+        court_code TEXT NOT NULL,
+        name TEXT NOT NULL,
+        uf TEXT NOT NULL DEFAULT 'BR',
+        year INTEGER NOT NULL,
+        source_name TEXT NOT NULL DEFAULT 'Base Nacional',
+        source_url TEXT NOT NULL DEFAULT '',
+        version_tag TEXT NOT NULL DEFAULT '1.0',
+        is_verified INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS holidays (
+        id TEXT PRIMARY KEY NOT NULL,
+        court_calendar_id TEXT REFERENCES court_calendars(id) ON DELETE CASCADE,
+        holiday_date TEXT NOT NULL,
+        scope TEXT NOT NULL,
+        uf TEXT NOT NULL DEFAULT '',
+        city TEXT NOT NULL DEFAULT '',
+        name TEXT NOT NULL,
+        suspends_deadline INTEGER NOT NULL DEFAULT 1,
+        source_reference TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_holidays_date ON holidays(holiday_date);
+
+      CREATE TABLE IF NOT EXISTS deadlines (
+        id TEXT PRIMARY KEY NOT NULL,
+        process_id TEXT REFERENCES processes(id),
+        case_id TEXT REFERENCES legal_cases(id),
+        client_id TEXT REFERENCES clients(id),
+        title TEXT NOT NULL,
+        deadline_type TEXT NOT NULL DEFAULT 'processual',
+        initial_event_date TEXT NOT NULL,
+        info_source TEXT NOT NULL DEFAULT '',
+        publication_date TEXT,
+        service_date TEXT,
+        counting_regime TEXT NOT NULL,
+        amount INTEGER NOT NULL DEFAULT 15,
+        unit TEXT NOT NULL DEFAULT 'days',
+        court_calendar_id TEXT REFERENCES court_calendars(id),
+        calculated_due_at TEXT NOT NULL,
+        confirmed_due_at TEXT,
+        is_preliminary INTEGER NOT NULL DEFAULT 1,
+        confirmed_by_user_id TEXT REFERENCES users(id),
+        confirmed_at TEXT,
+        priority TEXT NOT NULL DEFAULT 'high',
+        responsible_user_id TEXT NOT NULL REFERENCES users(id),
+        status TEXT NOT NULL DEFAULT 'pending_confirmation',
+        fulfillment_document_id TEXT REFERENCES documents(id),
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_deadlines_status_due ON deadlines(status, calculated_due_at);
+
+      CREATE TABLE IF NOT EXISTS deadline_calculations (
+        id TEXT PRIMARY KEY NOT NULL,
+        deadline_id TEXT NOT NULL REFERENCES deadlines(id) ON DELETE CASCADE,
+        version INTEGER NOT NULL DEFAULT 1,
+        input_snapshot_json TEXT NOT NULL,
+        day_by_day_log_json TEXT NOT NULL,
+        warnings_json TEXT NOT NULL DEFAULT '[]',
+        is_preliminary INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_deadline_calcs_dl ON deadline_calculations(deadline_id);
+
+      CREATE TABLE IF NOT EXISTS hearings (
+        id TEXT PRIMARY KEY NOT NULL,
+        process_id TEXT REFERENCES processes(id),
+        case_id TEXT REFERENCES legal_cases(id),
+        client_id TEXT REFERENCES clients(id),
+        title TEXT NOT NULL,
+        hearing_type TEXT NOT NULL DEFAULT 'conciliation',
+        scheduled_at TEXT NOT NULL,
+        location_or_link TEXT NOT NULL DEFAULT '',
+        modality TEXT NOT NULL DEFAULT 'virtual',
+        script_notes TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'scheduled',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_hearings_scheduled ON hearings(scheduled_at);
+
+      CREATE TABLE IF NOT EXISTS calendar_events (
+        id TEXT PRIMARY KEY NOT NULL,
+        event_kind TEXT NOT NULL,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        start_at TEXT NOT NULL,
+        end_at TEXT,
+        all_day INTEGER NOT NULL DEFAULT 0,
+        client_id TEXT REFERENCES clients(id),
+        case_id TEXT REFERENCES legal_cases(id),
+        process_id TEXT REFERENCES processes(id),
+        deadline_id TEXT REFERENCES deadlines(id) ON DELETE CASCADE,
+        hearing_id TEXT REFERENCES hearings(id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_calendar_events_start ON calendar_events(start_at);
+
+      CREATE TABLE IF NOT EXISTS reminders (
+        id TEXT PRIMARY KEY NOT NULL,
+        target_type TEXT NOT NULL,
+        target_id TEXT NOT NULL,
+        offset_rule TEXT NOT NULL,
+        scheduled_for TEXT NOT NULL,
+        snoozed_until TEXT,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        last_triggered_at TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_reminders_scheduled ON reminders(is_active, scheduled_for);
+
+      CREATE TABLE IF NOT EXISTS notifications (
+        id TEXT PRIMARY KEY NOT NULL,
+        reminder_id TEXT REFERENCES reminders(id) ON DELETE SET NULL,
+        user_id TEXT NOT NULL REFERENCES users(id),
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        severity TEXT NOT NULL DEFAULT 'info',
+        delivery_channel TEXT NOT NULL DEFAULT 'windows_toast',
+        delivered_at TEXT NOT NULL,
+        read_at TEXT,
+        acknowledged_at TEXT,
+        recovered_after_restart INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_notifications_user_read ON notifications(user_id, read_at);
+    `,
+  },
 ];
 
 export interface MigrationRunResult {
