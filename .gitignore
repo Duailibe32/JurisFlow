@@ -1,0 +1,45 @@
+# Dependências e artefatos de build
+node_modules/
+dist/
+out/
+release/
+build/
+.vite/
+.electron-vite/
+
+# Variáveis de ambiente e segredos locais
+.env
+.env.*
+!.env.example
+
+# Bancos de dados, cofre documental e backups (NUNCA versionar dados reais)
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.jfbackup
+*.enc
+*.key
+*.pem
+*.pfx
+*.p12
+vault/
+JurisFlowData/
+
+# Relatórios de testes e cobertura
+coverage/
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
+# Logs e arquivos temporários
+logs/
+*.log
+npm-debug.log*
+*.tmp
+*.temp
+Thumbs.db
+Desktop.ini
+.DS_Store

@@ -1,0 +1,77 @@
+# DECISIONS.md — Registro de Decisões Arquiteturais (ADRs)
+
+Todas as escolhas tecnológicas relevantes e bibliotecas adicionais adotadas no **JurisFlow** são justificadas formalmente abaixo.
+
+---
+
+### ADR-001 — `electron-vite` + React + TypeScript Strict
+- **Status:** Aceita (Fase 0)
+- **Contexto:** Necessidade de build rápida e segura separando os três entrypoints do Electron (`main`, `preload`, `renderer`).
+- **Decisão:** Adotar `electron-vite` sobre Vite + React + TypeScript (`strict: true`, `noUncheckedIndexedAccess: true`).
+- **Alternativas rejeitadas:** Webpack manual (configuração verbosa) ou CRA (descontinuado).
+- **Consequências:** HMR rápido na UI, isolamento claro de bundles e menor risco de vazamento de dependências Node para o Renderer.
+
+### ADR-002 — SQLite com `better-sqlite3-multiple-ciphers` + Drizzle ORM
+- **Status:** Aceita com Plano B documentado (Fase 0)
+- **Contexto:** Necessidade de banco relacional local-first robusto, transações ACID, FTS5 e suporte a criptografia em repouso (SQLCipher).
+- **Decisão:** Adotar `better-sqlite3-multiple-ciphers` + `drizzle-orm`.
+- **Justificativa:** Desempenho síncrono previsível no Main Process, suporte nativo a FTS5 e criptografia de página SQLCipher sem servidor externo.
+- **Plano B (caso haja incompatibilidade ABI com Electron/Node 26 na Fase 1):** utilizar `better-sqlite3` padrão + cifragem autenticada AES-256-GCM na camada de aplicação para campos sensíveis e cofre de arquivos, registrando novo ADR se acionado.
+
+### ADR-003 — OCR Local Offline via `tesseract.js` em `UtilityProcess`
+- **Status:** Aceita (Fase 0)
+- **Contexto:** Verificação do ambiente local mostrou que `tesseract` não está instalado no Windows do usuário; além disso, o app precisa funcionar pronto após instalação sem exigir que o advogado instale binários extras.
+- **Decisão:** Utilizar `tesseract.js` rodando dentro de Electron `UtilityProcess`, embarcando `por.traineddata` em `resources/tessdata/`.
+- **Consequências:** OCR 100% offline em português brasileiro; aumento aceitável de ~15–20 MB no pacote instalável; UI nunca trava durante processamento.
+
+### ADR-004 — Manipulação e Visualização PDF (`pdfjs-dist` + `pdf-lib` + `@pdf-lib/fontkit`)
+- **Status:** Aceita (Fase 0)
+- **Contexto:** Necessidade de visualizar, unir, dividir, numerar, gerar capas/índices com acentuação pt-BR, detectar assinaturas digitais e aplicar tarjas definitivas.
+- **Decisão:** `pdfjs-dist` (worker local) para renderização/extração de texto e verificação pós-tarja; `pdf-lib` + `@pdf-lib/fontkit` para criação/composição de PDFs.
+- **Regra de Tarja Definitiva:** páginas com tarja serão rasterizadas com retângulo opaco e reconstruídas, seguidas de verificação automática confirmando ausência de texto extraível na região.
+- **Regra de Assinatura Digital:** detectar dicionários `/Sig`/`/ByteRange`; nunca alterar in-place; gerar cópia derivada com aviso claro.
+
+### ADR-005 — Criptografia Local e Recuperação de Chaves
+- **Status:** Aceita (Fase 0)
+- **Contexto:** Dados jurídicos são altamente confidenciais e exigem proteção em repouso sem depender de nuvem nem criar algoritmos próprios.
+- **Decisão:**
+  - Senha do usuário -> hash com `crypto.scrypt` (salt aleatório de 16+ bytes).
+  - Geração de DEK (256 bits aleatórios) para cifragem do banco/cofre (`AES-256-GCM`).
+  - DEK envelopada (wrapped) por KEK derivada da senha e, opcionalmente, por `safeStorage` (Windows DPAPI) para conveniência local.
+  - Geração obrigatória de **Kit de Recuperação Offline** (chave de recuperação de alta entropia que também envelopa uma cópia da DEK) para permitir restauração de backups em outro computador.
+
+### ADR-006 — Cofre Imutável Desacoplado da Estrutura Lógica Exportável
+- **Status:** Aceita (Fase 0)
+- **Contexto:** Renomear um cliente, corrigir grafia ou reclassificar área jurídica não pode quebrar caminhos físicos ou sobrescrever originais.
+- **Decisão:** Armazenar arquivos físicos cifrados por UUID/SHA-256 no cofre e manter a árvore `Área -> Cliente -> Caso -> 01..10` como projeção relacional exportável para pastas reais do Windows sob demanda.
+
+### ADR-007 — Motor de Prazos Multi-Regime com Confirmação Humana
+- **Status:** Aceita (Fase 0)
+- **Contexto:** A contagem de prazos no Brasil varia entre CPC (dias úteis), CPP (dias corridos), CLT, Processo Administrativo, prazos em horas e regras locais de tribunais.
+- **Decisão:** Regimes explícitos e configuráveis, calendários forenses versionados com origem documentada, memória de cálculo salva passo a passo, flag `is_preliminary` quando o calendário não estiver verificado e confirmação humana obrigatória.
+
+### ADR-008 — Bibliotecas Adicionais Justificadas
+- **Status:** Aceita (Fase 0)
+- **Bibliotecas e justificativas:**
+  - `@fontsource/inter`: garante fonte Inter 100% offline sem requisições externas.
+  - `mammoth`: extração local limpa de texto em arquivos `.docx` durante a triagem.
+  - `docxtemplater` + `pizzip`: preenchimento local de modelos `.docx` do advogado preservando formatação original.
+  - `exceljs`: geração e leitura segura de planilhas `.xlsx`/`.csv` para financeiro, relatórios e importação de clientes.
+  - `archiver` + `yauzl`: geração e extração segura de pacotes `.zip` (dossiês e backups) com validação explícita contra Zip-Slip.
+
+### ADR-009 — Camada Agnóstica de IA (Opt-in e Protegida)
+- **Status:** Aceita (Fase 0)
+- **Decisão:** Criar interface única de provedor suportando Ollama (local), Gemini, OpenAI e Anthropic Claude na Fase 8. IA desabilitada por padrão; zero envio automático; proteção contra prompt injection delimitando documentos como dados não confiáveis.
+
+### ADR-010 — Representação Monetária e Separação Patrimonial
+- **Status:** Aceita (Fase 0)
+- **Decisão:** Todo valor monetário no banco usa `INTEGER` em centavos; lançamentos distinguem `office` vs `client_funds` para jamais misturar honorários do escritório com valores de clientes.
+
+### ADR-011 — Proteção Contra Corrupção em Pastas Sincronizadas (OneDrive)
+- **Status:** Aceita (Fase 0)
+- **Contexto:** O workspace de desenvolvimento está dentro do OneDrive.
+- **Decisão:** O runtime padrão do JurisFlow armazena banco SQLite e cofre em `%LOCALAPPDATA%\JurisFlowData` (fora de OneDrive/Dropbox/Drive) e valida caminhos escolhidos pelo usuário, emitindo bloqueio/alerta crítico se detectar pasta sincronizada para o banco ativo.
+
+### ADR-012 — Empacotamento Windows x64 via Electron Builder (NSIS)
+- **Status:** Aceita (Fase 0)
+- **Decisão:** Gerar instalador NSIS 64 bits com preservação integral de `%APPDATA%` e `JurisFlowData` em atualizações e desinstalações (remoção de dados somente mediante confirmação específica). Preparar hooks de assinatura de código futura sem declarar assinatura inexistente.

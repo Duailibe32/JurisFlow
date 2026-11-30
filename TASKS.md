@@ -1,0 +1,106 @@
+# TASKS.md — Plano de Implementação Detalhado e Verificável
+
+Cada tarefa abaixo possui escopo pequeno e critério objetivo de verificação.
+
+---
+
+## FASE 0 — Planejamento (Concluída)
+- [x] `F0-01` Inspecionar ambiente local (Windows 11 x64, Node v26.12.1, npm 11.20.0, Git, VS 2022 Build Tools).
+- [x] `F0-02` Consolidar decisões arquiteturais e bibliotecas justificadas (`DECISIONS.md`).
+- [x] `F0-03` Especificar arquitetura de processos, IPC e trabalhadores (`ARCHITECTURE.md`).
+- [x] `F0-04` Modelar banco relacional completo com 50+ tabelas (`DATABASE_SCHEMA.md`).
+- [x] `F0-05` Definir identidade visual, tokens de tema e atalhos (`DESIGN_SYSTEM.md`).
+- [x] `F0-06` Redigir plano de segurança, LGPD, testes, instalação e guia (`SECURITY.md`, `PRIVACY.md`, `TEST_PLAN.md`, `INSTALLATION.md`, `USER_GUIDE.md`).
+- [x] `F0-07` Criar todos os 18 arquivos de memória persistente e `.gitignore`.
+
+---
+
+## FASE 1 — Fundação (Próxima — Aguardando Aprovação)
+- [ ] `F1-01` Inicializar projeto `electron-vite` + React + TypeScript strict (`strict: true`, `noUncheckedIndexedAccess: true`), ESLint 9, Prettier e estrutura `src/*`. *Verificação: `npm run typecheck` e `npm run lint` sem erros.*
+- [ ] `F1-02` Configurar Tailwind CSS, shadcn/ui, Lucide Icons, `@fontsource/inter` e tokens de tema (Claro, Escuro, Automático Windows). *Verificação: renderização offline com fonte Inter aplicada.*
+- [ ] `F1-03` Configurar SQLite (`better-sqlite3-multiple-ciphers` ou acionar Plano B documentado) + Drizzle ORM + schema inicial + runner de migrations com backup pré-migração. *Verificação: teste de integração criando banco temporário, aplicando migrations e validando FKs.*
+- [ ] `F1-04` Implementar camada de segurança inicial (`scrypt`, geração de DEK/KEK AES-256-GCM, `safeStorage` DPAPI opcional, Kit de Recuperação Offline, `PathGuard`). *Verificação: testes unitários de derivação, cifragem/decifragem e bloqueio de path traversal.*
+- [ ] `F1-05` Configurar BrowserWindow com `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, CSP rígida e roteador IPC tipado com validação Zod + verificação de sessão. *Verificação: tentativa de canal não autorizado ou payload inválido é rejeitada.*
+- [ ] `F1-06` Implementar login/desbloqueio local, bloqueio manual (`Ctrl+L`) e bloqueio automático por inatividade limpando chave da memória. *Verificação: teste de integração de sessão e timeout.*
+- [ ] `F1-07` Construir Shell Principal da UI: Sidebar recolhível em 5 grupos, Topbar com Breadcrumbs, Abas, Barra de Status e tela de placeholders honestos para módulos futuros. *Verificação: navegação via teclado e alternância de temas.*
+- [ ] `F1-08` Construir Assistente de Configuração Inicial (Onboarding): dados do advogado/OAB, escritório, logo, áreas iniciais, diretórios seguros (alerta contra OneDrive), senha mestre e Kit de Recuperação. *Verificação: persistência após fechar e reabrir o app.*
+- [ ] `F1-09` Implementar `audit_logs` encadeado (`prev_hash` -> `entry_hash`) para eventos da Fase 1. *Verificação: teste validando integridade da cadeia.*
+
+---
+
+## FASE 2 — Gestão Jurídica Básica (MVP)
+- [ ] `F2-01` CRUD de `legal_areas` com seed das áreas brasileiras padrão (Previdenciário, Consumidor, Família, Cível, Trabalhista, Criminal, Administrativo, Tributário, Empresarial, Militar).
+- [ ] `F2-02` Módulo Clientes (`clients`, `client_contacts`): máscaras brasileiras, validação matemática de CPF/CNPJ, detecção de duplicidade e busca de conflito de interesses.
+- [ ] `F2-03` Página individual do Cliente com 11 abas (ocultando ou sinalizando claramente abas de fases posteriores).
+- [ ] `F2-04` Módulo Casos Jurídicos (`legal_cases`, `case_parties`) desacoplado de Clientes e Processos.
+- [ ] `F2-05` Módulo Processos Judiciais e Administrativos (`processes`, `process_movements`) com validação de formato CNJ e registro manual de protocolo e movimentações.
+- [ ] `F2-06` Módulo Quadros Kanban estilo Trello (`boards`, `board_columns`, `cards`, `labels`, `card_comments`) com `@dnd-kit`, 17 colunas jurídicas padrão e alternância Kanban / Tabela / Lista / Calendário.
+- [ ] `F2-07` Módulo Tarefas (`tasks`, `task_checklists`) e integração com cartões/casos.
+- [ ] `F2-08` Dashboard Executivo (widgets configuráveis com dados reais do SQLite) e página **Meu Dia**.
+- [ ] `F2-09` Testes unitários, integração e E2E da Fase 2.
+
+---
+
+## FASE 3 — Documentos Inteligentes (MVP — Prioridade Máxima)
+- [ ] `F3-01` Cofre Imutável (`VaultService`) com armazenamento por UUID/SHA-256 cifrado, preservação de originais e Lixeira recuperável.
+- [ ] `F3-02` Central de Importação (drag-and-drop Windows, múltiplos arquivos, pastas e pasta monitorada opcional) com máquina de estados recuperável.
+- [ ] `F3-03` Worker OCR (`UtilityProcess` + `tesseract.js` + `por.traineddata`) e extração de texto para PDF pesquisável, DOCX (`mammoth`) e TXT.
+- [ ] `F3-04` Motor de Classificação e Extração (`core/triage`): 30 tipos documentais, detecção de múltiplos titulares/CPFs, confiança e proteção contra auto-vínculo arriscado.
+- [ ] `F3-05` Fila Visual de Revisão Humana (`review_queue`): pré-visualização lado a lado, origem das extrações, duplicatas, aprovação em lote e reprocessamento.
+- [ ] `F3-06` Organização Automática (`Área -> Cliente -> Caso -> 01..10`), padronização de nomes e Exportador para pastas reais do Windows (`Abrir no Explorador`).
+- [ ] `F3-07` Checklists Inteligentes editáveis (19 modelos iniciais), atualização automática pós-aprovação, `%` de completude e gerador de mensagem de documentos faltantes.
+- [ ] `F3-08` Central de Manipulação de PDF (`pdfjs-dist` + `pdf-lib`): visualizar, unir, dividir, extrair, reordenar, girar, imagens->PDF, comprimir, numerar, capa, índice, marcadores, PDF pesquisável, verificação de assinatura digital e tarja definitiva verificada.
+- [ ] `F3-09` Montador de Dossiês drag-and-drop (presets + divisão por tamanho máximo em MB + pacote ZIP seguro).
+- [ ] `F3-10` Testes completos da Fase 3 (incluindo documentos corrompidos, múltiplos titulares, assinados e recuperação de lote interrompido).
+
+---
+
+## FASE 4 — Agenda, Prazos e Notificações (MVP)
+- [ ] `F4-01` Motor puro de cálculo de prazos (`cpc_dias_uteis`, `penal_dias_corridos`, `clt_dias_uteis`, `administrativo_corridos`, `horas`, `data_fixa`, `personalizado`) + memória de cálculo dia a dia.
+- [ ] `F4-02` Gestão de Calendários Forenses (`court_calendars`, `holidays`) com feriados nacionais base, estaduais/municipais/forenses editáveis, recessos e suspensões.
+- [ ] `F4-03` Central de Prazos com confirmação humana obrigatória, flag `preliminar` quando calendário não verificado e vínculo com comprovante de cumprimento.
+- [ ] `F4-04` Módulo Agenda (mensal, semanal, diária, lista, linha do tempo) e Audiências.
+- [ ] `F4-05` Sistema de Notificações Nativas Windows, Bandeja do Sistema (`Tray`), inicialização opcional com Windows, alertas persistentes, adiamento e recuperação pós-reinício.
+- [ ] `F4-06` Testes de prazos (finais de semana, virada de ano, feriados, recesso forense, suspensões) e notificações.
+
+---
+
+## FASE 5 — Segurança Operacional e Validação MVP
+- [ ] `F5-01` Serviço de Backup criptografado completo (SQLite consistente via `.backup`/checkpoint + cofre + configs + manifesto SHA-256).
+- [ ] `F5-02` Assistente de Restauração com validação prévia (dry-run), proteção contra corrupção e recuperação via Kit Offline.
+- [ ] `F5-03` Reforço RBAC em todos os handlers IPC + verificação de integridade do `audit_logs` + verificação de vulnerabilidades (`npm audit`).
+- [ ] `F5-04` Execução completa do Cenário Integrado E2E (Antônio Duailibe & Vanessa Lima — Seção 42).
+
+---
+
+## FASE 6 — Produtividade Jurídica (Pós-MVP)
+- [ ] `F6-01` Módulo Atendimento ao Cliente + gravação/transcrição de áudio estritamente opt-in com registro de consentimento.
+- [ ] `F6-02` Gerador de Documentos Jurídicos (14 modelos iniciais editáveis + importação DOCX com `docxtemplater` + sinalização de campos faltantes + exportação DOCX/PDF).
+- [ ] `F6-03` Biblioteca de Petições com trechos reutilizáveis, versionamento e verificador de consistência.
+- [ ] `F6-04` Busca Global `Ctrl+K` com `global_search_fts` (FTS5) respeitando bloqueio do cofre e permissões.
+- [ ] `F6-05` Módulo Comunicação (modelos preenchidos, abertura preparada WhatsApp sem automação clandestina, registro no histórico).
+- [ ] `F6-06` Assistente de Importação JSON/CSV do Trello (prévia, deduplicação, undo) e importação de clientes CSV/Excel (`exceljs`).
+
+---
+
+## FASE 7 — Financeiro e Automações (Pós-MVP)
+- [ ] `F7-01` Módulo Financeiro em centavos inteiros (`fee_contracts`, `installments`, `payments`, `financial_entries`) com separação `office` vs `client_funds`.
+- [ ] `F7-02` Recibos, Fluxo de Caixa, Contas a Receber, Rentabilidade por área e exportação CSV/XLSX (`exceljs`).
+- [ ] `F7-03` Relatórios gerenciais exportáveis em PDF, CSV e XLSX com filtros por período/área/cliente/status.
+- [ ] `F7-04` Motor de Automações (`automations`, `automation_runs`) com idempotência, logs e modo de teste (sem disparar ações externas automáticas).
+
+---
+
+## FASE 8 — Inteligência Artificial Avançada (Pós-MVP)
+- [ ] `F8-01` Camada agnóstica de IA (`OllamaAdapter`, `GeminiAdapter`, `OpenAiAdapter`, `AnthropicAdapter`) com chaves em `safeStorage` e desabilitação total garantida.
+- [ ] `F8-02` Recuperação local (RAG) sobre documentos autorizados do caso com citação explícita de arquivo e página.
+- [ ] `F8-03` Fluxos assistidos (resumos, cronologias, contradições, roteiros de audiência, revisão de peças) distinguindo fatos, alegações e inferências.
+- [ ] `F8-04` Proteção contra Prompt Injection e bateria de testes adversariais com documentos maliciosos sintéticos.
+
+---
+
+## FASE 9 — Auditoria Final e Entrega
+- [ ] `F9-01` Auditoria independente de arquitetura, código, permissões e LGPD.
+- [ ] `F9-02` Bateria completa dos 28 testes obrigatórios + otimização de desempenho.
+- [ ] `F9-03` Geração e validação do Instalador Windows NSIS x64 (`Electron Builder`), atualização preservando dados e desinstalação segura.
+- [ ] `F9-04` Finalização do `USER_GUIDE.md` e `INSTALLATION.md` com procedimentos validados.
