@@ -91,6 +91,11 @@ import type {
   PaymentDto,
   ReportDataDto,
 } from '@shared/schemas/finance';
+import type {
+  AiAuthorizedDocumentDto,
+  AiConfigDto,
+  AiRequestRecordDto,
+} from '@shared/schemas/ai';
 import type { DeadlineCalculationResult } from '@core/deadlines/calculator';
 
 const api = {
@@ -1039,6 +1044,35 @@ const api = {
       ipcRenderer.invoke(IPC_CHANNELS.AUTOMATIONS_TEST, input),
     listRuns: (automationId?: string): Promise<IpcResponse<AutomationRunDto[]>> =>
       ipcRenderer.invoke(IPC_CHANNELS.AUTOMATIONS_RUNS_LIST, { automationId }),
+  },
+  ai: {
+    getConfig: (): Promise<IpcResponse<AiConfigDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AI_CONFIG_GET),
+    saveConfig: (input: {
+      enabled: boolean;
+      activeProvider: AiConfigDto['activeProvider'];
+      modelName: string;
+      ollamaBaseUrl: string;
+      allowExternalCloud: boolean;
+      apiKeyUpdates?: Partial<Record<AiConfigDto['activeProvider'], string | null>>;
+    }): Promise<IpcResponse<AiConfigDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AI_CONFIG_SAVE, input),
+    testConnection: (
+      provider: AiConfigDto['activeProvider'],
+    ): Promise<IpcResponse<{ ok: boolean; modelUsed: string; preview: string }>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AI_TEST_CONNECTION, { provider }),
+    listCaseDocuments: (caseId: string): Promise<IpcResponse<AiAuthorizedDocumentDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AI_CASE_DOCUMENTS_LIST, { caseId }),
+    runAnalysis: (input: {
+      caseId: string;
+      purpose: AiRequestRecordDto['promptPurpose'];
+      userPrompt: string;
+      authorizedDocumentIds: string[];
+      externalConsentConfirmed: boolean;
+    }): Promise<IpcResponse<AiRequestRecordDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AI_RUN_ANALYSIS, input),
+    listHistory: (caseId?: string): Promise<IpcResponse<AiRequestRecordDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AI_HISTORY_LIST, { caseId }),
   },
 } as const;
 

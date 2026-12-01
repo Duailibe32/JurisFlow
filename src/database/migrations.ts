@@ -877,6 +877,42 @@ export const PHASE1_MIGRATIONS: readonly MigrationDefinition[] = [
       CREATE INDEX IF NOT EXISTS idx_automation_runs_auto_date ON automation_runs(automation_id, executed_at);
     `,
   },
+  {
+    version: '0008',
+    name: 'phase8_optional_ai_and_integrations',
+    sql: `
+      CREATE TABLE IF NOT EXISTS integrations (
+        id TEXT PRIMARY KEY NOT NULL,
+        provider_code TEXT NOT NULL UNIQUE,
+        category TEXT NOT NULL DEFAULT 'ai',
+        is_enabled INTEGER NOT NULL DEFAULT 0,
+        config_encrypted_json TEXT NOT NULL,
+        last_sync_at TEXT,
+        status TEXT NOT NULL DEFAULT 'configured',
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS ai_requests (
+        id TEXT PRIMARY KEY NOT NULL,
+        provider TEXT NOT NULL,
+        model_name TEXT NOT NULL,
+        case_id TEXT REFERENCES legal_cases(id) ON DELETE SET NULL,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        prompt_purpose TEXT NOT NULL,
+        user_prompt TEXT NOT NULL DEFAULT '',
+        referenced_document_ids_json TEXT NOT NULL DEFAULT '[]',
+        citations_json TEXT NOT NULL DEFAULT '[]',
+        injection_alerts_json TEXT NOT NULL DEFAULT '[]',
+        external_consent_confirmed INTEGER NOT NULL DEFAULT 0,
+        response_text TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'completed',
+        error_message TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_ai_requests_case ON ai_requests(case_id);
+      CREATE INDEX IF NOT EXISTS idx_ai_requests_created ON ai_requests(created_at);
+    `,
+  },
 ];
 
 export interface MigrationRunResult {

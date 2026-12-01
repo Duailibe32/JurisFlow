@@ -11,6 +11,7 @@ export default defineConfig({
       '@security': resolve('src/security'),
       '@services': resolve('src/services'),
       '@modules': resolve('src/modules'),
+      '@integrations': resolve('src/integrations'),
       '@renderer': resolve('src/renderer/src'),
     },
   },

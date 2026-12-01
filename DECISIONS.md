@@ -131,3 +131,15 @@ Todas as escolhas tecnológicas relevantes e bibliotecas adicionais adotadas no 
   2. Gerar Recibos PDF e Relatórios usando `pdf-lib` + `@pdf-lib/fontkit`, CSV UTF-8 BOM (`;`) e XLSX via [xlsxLite.ts](./src/core/spreadsheets/xlsxLite.ts) sem adicionar pacotes npm externos.
   3. Limitar [engine.ts](./src/core/automations/engine.ts) e `automationActionSchema` exclusivamente a ações locais (`create_task`, `create_notification`, `add_card_comment`, `log_audit`), iniciando regras do sistema com `is_enabled = 0` e `test_mode = 1` e aplicando `idempotency_key` única na tabela `automation_runs`.
 - **Consequências:** Soma exata garantida em contratos parcelados, proteção contábil contra mistura de patrimônio de clientes e zero risco de disparo externo ou duplicação em massa nas automações.
+
+---
+
+## ADR-019: IA Estritamente Opt-in sobre `fetch` Nativo, Proteção de Segredos e Blindagem Anti-Injeção (01/12/2026 — Fase 8)
+
+- **Status:** Aceita e Implementada na Fase 8.
+- **Contexto:** Conectar modelos locais (Ollama) ou externos (Gemini, OpenAI, Anthropic) exige evitar SDKs pesados/vulneráveis, impedir envio silencioso de documentos sigilosos, proteger chaves de API em repouso e mitigar ataques de *Prompt Injection* em PDFs/OCRs recebidos de terceiros.
+- **Decisão:**
+  1. Implementar os 4 adaptadores em [adapters.ts](./src/integrations/ai/adapters.ts) sobre `fetch` nativo do Node com `AbortSignal.timeout`, restringindo `OllamaAdapter` apenas a endereços loopback (`127.0.0.1`, `localhost`, `::1`) contra SSRF.
+  2. Armazenar credenciais na tabela `integrations` cifradas com AES-256-GCM (DEK) envolvendo payload protegido por Windows DPAPI (`safeStorage`) quando disponível, nunca retornando chaves em texto claro via IPC nem registrando-as em `audit_logs`.
+  3. Exigir estado global habilitado (`enabled: true`), verificação de vínculo por documento em `document_links`, duplo consentimento para nuvem (`allowExternalCloud` + `externalConsentConfirmed`) e envolver todo trecho RAG em `<DOCUMENTO_NAO_CONFIAVEL>` com neutralização de tags e varredura em [promptInjection.ts](./src/core/ai/promptInjection.ts).
+- **Consequências:** Desabilitação total verificável com zero tráfego de rede, zero novas vulnerabilidades de dependência e rastreabilidade completa de citações e alertas em `ai_requests`.

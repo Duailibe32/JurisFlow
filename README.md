@@ -8,12 +8,12 @@ Aplicação desktop profissional para **Windows 10 e Windows 11 (64 bits)** volt
 
 ## Status Atual do Projeto
 
-- **Fase Atual:** Fase 7 — Financeiro e Automações (concluída)
-- **Versão Atual:** `0.7.0-phase7`
-- **Próximo Marco:** Aprovação para iniciar a **Fase 8 — Inteligência Artificial Avançada (Pós-MVP)**
+- **Fase Atual:** Fase 8 — Inteligência Artificial Avançada (concluída)
+- **Versão Atual:** `0.8.0-phase8`
+- **Próximo Marco:** Aprovação para iniciar a **Fase 9 — Auditoria Final, Bateria Completa e Instalador Windows NSIS**
 
 > [!IMPORTANT]
-> A **Fase 7 (Financeiro e Automações)** está concluída e validada (`typecheck`, `lint`, `vitest` com 17/17 arquivos e 38/38 testes passando, `electron-vite build`, Playwright Electron E2E e `npm audit --omit=dev` com 0 vulnerabilidades). Somam-se aos módulos anteriores: Financeiro em centavos inteiros com separação estrita `office` vs `client_funds`, geração automática de Recibos PDF cifrados no cofre e exportação CSV/XLSX (`xlsxLite`), Relatórios gerenciais exportáveis (PDF, CSV, XLSX) e Motor de Automações Locais com idempotência e modo *dry-run*.
+> A **Fase 8 (Inteligência Artificial Avançada — Opcional/Opt-in)** está concluída e validada (`typecheck`, `lint`, `vitest` com 19/19 arquivos e 42/42 testes passando, `electron-vite build`, Playwright Electron E2E e `npm audit --omit=dev` com 0 vulnerabilidades). Implementados: camada agnóstica (`OllamaAdapter`, `GeminiAdapter`, `OpenAiAdapter`, `AnthropicAdapter`) com chaves cifradas (`safeStorage` + AES-256-GCM), desabilitação total garantida por padrão, RAG local com citações de arquivo e página, isolamento por caso, consentimento explícito por envio para nuvem e proteção/testes adversariais contra *Prompt Injection*.
 
 ---
 

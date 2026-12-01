@@ -268,4 +268,11 @@ export const IPC_CHANNELS = {
   AUTOMATIONS_DELETE: 'automations:delete',
   AUTOMATIONS_TEST: 'automations:test',
   AUTOMATIONS_RUNS_LIST: 'automations:runs:list',
+  // Fase 8 — Inteligência Artificial Avançada (Opcional / Opt-in)
+  AI_CONFIG_GET: 'ai:config:get',
+  AI_CONFIG_SAVE: 'ai:config:save',
+  AI_TEST_CONNECTION: 'ai:testConnection',
+  AI_CASE_DOCUMENTS_LIST: 'ai:caseDocuments:list',
+  AI_RUN_ANALYSIS: 'ai:runAnalysis',
+  AI_HISTORY_LIST: 'ai:history:list',
 } as const;

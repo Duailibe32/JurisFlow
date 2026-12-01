@@ -1093,3 +1093,47 @@ export const automationRuns = sqliteTable(
   },
   (table) => [index('idx_automation_runs_auto_date').on(table.automationId, table.executedAt)],
 );
+
+// =============================================================================
+// FASE 8: Inteligência Artificial Avançada (Opcional / Opt-in) & Integrações
+// =============================================================================
+
+export const integrations = sqliteTable('integrations', {
+  id: text('id').primaryKey(),
+  providerCode: text('provider_code').notNull().unique(),
+  category: text('category').notNull().default('ai'),
+  isEnabled: integer('is_enabled', { mode: 'boolean' }).notNull().default(false),
+  configEncryptedJson: text('config_encrypted_json').notNull(),
+  lastSyncAt: text('last_sync_at'),
+  status: text('status').notNull().default('configured'),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export const aiRequests = sqliteTable(
+  'ai_requests',
+  {
+    id: text('id').primaryKey(),
+    provider: text('provider').notNull(), // ollama | gemini | openai | anthropic
+    modelName: text('model_name').notNull(),
+    caseId: text('case_id').references(() => legalCases.id, { onDelete: 'set null' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    promptPurpose: text('prompt_purpose').notNull(),
+    userPrompt: text('user_prompt').notNull().default(''),
+    referencedDocumentIdsJson: text('referenced_document_ids_json').notNull().default('[]'),
+    citationsJson: text('citations_json').notNull().default('[]'),
+    injectionAlertsJson: text('injection_alerts_json').notNull().default('[]'),
+    externalConsentConfirmed: integer('external_consent_confirmed', { mode: 'boolean' })
+      .notNull()
+      .default(false),
+    responseText: text('response_text').notNull().default(''),
+    status: text('status').notNull().default('completed'), // completed | blocked | error
+    errorMessage: text('error_message').notNull().default(''),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    index('idx_ai_requests_case').on(table.caseId),
+    index('idx_ai_requests_created').on(table.createdAt),
+  ],
+);

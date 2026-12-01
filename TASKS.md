@@ -92,10 +92,10 @@ Cada tarefa abaixo possui escopo pequeno e critério objetivo de verificação.
 ---
 
 ## FASE 8 — Inteligência Artificial Avançada (Pós-MVP)
-- [ ] `F8-01` Camada agnóstica de IA (`OllamaAdapter`, `GeminiAdapter`, `OpenAiAdapter`, `AnthropicAdapter`) com chaves em `safeStorage` e desabilitação total garantida.
-- [ ] `F8-02` Recuperação local (RAG) sobre documentos autorizados do caso com citação explícita de arquivo e página.
-- [ ] `F8-03` Fluxos assistidos (resumos, cronologias, contradições, roteiros de audiência, revisão de peças) distinguindo fatos, alegações e inferências.
-- [ ] `F8-04` Proteção contra Prompt Injection e bateria de testes adversariais com documentos maliciosos sintéticos.
+- [x] `F8-01` Camada agnóstica de IA (`OllamaAdapter`, `GeminiAdapter`, `OpenAiAdapter`, `AnthropicAdapter`) com chaves em `safeStorage` e desabilitação total garantida. *(Evidência: `src/integrations/ai/adapters.ts`, `AiAssistantService` com `dpapi` + AES-256-GCM, migration `0008` `integrations`)*
+- [x] `F8-02` Recuperação local (RAG) sobre documentos autorizados do caso com citação explícita de arquivo e página. *(Evidência: `src/core/ai/rag.ts`, isolamento por `document_links`, `AiAssistantPage.tsx`)*
+- [x] `F8-03` Fluxos assistidos (resumos, cronologias, contradições, roteiros de audiência, revisão de peças) distinguindo fatos, alegações e inferências. *(Evidência: `buildLegalSystemPrompt`, `ai_requests`, `AiAssistantService.runAnalysis`)*
+- [x] `F8-04` Proteção contra Prompt Injection e bateria de testes adversariais com documentos maliciosos sintéticos. *(Evidência: `src/core/ai/promptInjection.ts`, `phase8AiSecurity.test.ts`, `ai-rag-and-injection-defense.test.ts`)*
 
 ---
 

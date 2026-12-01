@@ -85,6 +85,12 @@ import type { ImportersService } from '@modules/importersService';
 import type { FinanceService } from '@modules/financeService';
 import type { ReportsService } from '@modules/reportsService';
 import type { AutomationsService } from '@modules/automationsService';
+import type { AiAssistantService } from '@modules/aiAssistantService';
+import {
+  aiConfigSaveSchema,
+  aiRunAnalysisSchema,
+  aiTestConnectionSchema,
+} from '@shared/schemas/ai';
 import {
   automationCreateSchema,
   automationTestSchema,
@@ -170,6 +176,7 @@ export interface MainIpcServices {
   financeService?: FinanceService;
   reportsService?: ReportsService;
   automationsService?: AutomationsService;
+  aiAssistantService?: AiAssistantService;
   onSessionUnlocked?: () => void;
   onSessionLocked?: () => void;
   applyNotificationPrefs?: (prefs: NotificationPreferencesDto) => void;
@@ -2263,6 +2270,123 @@ export function createHandlersRegistry(services: MainIpcServices) {
           requireConn(conn).sqlite,
           input?.automationId,
         );
+      },
+    }),
+
+    // =========================================================================
+    // FASE 8 — Inteligência Artificial Avançada (Opcional / Opt-in + Anti-Injeção)
+    // =========================================================================
+    [IPC_CHANNELS.AI_CONFIG_GET]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'settings:read',
+      schema: emptySchema,
+      handler: ({ conn }) => {
+        if (!services.aiAssistantService) {
+          throw new AppError('INTERNAL_ERROR', 'Assistente de IA indisponível.');
+        }
+        const dek = services.session.getDekCopy();
+        try {
+          return services.aiAssistantService.getConfig(requireConn(conn).sqlite, dek);
+        } finally {
+          dek?.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.AI_CONFIG_SAVE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'settings:write',
+      schema: aiConfigSaveSchema,
+      handler: ({ conn, userId, input }) => {
+        if (!services.aiAssistantService) {
+          throw new AppError('INTERNAL_ERROR', 'Assistente de IA indisponível.');
+        }
+        const dek = services.session.getDekCopy();
+        if (!dek) {
+          throw new AppError('UNAUTHORIZED', 'Cofre bloqueado.');
+        }
+        try {
+          return services.aiAssistantService.saveConfig(
+            requireConn(conn).sqlite,
+            dek,
+            requireUserId(userId),
+            input,
+          );
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.AI_TEST_CONNECTION]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'settings:write',
+      schema: aiTestConnectionSchema,
+      handler: async ({ conn, userId, input }) => {
+        if (!services.aiAssistantService) {
+          throw new AppError('INTERNAL_ERROR', 'Assistente de IA indisponível.');
+        }
+        const dek = services.session.getDekCopy();
+        if (!dek) {
+          throw new AppError('UNAUTHORIZED', 'Cofre bloqueado.');
+        }
+        try {
+          return await services.aiAssistantService.testConnection(
+            requireConn(conn).sqlite,
+            dek,
+            requireUserId(userId),
+            input.provider,
+          );
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.AI_CASE_DOCUMENTS_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: z.object({ caseId: z.string().min(1) }),
+      handler: ({ conn, input }) => {
+        if (!services.aiAssistantService) {
+          throw new AppError('INTERNAL_ERROR', 'Assistente de IA indisponível.');
+        }
+        return services.aiAssistantService.listAuthorizedCaseDocuments(
+          requireConn(conn).sqlite,
+          input.caseId,
+        );
+      },
+    }),
+    [IPC_CHANNELS.AI_RUN_ANALYSIS]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: aiRunAnalysisSchema,
+      handler: async ({ conn, userId, input }) => {
+        if (!services.aiAssistantService) {
+          throw new AppError('INTERNAL_ERROR', 'Assistente de IA indisponível.');
+        }
+        const dek = services.session.getDekCopy();
+        if (!dek) {
+          throw new AppError('UNAUTHORIZED', 'Cofre bloqueado.');
+        }
+        try {
+          return await services.aiAssistantService.runAnalysis(
+            requireConn(conn).sqlite,
+            dek,
+            requireUserId(userId),
+            input,
+          );
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.AI_HISTORY_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: z.object({ caseId: z.string().optional() }).optional(),
+      handler: ({ conn, input }) => {
+        if (!services.aiAssistantService) {
+          throw new AppError('INTERNAL_ERROR', 'Assistente de IA indisponível.');
+        }
+        return services.aiAssistantService.listHistory(requireConn(conn).sqlite, input?.caseId);
       },
     }),
   };

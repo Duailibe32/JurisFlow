@@ -133,6 +133,22 @@
 
 ---
 
+## Fase 8 — Inteligência Artificial Avançada (01/12/2026)
+
+| Verificação / Comando | Resultado Real Observado |
+|---|---|
+| `npm run typecheck` | Exit code `0` (`tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json`). |
+| `npm run lint` | Exit code `0` (ESLint 10, 0 erros e 0 warnings). |
+| `npm run test` (`node scripts/run-vitest.mjs run`) | Exit code `0` — **19/19 arquivos passaram, 42/42 testes passaram** (`12.58s`), incluindo `phase8AiSecurity.test.ts` (3 testes adversariais anti-injeção, RAG com citação de página e bloqueio SSRF) e `ai-rag-and-injection-defense.test.ts` (garantia de desabilitação total, bloqueio de nuvem sem duplo consentimento, isolamento entre casos, cifragem de chaves e adaptadores Ollama/Gemini/OpenAI/Anthropic via mock `fetch`). |
+| `npm run build` (`electron-vite build`) | Exit code `0` — Main (`out/main/index.js` `712.50 kB`, `out/main/ocr.worker.js` `0.62 kB`), Preload (`out/preload/index.cjs`), Renderer com `AiAssistantPage` (`24.49 kB`) em chunk separado. |
+| `npm run test:e2e` (`playwright test`) | Exit code `0` — **1/1 teste E2E Electron passou** (`7.1s` / `7.5s` total). |
+| `npm audit --omit=dev` | Exit code `0` — **0 vulnerabilidades** em dependências de produção (`found 0 vulnerabilities`). |
+
+### Observações Honestamente Registradas
+- Chamadas HTTP aos 4 provedores (Ollama, Gemini, OpenAI e Anthropic) na suíte automatizada foram exercitadas via `mockFetch` determinístico (sem acesso externo à internet ou envio de dados reais), validando headers de autenticação, bloqueio com 0 chamadas quando desabilitado/sem consentimento e isolamento anti-injeção.
+
+---
+
 ## Template para Próximas Fases
 ```markdown
 ## Fase X — <Nome> (DD/MM/AAAA)

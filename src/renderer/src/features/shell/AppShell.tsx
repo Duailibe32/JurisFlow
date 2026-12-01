@@ -96,6 +96,9 @@ const HearingsPage = lazy(() =>
 const PetitionsPage = lazy(() =>
   import('../petitions/PetitionsPage').then((m) => ({ default: m.PetitionsPage })),
 );
+const AiAssistantPage = lazy(() =>
+  import('../ai/AiAssistantPage').then((m) => ({ default: m.AiAssistantPage })),
+);
 const CommunicationPage = lazy(() =>
   import('../communication/CommunicationPage').then((m) => ({ default: m.CommunicationPage })),
 );
@@ -618,6 +621,8 @@ export function AppShell({
                 <HearingsPage />
               ) : activeModule === 'petitions' ? (
                 <PetitionsPage />
+              ) : activeModule === 'ai_assistant' ? (
+                <AiAssistantPage />
               ) : activeModule === 'communication' ? (
                 <CommunicationPage />
               ) : activeModule === 'financial' ? (
@@ -648,7 +653,7 @@ export function AppShell({
         </div>
         <div className="flex items-center gap-3">
           <span>Tema: {status.theme}</span>
-          <span>v{status.appVersion} • Fase 7</span>
+          <span>v{status.appVersion} • Fase 8</span>
         </div>
       </footer>
 

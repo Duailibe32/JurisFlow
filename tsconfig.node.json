@@ -24,7 +24,8 @@
       "@database/*": ["src/database/*"],
       "@security/*": ["src/security/*"],
       "@services/*": ["src/services/*"],
-      "@modules/*": ["src/modules/*"]
+      "@modules/*": ["src/modules/*"],
+      "@integrations/*": ["src/integrations/*"]
     }
   },
   "include": [

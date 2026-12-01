@@ -190,7 +190,7 @@ export const NAVIGATION_MODULES: readonly NavigationModule[] = [
     label: 'Assistente jurídico',
     description: 'Análise contextual opcional (Ollama/nuvem) com citações e proteção anti-injeção.',
     plannedPhase: 8,
-    isReady: false,
+    isReady: true,
   },
   {
     id: 'communication',

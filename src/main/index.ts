@@ -41,6 +41,7 @@ import { ImportersService } from '@modules/importersService';
 import { FinanceService } from '@modules/financeService';
 import { ReportsService } from '@modules/reportsService';
 import { AutomationsService } from '@modules/automationsService';
+import { AiAssistantService } from '@modules/aiAssistantService';
 import { TrayManager } from './trayManager';
 import { registerAllIpcHandlers } from './ipc/handlers';
 
@@ -68,18 +69,20 @@ function createServices() {
   const defaultVaultRootPath = getDefaultDataRoot();
   const defaultBackupRootPath = path.join(defaultVaultRootPath, 'Backups');
 
+  const dpapiProvider = {
+    isAvailable: () => safeStorage.isEncryptionAvailable(),
+    encrypt: (buf: Buffer) => safeStorage.encryptString(buf.toString('base64')).toString('base64'),
+    decrypt: (cipherBase64: string) => {
+      const plainBase64 = safeStorage.decryptString(Buffer.from(cipherBase64, 'base64'));
+      return Buffer.from(plainBase64, 'base64');
+    },
+  };
+
   const authService = new AuthService({
     configStore,
     session: sessionManager,
     audit: auditService,
-    dpapi: {
-      isAvailable: () => safeStorage.isEncryptionAvailable(),
-      encrypt: (buf: Buffer) => safeStorage.encryptString(buf.toString('base64')).toString('base64'),
-      decrypt: (cipherBase64: string) => {
-        const plainBase64 = safeStorage.decryptString(Buffer.from(cipherBase64, 'base64'));
-        return Buffer.from(plainBase64, 'base64');
-      },
-    },
+    dpapi: dpapiProvider,
     defaultVaultRootPath,
     defaultBackupRootPath,
     appVersion: app.getVersion(),
@@ -114,6 +117,7 @@ function createServices() {
   const financeService = new FinanceService(vaultService, auditService);
   const reportsService = new ReportsService(financeService, auditService);
   const automationsService = new AutomationsService(auditService);
+  const aiAssistantService = new AiAssistantService(auditService, dpapiProvider);
 
   let reminderTicker: NodeJS.Timeout | null = null;
   const trayManager = new TrayManager({
@@ -204,6 +208,7 @@ function createServices() {
     financeService,
     reportsService,
     automationsService,
+    aiAssistantService,
     trayManager,
     dispatchNativeToast,
     onSessionUnlocked: () => {
@@ -335,6 +340,7 @@ if (!gotSingleInstanceLock) {
       financeService,
       reportsService,
       automationsService,
+      aiAssistantService,
       trayManager,
       dispatchNativeToast,
       onSessionUnlocked,
@@ -375,6 +381,7 @@ if (!gotSingleInstanceLock) {
         financeService,
         reportsService,
         automationsService,
+        aiAssistantService,
         configStore,
         onSessionUnlocked,
         onSessionLocked,

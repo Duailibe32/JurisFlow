@@ -4,6 +4,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ---
 
+## [0.8.0-phase8] - 2026-12-01
+
+### Adicionado (Fase 8 — Inteligência Artificial Avançada Opcional / Opt-in)
+- Migration `0008_phase8_optional_ai_and_integrations` e schema Drizzle para `integrations` e `ai_requests`.
+- Camada agnóstica sem dependências externas ([adapters.ts](./src/integrations/ai/adapters.ts)) para **Ollama (somente localhost anti-SSRF)**, **Google Gemini**, **OpenAI** e **Anthropic Claude**, usando `fetch` nativo e armazenamento de chaves com dupla proteção DPAPI (`safeStorage`) + AES-256-GCM em [aiAssistantService.ts](./src/modules/aiAssistantService.ts).
+- Defesa contra **Prompt Injection** e RAG local citado ([promptInjection.ts](./src/core/ai/promptInjection.ts), [rag.ts](./src/core/ai/rag.ts)): isolamento por `<DOCUMENTO_NAO_CONFIAVEL>`, neutralização de delimitadores/tokens, detecção de ataques, verificação estrita de documentos vinculados ao caso e duplo consentimento explícito para envio à nuvem.
+- Interface completa em [AiAssistantPage.tsx](./src/renderer/src/features/ai/AiAssistantPage.tsx) integrada em [AppShell.tsx](./src/renderer/src/features/shell/AppShell.tsx) e canais IPC validados com RBAC.
+- Novos testes reais: bateria adversarial unitária [phase8AiSecurity.test.ts](./tests/unit/phase8AiSecurity.test.ts) (3 testes) e integração completa com mocks de rede [ai-rag-and-injection-defense.test.ts](./tests/integration/ai-rag-and-injection-defense.test.ts).
+
 ## [0.7.0-phase7] - 2026-12-01
 
 ### Adicionado (Fase 7 — Financeiro, Relatórios e Automações Locais)
