@@ -19,8 +19,9 @@
     "test:e2e": "playwright test",
     "db:generate": "drizzle-kit generate",
     "icon:generate": "node scripts/generate-icon.mjs",
+    "branding:generate": "node scripts/generate-branding.mjs",
     "dist:dir": "npm run build && electron-builder --win dir",
-    "dist:win": "npm run build && electron-builder --win nsis"
+    "dist:win": "npm run branding:generate && npm run build && electron-builder --win nsis"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

@@ -7,7 +7,9 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 ## [1.0.0] - 2026-12-01
 
 ### Adicionado e Consolidado (Fase 9 — Auditoria Final, Otimização e Instalador Windows NSIS)
-- Empacotamento Windows x64 completo via `electron-builder` ([electron-builder.yml](./electron-builder.yml), versão `1.0.0` em [package.json](./package.json)) com geração do instalador **NSIS** `release/JurisFlow-Setup-1.0.0-x64.exe` (`oneClick: false`, `perMachine: false`, `deleteAppDataOnUninstall: false`).
+- Empacotamento Windows x64 completo via `electron-builder` ([electron-builder.yml](./electron-builder.yml), versão `1.0.0` em [package.json](./package.json)) com geração do instalador **NSIS** estilizado em Português do Brasil `release/JurisFlow-Setup-1.0.0-x64.exe` (`oneClick: false`, `perMachine: false`, `deleteAppDataOnUninstall: false`, `language: "1046"`).
+- Identidade visual e scripts de mídia para instalador e documentação: [generate-branding.mjs](./scripts/generate-branding.mjs) (`sidebar.bmp`, `uninstaller-sidebar.bmp`, `header.bmp`, `docs/images/hero-banner.png`), [LICENSE-PTBR.txt](./resources/installer/LICENSE-PTBR.txt), [installer.nsh](./resources/installer/installer.nsh) e [capture-readme-screenshots.mjs](./scripts/capture-readme-screenshots.mjs) (`docs/images/01-dashboard.png` a `06-ai-assistant.png`).
+- Novo [README.md](./README.md) executivo com banner, badges, galeria visual de capturas reais e diagrama arquitetural Mermaid.
 - Geração programática do ícone multi-resolução Windows [jurisflow.ico](./resources/icons/jurisflow.ico) via [generate-icon.mjs](./scripts/generate-icon.mjs).
 - Resolução segura de caminhos desempacotados (`app.asar.unpacked`) para `ocr.worker.js`, `@tesseract.js-data/por` e `pdf.worker.mjs` em [ocrRunner.ts](./src/services/ocrRunner.ts) e [ocrService.ts](./src/services/ocrService.ts).
 - Otimização de bundle Renderer com `manualChunks` (`vendor-react`, `vendor-dnd`, `vendor-icons`) em [electron.vite.config.ts](./electron.vite.config.ts), reduzindo o chunk principal `index-*.js` para `232.09 kB`.

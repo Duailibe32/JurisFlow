@@ -41,8 +41,21 @@ nsis:
   perMachine: false
   createDesktopShortcut: true
   createStartMenuShortcut: true
+  runAfterFinish: true
+  menuCategory: JurisFlow
   shortcutName: JurisFlow
+  uninstallDisplayName: "JurisFlow — Intelligent Legal Workspace"
   deleteAppDataOnUninstall: false
   installerIcon: resources/icons/jurisflow.ico
   uninstallerIcon: resources/icons/jurisflow.ico
+  installerHeaderIcon: resources/icons/jurisflow.ico
+  installerSidebar: resources/installer/sidebar.bmp
+  uninstallerSidebar: resources/installer/uninstaller-sidebar.bmp
+  installerHeader: resources/installer/header.bmp
+  license: resources/installer/LICENSE-PTBR.txt
+  include: resources/installer/installer.nsh
+  installerLanguages:
+    - pt_BR
+  language: "1046"
+  displayLanguageSelector: false
   artifactName: "JurisFlow-Setup-${version}-x64.${ext}"

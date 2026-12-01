@@ -1,0 +1,32 @@
+﻿====================================================================
+JURISFLOW — INTELLIGENT LEGAL WORKSPACE (v1.0.0)
+TERMOS DE USO LOCAL, PRIVACIDADE E SEGURANÇA DE DADOS
+====================================================================
+
+1. NATUREZA DO SOFTWARE (100% LOCAL-FIRST)
+O JurisFlow é uma estação de trabalho jurídica projetada para operar
+localmente em Windows 10 e Windows 11 (64 bits), mantendo bancos de
+dados, documentos, OCR e configurações sob guarda exclusiva do usuário.
+
+2. CRIPTOGRAFIA E GUARDA DE CREDENCIAIS
+O banco de dados utiliza SQLCipher e o cofre documental utiliza
+criptografia AES-256-GCM associada à Senha Mestre definida na primeira
+execução. Nenhuma cópia da Senha Mestre é armazenada em texto claro ou
+enviada para servidores externos.
+
+ATENÇÃO: Guarde o Kit de Recuperação Offline gerado no assistente
+inicial em local físico ou cofre offline seguro. Sem a Senha Mestre
+ou o Kit de Recuperação Offline, não é possível recuperar dados
+criptografados.
+
+3. PRIVACIDADE E CONFORMIDADE (LGPD)
+- Zero telemetria e zero envio silencioso de documentos pela internet.
+- O módulo de Assistente de IA é opcional, desabilitado por padrão e
+  somente envia contexto quando expressamente autorizado por você.
+- Cálculos de prazos processuais atuam como apoio operacional e exigem
+  conferência e confirmação humana do advogado responsável.
+
+4. PRESERVAÇÃO DE DADOS EM ATUALIZAÇÕES E DESINSTALAÇÃO
+Os binários são instalados separadamente da pasta de dados do
+usuário (%LOCALAPPDATA%\JurisFlowData). Atualizações preservam o
+cofre e executam backup pré-migração automático do banco de dados.

@@ -154,7 +154,9 @@
 | Verificação / Comando | Resultado Real Observado |
 |---|---|
 | `npm run icon:generate` | Exit code `0` — gerados `resources/icons/jurisflow.ico` (`29.399 bytes`, 6 resoluções 16–256px) e `jurisflow-256.png`. |
-| `npm run dist:win` (`electron-builder --win nsis`) | Exit code `0` — gerado `release/JurisFlow-Setup-1.0.0-x64.exe` (`195.898.554 bytes`, SHA-256 `0D0B5DDE5FBFA53B2CBBBBFFD5D3107DC79594AB55AAE8CB537DB736B9031B71`) e `release/win-unpacked/JurisFlow.exe` (`250.417.152 bytes`) com `app.asar.unpacked` verificado. |
+| `npm run branding:generate` | Exit code `0` — gerados `resources/installer/sidebar.bmp` (`154.542 bytes`), `uninstaller-sidebar.bmp` (`154.542 bytes`), `header.bmp` (`25.818 bytes`) e `docs/images/hero-banner.png` (`83.599 bytes`). |
+| `node scripts/capture-readme-screenshots.mjs` | Exit code `0` — capturadas 6 telas reais (`01-dashboard.png` a `06-ai-assistant.png`) em ambiente isolado com dados 100% sintéticos. |
+| `npm run dist:win` (`electron-builder --win nsis`) | Exit code `0` — gerado `release/JurisFlow-Setup-1.0.0-x64.exe` (`195.867.178 bytes`, SHA-256 `44D00F2D568B5093E8C56F173CEC38EBB930105F84C5473D5517CC2CD59F3241`) estilizado em `pt_BR` (`1046`) e `release/win-unpacked/JurisFlow.exe` com `app.asar.unpacked` verificado. |
 | `npm run typecheck` | Exit code `0` (`tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json`). |
 | `npm run lint` | Exit code `0` (ESLint 10, 0 erros e 0 warnings). |
 | `npm run test` (`node scripts/run-vitest.mjs run`) | Exit code `0` — **20/20 arquivos passaram, 44/44 testes passaram** (`5.02s`), cobrindo toda a matriz automatizada (Fases 1–8 + `upgrade-and-packaging-audit.test.ts` Teste #27 de upgrade v0.5->v1.0.0 com preservação de dados e auditoria estática/XSS/RBAC/NSIS). |

@@ -13,11 +13,12 @@
 
 - **Nome do Produto:** JurisFlow — Intelligent Legal Workspace (`v1.0.0`)
 - **Identificador da Aplicação (`appId`):** `br.com.jurisflow.desktop`
-- **Instalador Gerado:** `release/JurisFlow-Setup-1.0.0-x64.exe` (`195.898.554 bytes`, ~186,8 MB)
-- **SHA-256 Verificado:** `0D0B5DDE5FBFA53B2CBBBBFFD5D3107DC79594AB55AAE8CB537DB736B9031B71`
+- **Instalador Gerado:** `release/JurisFlow-Setup-1.0.0-x64.exe` (`195.867.178 bytes`, ~186,8 MB)
+- **SHA-256 Verificado:** `44D00F2D568B5093E8C56F173CEC38EBB930105F84C5473D5517CC2CD59F3241`
 - **Configuração em [electron-builder.yml](./electron-builder.yml):**
-  - Assistente NSIS interativo (`oneClick: false`, `allowToChangeInstallationDirectory: true`, `perMachine: false` — dispensa elevação UAC desnecessária).
-  - Atalhos configuráveis no Menu Iniciar e Área de Trabalho (`JurisFlow`).
+  - Assistente NSIS interativo em **Português do Brasil (`pt_BR`, código `1046`)** (`oneClick: false`, `allowToChangeInstallationDirectory: true`, `perMachine: false` — dispensa elevação UAC desnecessária).
+  - Identidade visual própria em `resources/installer/`: barra lateral de instalação ([sidebar.bmp](./resources/installer/sidebar.bmp)), barra lateral de desinstalação com aviso de preservação ([uninstaller-sidebar.bmp](./resources/installer/uninstaller-sidebar.bmp)), cabeçalho ([header.bmp](./resources/installer/header.bmp)), termos LGPD/privacidade em PT-BR ([LICENSE-PTBR.txt](./resources/installer/LICENSE-PTBR.txt)) e textos personalizados ([installer.nsh](./resources/installer/installer.nsh)).
+  - Atalhos configuráveis no Menu Iniciar (`JurisFlow`) e Área de Trabalho (`JurisFlow`), com opção de execução ao concluir (`runAfterFinish: true`).
   - Ícone próprio multi-resolução [jurisflow.ico](./resources/icons/jurisflow.ico) (`16`–`256` px) empacotado em `resources/icons`.
   - Módulos nativos/workers desempacotados em `app.asar.unpacked`: `better-sqlite3-multiple-ciphers`, `sharp`, `tesseract.js`, `@tesseract.js-data/por`, `pdfjs-dist/legacy/build` e `out/main/ocr.worker.js`.
 
@@ -48,6 +49,7 @@
 ```powershell
 npm ci
 npm run icon:generate
+npm run branding:generate
 npm run typecheck
 npm run lint
 npm run test

@@ -1,93 +1,252 @@
-# JurisFlow — Intelligent Legal Workspace
+<div align="center">
 
-> **Seu escritório. Seus processos. Tudo sob controle.**
+<img src="./docs/images/hero-banner.png" alt="JurisFlow — Intelligent Legal Workspace" width="100%" />
 
-Aplicação desktop profissional para **Windows 10 e Windows 11 (64 bits)** voltada à gestão jurídica de escritórios brasileiros, combinando organização visual de fluxos (estilo Kanban), triagem inteligente de documentos com OCR local, manipulação de PDFs, controle de prazos processuais multi-regime, agenda, notificações nativas, segurança criptográfica e backup validado.
+<br />
+<br />
+
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.0.0-14263D?style=for-the-badge)](./CHANGELOG.md)
+[![Windows x64](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D6?style=for-the-badge&logo=windows)](./INSTALLATION.md)
+[![Electron](https://img.shields.io/badge/Electron-45-47848F?style=for-the-badge&logo=electron&logoColor=white)](./package.json)
+[![TypeScript Strict](https://img.shields.io/badge/TypeScript-Strict-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](./tsconfig.json)
+[![SQLCipher](https://img.shields.io/badge/Banco-SQLCipher%20%2B%20AES--256--GCM-168B76?style=for-the-badge&logo=sqlite&logoColor=white)](./SECURITY.md)
+[![Segurança](https://img.shields.io/badge/npm%20audit%20prod-0%20vulnerabilidades-22C55E?style=for-the-badge)](./TEST_RESULTS.md)
+[![Arquitetura](https://img.shields.io/badge/Modo-100%25%20Local--First%20Offline-D6B47A?style=for-the-badge)](./PRIVACY.md)
+
+<p>
+  <strong>Seu escritório. Seus processos. Tudo sob controle.</strong><br />
+  Estação de trabalho jurídica profissional para <strong>Windows 10 e Windows 11 (64 bits)</strong>, projetada para a rotina do advogado brasileiro com privacidade criptográfica, OCR offline em português, gestão visual estilo Kanban e controle rigoroso de prazos processuais.
+</p>
+
+<p>
+  <a href="#galeria-visual-capturas-reais">Galeria Visual</a> •
+  <a href="#os-24-módulos-jurídicos">24 Módulos</a> •
+  <a href="#arquitetura-local-first">Arquitetura</a> •
+  <a href="#segurança-criptográfica-e-privacidade-lgpd">Segurança &amp; LGPD</a> •
+  <a href="#instalador-windows-nsis-x64">Instalador Windows</a> •
+  <a href="#como-executar-e-gerar-o-instalador">Desenvolvimento</a>
+</p>
+
+</div>
 
 ---
 
-## Status Atual do Projeto
+## Visão Geral e Principais Diferenciais
 
-- **Fase Atual:** Fase 9 — Auditoria Final & Entrega concluída (`v1.0.0`)
-- **Versão Atual:** `1.0.0` (Produção Local-First Windows x64)
-- **Artefato Instalador:** `release/JurisFlow-Setup-1.0.0-x64.exe` (`electron-builder` NSIS x64, `deleteAppDataOnUninstall: false`)
+O **JurisFlow** substitui planilhas dispersas, pastas desorganizadas e sistemas web dependentes de assinatura mensal por uma **central jurídica desktop 100% local-first**:
 
-> [!IMPORTANT]
-> Todos os **24 módulos planejados (Fases 1 a 9)** encontram-se concluídos, auditados e validados (`typecheck`, `lint`, `vitest` 20/20 arquivos e 44/44 testes passando, `electron-vite build`, Playwright Electron E2E, `npm audit --omit=dev` 0 vulnerabilidades e geração real do instalador NSIS x64 `JurisFlow-Setup-1.0.0-x64.exe`). Consulte [USER_GUIDE.md](./USER_GUIDE.md) para uso diário e [INSTALLATION.md](./INSTALLATION.md) para instalação e hash SHA-256.
-
----
-
-## Princípios Inegociáveis
-
-1. **Windows Desktop Real & Local-First:** funciona offline para todas as funções essenciais, sem dependência de assinatura mensal ou nuvem obrigatória.
-2. **Privacidade e Segurança desde a Concepção:** zero envio automático de documentos para serviços externos; criptografia local; preservação integral dos arquivos originais; proibição de sobrescrita silenciosa.
-3. **Rigor Jurídico e Controle Humano:** sem criação de dados fictícios de clientes em produção, sem invenção de jurisprudência, sem protocolo automático de petições e com confirmação humana obrigatória em associações documentais ambíguas e cálculos de prazos.
-4. **Interface 100% em Português Brasileiro:** terminologia jurídica nacional (OAB, CPF/CNPJ, CNJ, CPC, CLT, CPP, Processo Administrativo).
-5. **Transparência Funcional:** nenhum recurso simulado será apresentado como concluído; todo botão exposto na interface final executa comportamento real.
+- **Zero dependência de nuvem:** banco de dados SQLite criptografado (**SQLCipher**) e **Cofre Documental (`AES-256-GCM`)** ficam exclusivamente sob posse do escritório no Windows.
+- **Triagem Inteligente com OCR Offline:** arraste lotes de PDFs, imagens (`.png`, `.jpg`, `.tiff`, `.webp`), `.docx` ou `.txt`; o processamento roda localmente em `UtilityProcess` com `tesseract.js` (`por.traineddata` embarcado), detecta duplicatas via SHA-256 e encaminha documentos ambíguos obrigatoriamente para **Revisão Humana**.
+- **Prazos com Memória Dia a Dia:** calculadora multi-regime (**CPC Dias Úteis**, **Penal**, **CLT**, **Administrativo**, **Horas**, **Data Fixa**, **Personalizado**) com sinalização automática **Preliminar** na ausência de calendário homologado e **confirmação humana obrigatória** do advogado.
+- **Financeiro em Centavos Inteiros:** separação contábil estrita entre **Receitas/Despesas do Escritório (`office`)** e **Valores de Clientes / Alvarás (`client_funds`)**, com emissão de recibos PDF cifrados no cofre e exportação em CSV/XLSX.
+- **Produtividade Jurídica Integrada:** 14 modelos e 4 blocos reutilizáveis (`.docx`/`.pdf`), verificação de `[CAMPO FALTANTE: ...]`, comunicação assistida (`wa.me` / `mailto:`), importadores Trello e planilhas com botão **Desfazer (Undo)** e busca instantânea **FTS5** (`Ctrl + K`).
+- **Assistente de IA 100% Opcional (`Opt-in`):** desabilitado por padrão; suporta **Ollama local** ou nuvem (Gemini/OpenAI/Claude) sob consentimento explícito por consulta, com citações RAG locais e proteção anti-*Prompt Injection*.
 
 ---
 
-## Stack Tecnológica Consolidada
+## Galeria Visual (Capturas Reais)
 
-| Camada | Tecnologia Principal | Observação Técnica |
+> *Todas as capturas abaixo foram geradas diretamente a partir do executável Electron do JurisFlow v1.0.0 utilizando exclusivamente dados 100% sintéticos de demonstração.*
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="./docs/images/01-dashboard.png">
+        <img src="./docs/images/01-dashboard.png" alt="Dashboard Executivo do JurisFlow" width="100%" />
+      </a>
+      <br />
+      <strong>1. Dashboard Executivo &amp; Auditoria</strong><br />
+      <sub>Indicadores reais de clientes, casos, processos, prazos, separação contábil e trilha de auditoria em tempo real.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="./docs/images/02-kanban.png">
+        <img src="./docs/images/02-kanban.png" alt="Quadros Kanban Jurídicos" width="100%" />
+      </a>
+      <br />
+      <strong>2. Quadros Kanban Jurídicos</strong><br />
+      <sub>Fluxo visual estilo Trello com múltiplos quadros, colunas configuráveis, prioridades, valores envolvidos e drag-and-drop acessível.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="./docs/images/03-deadlines.png">
+        <img src="./docs/images/03-deadlines.png" alt="Central de Prazos Processuais" width="100%" />
+      </a>
+      <br />
+      <strong>3. Central de Prazos &amp; Memória Dia a Dia</strong><br />
+      <sub>Auditoria completa com cálculo transparente dia a dia (CPC/CLT/Penal/Adm), alertas preliminares e confirmação obrigatória do advogado.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="./docs/images/04-triage.png">
+        <img src="./docs/images/04-triage.png" alt="Triagem Inteligente de Documentos" width="100%" />
+      </a>
+      <br />
+      <strong>4. Triagem Inteligente &amp; OCR Offline</strong><br />
+      <sub>Fila de revisão humana, extração de texto/CPF em português sem internet e organização automática nas subpastas <code>01</code>–<code>10</code> do caso.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="./docs/images/05-finance.png">
+        <img src="./docs/images/05-finance.png" alt="Módulo Financeiro Jurídico" width="100%" />
+      </a>
+      <br />
+      <strong>5. Financeiro (Escritório vs. Terceiros)</strong><br />
+      <sub>Contabilidade rigorosa em centavos inteiros separando <code>office</code> e <code>client_funds</code>, com rentabilidade por área jurídica e Livro-Caixa CSV/XLSX.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="./docs/images/06-ai-assistant.png">
+        <img src="./docs/images/06-ai-assistant.png" alt="Assistente Jurídico Opcional e RAG Local" width="100%" />
+      </a>
+      <br />
+      <strong>6. Assistente Jurídico IA (Opt-in &amp; Anti-Injeção)</strong><br />
+      <sub>Desabilitado por padrão; exige seleção explícita de documentos do caso, proteção contra Prompt Injection e citações auditáveis.</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Os 24 Módulos Jurídicos
+
+Todos os **24 módulos planejados** estão implementados, integrados ao shell principal e validados por suíte automatizada:
+
+| Grupo de Navegação | Módulos Incluídos | Capacidades Principais |
 | :--- | :--- | :--- |
-| Desktop Runtime | Electron (Windows x64) | `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false` |
-| Build & Bundler | `electron-vite` + Vite | HMR e build isolados para Main, Preload e Renderer |
-| Frontend UI | React + TypeScript (`strict: true`) | Tailwind CSS, shadcn/ui (Radix), Lucide Icons, `@fontsource/inter` |
-| Estado & Formulários | Zustand + TanStack Query + React Hook Form + Zod | Validação estrita compartilhada |
-| Interações & Kanban | `@dnd-kit/*` | Drag-and-drop acessível por teclado e mouse |
-| Banco de Dados | SQLite + Drizzle ORM | `better-sqlite3-multiple-ciphers` (SQLCipher + FTS5); plano B documentado |
-| Processamento PDF | `pdfjs-dist` + `pdf-lib` + `@pdf-lib/fontkit` | Visualização local, união, divisão, numeração, índice e tarjas definitivas |
-| OCR Local | `tesseract.js` em `UtilityProcess` | Modelo `por.traineddata` embarcado offline |
-| Documentos & Planilhas | `mammoth`, `docxtemplater`, `docx`, `pizzip`, `xlsxLite` | Extração e geração DOCX (`docx`/`docxtemplater`) + leitor/escritor XLSX/CSV OOXML sobre `pizzip` (0 vulnerabilidades) |
-| Empacotamento & Backup | Electron Builder (NSIS x64), `archiver`, `yauzl` | Instalador Windows com preservação de dados; ZIP seguro |
-| Qualidade & Testes | Vitest, Playwright, ESLint 9, Prettier | Testes unitários, integração SQLite real e E2E Electron |
-| IA (Fase 8 — Opcional) | Camada agnóstica (Ollama, Gemini, OpenAI, Claude) | 100% opt-in e desabilitável |
+| **Visão Geral & Rotina** | `Dashboard`, `Meu dia`, `Caixa de entrada`, `Agenda` | Widgets personalizáveis, briefing diário, alertas recuperados e calendário mensal/semanal |
+| **Fluxo & Contencioso** | `Quadros Kanban`, `Clientes`, `Atendimentos`, `Casos jurídicos`, `Processos judiciais`, `Processos administrativos` | Validação CPF/CNPJ, detecção de conflito de interesses, áudio opt-in, CNJ e INSS/PROCON |
+| **Documentos & Prazos** | `Documentos`, `Triagem inteligente`, `Central de prazos`, `Audiências`, `Tarefas` | OCR offline PT-BR, dossiês PDF, tarja definitiva verificada, prazos multi-regime e Bandeja Windows |
+| **Produção & Gestão** | `Petições e modelos`, `Assistente jurídico`, `Comunicação`, `Financeiro`, `Relatórios` | 14 modelos + 4 blocos, exportação DOCX/PDF/XLSX/CSV, IA opcional e recibos cifrados |
+| **Sistema & Segurança** | `Automações`, `Cofre digital`, `Backup e recuperação`, `Configurações` | Gatilhos idempotentes + *dry-run*, integridade do cofre, `.jfbackup` validado e RBAC/auditoria |
 
 ---
 
-## Estrutura Prevista do Repositório
+## Arquitetura Local-First
 
-```text
-JurisFlow/
-├── src/
-│   ├── main/          # Processo principal Electron, IPC, Tray, Notificações, Janelas
-│   ├── preload/       # contextBridge tipado e whitelisted
-│   ├── renderer/      # Interface React (módulos, componentes, design system)
-│   ├── shared/        # Contratos IPC, schemas Zod, tipos e utilitários puros
-│   ├── core/          # Regras de domínio jurídico (prazos, conflitos, triagem)
-│   ├── modules/       # Casos de uso por módulo de negócio
-│   ├── database/      # Drizzle schema, migrations, conexões e repositórios
-│   ├── services/      # Serviços de aplicação (PDF, cofre, backup, exportação)
-│   ├── security/      # Criptografia, scrypt, DPAPI, RBAC, auditoria encadeada
-│   ├── workers/       # UtilityProcess workers (OCR, PDF pesado, hash, backup)
-│   ├── integrations/  # Adaptadores opcionais futuros (IA, calendários, tribunais)
-│   └── automations/   # Motor de gatilhos, condições e ações (Fase 7)
-├── tests/             # Testes unitários, integração e E2E (dados 100% sintéticos)
-├── resources/         # Ícones, tessdata (por.traineddata), modelos iniciais
-└── docs/              # Materiais complementares e diagramas
+O processo principal aplica isolamento rigoroso entre interface e camada nativa (`contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, `webSecurity: true`, validação Zod em toda fronteira IPC):
+
+```mermaid
+flowchart LR
+  UI["Renderer (React 19 + TS Strict)<br/>sandbox: true • contextIsolation: true"]
+  PRE["Preload (contextBridge)<br/>API whitelisted window.jurisflow"]
+  MAIN["Main Process (Electron 45)<br/>Validação Zod • RBAC • IPC Handlers • Tray"]
+  CORE["Core & Módulos de Domínio<br/>Prazos • Financeiro • Triagem • RAG • Automações"]
+  DB[("SQLCipher (SQLite + FTS5)<br/>better-sqlite3-multiple-ciphers")]
+  VAULT[("Cofre Digital AES-256-GCM<br/>Originais preservados + .enc")]
+  WORKER["UtilityProcess Worker<br/>OCR Tesseract PT-BR + PDF pesado"]
+  AI["Adaptadores IA (100% Opt-in)<br/>Ollama localhost ou Nuvem sob consentimento"]
+
+  UI <--> PRE <--> MAIN --> CORE
+  CORE <--> DB
+  CORE <--> VAULT
+  MAIN <--> WORKER
+  CORE -. "Somente após consentimento explícito" .-> AI
 ```
 
 ---
 
-## Índice da Memória Persistente do Projeto
+## Segurança Criptográfica e Privacidade (LGPD)
+
+- **Derivação e Chave Mestre:** `scrypt` para verificação de senha e **Data Encryption Key (DEK)** randômica envelopada; suporte opcional a **Windows DPAPI** (`safeStorage`) e **Kit de Recuperação Offline** obrigatório na configuração inicial.
+- **Cofre de Documentos Imutável:** originais importados nunca são sobrescritos; permanecem armazenados em `vault/originals` criptografados com **AES-256-GCM** e conferidos por hash **SHA-256**.
+- **Prevenção de Vazamento e Travamento:** detecção automática de pastas sincronizadas em nuvem (OneDrive, Dropbox, Google Drive) para evitar corrupção/travamento de arquivos `.db` e exposição acidental.
+- **Trilha de Auditoria Encadeada:** registros encadeados por SHA-256 (`audit.verifyChain`), bloqueio automático por inatividade (`Ctrl + L`), tarjas definitivas rasterizadas sem texto residual e zero telemetria externa.
+
+---
+
+## Instalador Windows NSIS `x64`
+
+O instalador oficial em Português do Brasil conta com assistente gráfico estilizado (`resources/installer/` com barra lateral executiva, cabeçalho customizado, termos LGPD/segurança em PT-BR e garantia visual de preservação de dados):
+
+- **Arquivo gerado:** `release/JurisFlow-Setup-1.0.0-x64.exe` (`195.867.178 bytes` / ~186,8 MB)
+- **SHA-256 verificado:** `44D00F2D568B5093E8C56F173CEC38EBB930105F84C5473D5517CC2CD59F3241`
+- **Configuração NSIS ([electron-builder.yml](./electron-builder.yml)):** `oneClick: false`, `perMachine: false`, `allowToChangeInstallationDirectory: true`, `deleteAppDataOnUninstall: false`, `language: "1046"` (`pt_BR`).
+
+| Tipo de Arquivo | Caminho Padrão no Windows | Atualização | Desinstalação |
+| :--- | :--- | :--- | :--- |
+| Binários do aplicativo | `%LOCALAPPDATA%\Programs\JurisFlow\` | Substituídos de forma limpa | Removidos |
+| Preferências locais (`bootstrap.json`) | `%APPDATA%\jurisflow\` | **Preservado** | **Preservado** (`deleteAppDataOnUninstall: false`) |
+| Banco SQLCipher, Cofre e Backups | `%LOCALAPPDATA%\JurisFlowData\` | **Preservado** + backup pré-migração | **Preservado integralmente** |
+
+> [!NOTE]
+> Como ainda não há certificado digital Authenticode EV/OV configurado neste ambiente (`no code signing certificate configured, signing is skipped`), o Windows Defender SmartScreen pode solicitar confirmação manual na primeira execução em outro computador. Você pode conferir a integridade do arquivo comparando o SHA-256 acima via `Get-FileHash JurisFlow-Setup-1.0.0-x64.exe -Algorithm SHA256`.
+
+---
+
+## Stack Tecnológica
+
+| Camada | Tecnologia Principal | Função |
+| :--- | :--- | :--- |
+| Runtime Desktop | Electron 45 (Windows `x64`) | Processo principal isolado, Tray, Notificações nativas e DPAPI |
+| Build & Empacotamento | `electron-vite` + Vite 8 + `electron-builder` | Chunks otimizados (`manualChunks`) e instalador NSIS `x64` |
+| Interface & UX | React 19, TypeScript (`strict`), Tailwind CSS, Lucide, `@fontsource/inter` | Interface responsiva offline com tema claro, escuro e automático |
+| Estado & Validação | Zustand, TanStack Query, React Hook Form, Zod | Contratos IPC tipados e validados nas fronteiras |
+| Fluxos Kanban | `@dnd-kit/*` | Drag-and-drop fluido por mouse e teclado |
+| Banco de Dados | `better-sqlite3-multiple-ciphers` + Drizzle ORM | SQLCipher criptografado, FTS5 e migrations versionadas |
+| PDF & OCR | `pdfjs-dist`, `pdf-lib`, `@pdf-lib/fontkit`, `tesseract.js` | Visualização, dossiês, numeração, tarjas verificadas e OCR offline `por` |
+| Documentos & Planilhas | `mammoth`, `docxtemplater`, `docx`, `pizzip`, `xlsxLite` | Geração/importação DOCX, CSV PT-BR (`;`) e planilhas XLSX |
+| Qualidade | Vitest, Playwright Electron, ESLint, Prettier | Testes unitários, integração SQLCipher real e E2E Electron |
+
+---
+
+## Como Executar e Gerar o Instalador
+
+### Requisitos
+- **Windows 10 ou Windows 11 (64 bits)**
+- **Node.js 22+** (validado com Node `v26.12.1`) e npm
+- Para recompilação de módulos nativos (`better-sqlite3-multiple-ciphers`): Ferramentas de Build C++ do Visual Studio 2022
+
+### Comandos Principais
+
+```powershell
+# 1. Instalar dependências
+npm ci
+
+# 2. Executar em modo desenvolvimento
+npm run dev
+
+# 3. Verificação completa de qualidade e testes
+npm run typecheck
+npm run lint
+npm run test
+npm run build
+npm run test:e2e
+
+# 4. Gerar ícone, artefatos visuais do instalador e pacote NSIS Windows x64
+npm run icon:generate
+npm run dist:win
+```
+
+O instalador final é gerado em `release/JurisFlow-Setup-1.0.0-x64.exe` e a versão descompactada de diagnóstico em `release/win-unpacked/JurisFlow.exe`.
+
+---
+
+## Qualidade e Evidências de Testes
+
+Todas as verificações abaixo foram executadas no código final da versão `1.0.0` (dados de teste 100% sintéticos):
+
+- **TypeScript Strict (`npm run typecheck`):** código de saída `0` (`strict: true`, `noUncheckedIndexedAccess: true`).
+- **Lint (`npm run lint`):** código de saída `0` (0 erros, 0 avisos).
+- **Testes Unitários e de Integração (`npm run test`):** **20/20 arquivos e 44/44 testes passando** em SQLite/SQLCipher real (incluindo preservação em upgrade `0001..0005 -> 0001..0008`, auditoria estática XSS/RBAC/NSIS e bateria anti-*Prompt Injection*).
+- **Teste End-to-End Electron (`npm run test:e2e`):** **1/1 suíte Playwright Electron passando** (validação de `contextIsolation`, Onboarding, criação de cliente sintético, backup criptografado e reabertura com desbloqueio).
+- **Auditoria de Dependências (`npm audit --omit=dev`):** **0 vulnerabilidades** em produção.
+
+---
+
+## Índice da Documentação
 
 | Documento | Finalidade |
 | :--- | :--- |
-| [AGENTS.md](./AGENTS.md) | Papéis da equipe multidisciplinar, regras de execução e protocolo de memória |
-| [PROJECT_CONTEXT.md](./PROJECT_CONTEXT.md) | Origem do projeto, dores reais do usuário, referências conceituais e ambiente local |
-| [PRODUCT_SPEC.md](./PRODUCT_SPEC.md) | Especificação funcional completa, MVP v1.0, critérios de aceitação e cenário integrado |
-| [ARCHITECTURE.md](./ARCHITECTURE.md) | Arquitetura de processos Electron, IPC, workers, cofre documental e subsistemas |
-| [DATABASE_SCHEMA.md](./DATABASE_SCHEMA.md) | Modelagem relacional completa (50+ tabelas), FKs, índices, FTS5 e migrations |
-| [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md) | Identidade visual, tokens de tema claro/escuro, navegação e acessibilidade |
-| [ROADMAP.md](./ROADMAP.md) | Fases 0 a 9, dependências, entregas e definição de pronto |
-| [TASKS.md](./TASKS.md) | Backlog detalhado em tarefas pequenas e verificáveis |
-| [DECISIONS.md](./DECISIONS.md) | Registro de Decisões Arquiteturais (ADR-001 a ADR-012) |
-| [SECURITY.md](./SECURITY.md) | Modelo de ameaças, criptografia, hardening Electron, RBAC e auditoria |
-| [PRIVACY.md](./PRIVACY.md) | Diretrizes LGPD/ANPD, minimização, retenção e controle de saída de dados |
-| [TEST_PLAN.md](./TEST_PLAN.md) | Estratégia de testes, matriz dos 28 testes obrigatórios e cenário Antônio & Vanessa |
-| [TEST_RESULTS.md](./TEST_RESULTS.md) | Registro factual dos comandos e testes executados por fase |
-| [KNOWN_ISSUES.md](./KNOWN_ISSUES.md) | Limitações conhecidas, riscos técnicos e mitigadores |
-| [INSTALLATION.md](./INSTALLATION.md) | Especificação de empacotamento Windows (NSIS), diretórios e assinatura futura |
-| [USER_GUIDE.md](./USER_GUIDE.md) | Manual inicial do advogado em português brasileiro |
-| [CHANGELOG.md](./CHANGELOG.md) | Histórico de alterações por fase e versão |
+| [USER_GUIDE.md](./USER_GUIDE.md) | Manual operacional completo do advogado (atalhos, módulos, triagem, prazos e backup) |
+| [INSTALLATION.md](./INSTALLATION.md) | Requisitos, personalização NSIS, hash SHA-256, diretórios e compilação local |
+| [AGENTS.md](./AGENTS.md) | Papéis da equipe multidisciplinar, regras inegociáveis e governança |
+| [ARCHITECTURE.md](./ARCHITECTURE.md) | Arquitetura de processos Electron, IPC, workers, cofre e subsistemas |
+| [DATABASE_SCHEMA.md](./DATABASE_SCHEMA.md) | Modelagem relacional SQLCipher, FTS5, índices e migrations (`0001`–`0008`) |
+| [PRODUCT_SPEC.md](./PRODUCT_SPEC.md) | Especificação funcional completa do MVP `v1.0.0` |
+| [SECURITY.md](./SECURITY.md) | Modelo de ameaças, criptografia, DPAPI, RBAC e auditoria encadeada |
+| [PRIVACY.md](./PRIVACY.md) | Diretrizes LGPD/ANPD, minimização e controle explícito de saída de dados |
+| [DECISIONS.md](./DECISIONS.md) | Registro de Decisões Arquiteturais (`ADR-001` a `ADR-020`) |
+| [ROADMAP.md](./ROADMAP.md) & [TASKS.md](./TASKS.md) | Histórico de execução das Fases 0 a 9 |
+| [TEST_PLAN.md](./TEST_PLAN.md) & [TEST_RESULTS.md](./TEST_RESULTS.md) | Matriz de testes e resultados reais verificados por comando |
+| [KNOWN_ISSUES.md](./KNOWN_ISSUES.md) | Limitações conhecidas, riscos mitigados e observações honestas |
+| [CHANGELOG.md](./CHANGELOG.md) | Histórico detalhado de alterações por versão |
