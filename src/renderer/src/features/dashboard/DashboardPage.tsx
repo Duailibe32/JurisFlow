@@ -385,6 +385,135 @@ export function DashboardPage({
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Panorama Financeiro SVG */}
+            <Card>
+              <CardHeader className="flex items-center justify-between">
+                <span className="text-sm font-semibold">Panorama Financeiro (Escritório vs. Terceiros)</span>
+                <Badge variant="neutral">Centavos Inteiros</Badge>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {(() => {
+                  const bars = [
+                    { label: 'A Receber', cents: data.feesReceivableCents, color: '#263D57' },
+                    { label: 'Recebido (mês)', cents: data.feesReceivedMonthCents, color: '#168B76' },
+                    { label: 'Despesas (mês)', cents: data.officeExpensesMonthCents, color: '#B45309' },
+                    { label: 'Terceiros', cents: data.clientFundsBalanceCents, color: '#D6B47A' },
+                  ];
+                  const maxCents = Math.max(100, ...bars.map((b) => b.cents));
+                  return (
+                    <div className="space-y-2.5">
+                      <svg viewBox="0 0 420 130" className="w-full h-32 overflow-visible" aria-label="Gráfico Financeiro">
+                        {bars.map((bar, idx) => {
+                          const x = 18 + idx * 100;
+                          const h = bar.cents > 0 ? Math.max(10, Math.round((bar.cents / maxCents) * 86)) : 4;
+                          const y = 98 - h;
+                          return (
+                            <g key={bar.label}>
+                              <rect x={x} y={10} width="64" height="88" rx="6" fill="currentColor" opacity="0.06" />
+                              <rect x={x} y={y} width="64" height={h} rx="6" fill={bar.color} />
+                              <text x={x + 32} y={118} textAnchor="middle" fill="currentColor" opacity="0.72" fontSize="10">
+                                {bar.label}
+                              </text>
+                            </g>
+                          );
+                        })}
+                      </svg>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] tabular-nums">
+                        {bars.map((bar) => (
+                          <div key={bar.label} className="p-2 rounded-lg bg-[var(--bg-elevated)]/60">
+                            <div className="flex items-center gap-1.5 text-[var(--text-secondary)]">
+                              <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: bar.color }} />
+                              <span>{bar.label}</span>
+                            </div>
+                            <div className="font-semibold mt-0.5">{formatBrlDashboard(bar.cents)}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </CardContent>
+            </Card>
+
+            {/* Saúde dos Prazos Processuais SVG */}
+            <Card>
+              <CardHeader className="flex items-center justify-between">
+                <span className="text-sm font-semibold">Saúde dos Prazos &amp; Pendências</span>
+                <Badge variant={data.overdueDeadlines > 0 ? 'danger' : 'success'}>
+                  {data.overdueDeadlines > 0 ? `${data.overdueDeadlines} vencido(s)` : 'Sob controle'}
+                </Badge>
+              </CardHeader>
+              <CardContent className="flex flex-col sm:flex-row items-center gap-5">
+                {(() => {
+                  const total =
+                    data.deadlinesToday +
+                    data.deadlinesNext7Days +
+                    data.overdueDeadlines +
+                    data.pendingConfirmationDeadlines;
+                  const safeTotal = Math.max(1, total);
+                  const r = 42;
+                  const circ = 2 * Math.PI * r;
+                  const segments = [
+                    { label: 'Hoje', count: data.deadlinesToday, color: '#D6B47A' },
+                    { label: 'Próx. 7 dias', count: data.deadlinesNext7Days, color: '#168B76' },
+                    { label: 'Vencidos', count: data.overdueDeadlines, color: '#B91C1C' },
+                    { label: 'Aguard. confirmação', count: data.pendingConfirmationDeadlines, color: '#263D57' },
+                  ];
+                  let offsetAcc = 0;
+                  return (
+                    <>
+                      <svg viewBox="0 0 110 110" className="w-28 h-28 shrink-0" aria-label="Gráfico de Prazos">
+                        <circle cx="55" cy="55" r={r} fill="none" stroke="currentColor" opacity="0.1" strokeWidth="14" />
+                        {total > 0 &&
+                          segments.map((seg) => {
+                            if (seg.count <= 0) return null;
+                            const len = (seg.count / safeTotal) * circ;
+                            const currentOffset = -offsetAcc;
+                            offsetAcc += len;
+                            return (
+                              <circle
+                                key={seg.label}
+                                cx="55"
+                                cy="55"
+                                r={r}
+                                fill="none"
+                                stroke={seg.color}
+                                strokeWidth="14"
+                                strokeDasharray={`${len} ${circ}`}
+                                strokeDashoffset={currentOffset}
+                                transform="rotate(-90 55 55)"
+                              />
+                            );
+                          })}
+                        <text x="55" y="53" textAnchor="middle" fill="currentColor" fontSize="18" fontWeight="700">
+                          {total}
+                        </text>
+                        <text x="55" y="67" textAnchor="middle" fill="currentColor" opacity="0.65" fontSize="9">
+                          registros
+                        </text>
+                      </svg>
+                      <div className="flex-1 w-full space-y-1.5 text-xs tabular-nums">
+                        {segments.map((seg) => (
+                          <div
+                            key={seg.label}
+                            className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[var(--bg-elevated)]/50"
+                          >
+                            <span className="flex items-center gap-2">
+                              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: seg.color }} />
+                              <span>{seg.label}</span>
+                            </span>
+                            <span className="font-semibold">{seg.count}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  );
+                })()}
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {!hidden.has('cases_by_area') && (
               <Card>
                 <CardHeader className="flex items-center justify-between">

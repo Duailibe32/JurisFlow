@@ -376,7 +376,8 @@ export function DeadlinesPage() {
                             <strong className="text-[var(--text-primary)]">
                               {d.effectiveDueAt}
                             </strong>{' '}
-                            • {d.countingRegime} ({d.amount} {d.unit})
+                            • {(REGIME_LABELS as Record<string, string>)[d.countingRegime] ?? d.countingRegime} ({d.amount}{' '}
+                            {d.unit === 'hours' ? 'hora(s)' : 'dia(s)'})
                             {d.clientName ? ` • ${d.clientName}` : ''}
                           </div>
                         </div>

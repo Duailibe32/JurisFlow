@@ -32,6 +32,13 @@ import { CardDetailModal } from './CardDetailModal';
 
 type ViewMode = 'kanban' | 'table' | 'list' | 'calendar';
 
+const PRIORITY_LABELS: Record<CardDto['priority'], string> = {
+  low: 'Baixa',
+  medium: 'Média',
+  high: 'Alta',
+  urgent: 'Urgente',
+};
+
 function SortableKanbanCard({
   card,
   onOpen,
@@ -107,7 +114,7 @@ function SortableKanbanCard({
           }
           className="text-[9px] px-1.5 py-0"
         >
-          {card.priority}
+          {PRIORITY_LABELS[card.priority] ?? card.priority}
         </Badge>
       </div>
     </div>
@@ -448,7 +455,7 @@ export function KanbanPage() {
                       {[c.clientName, c.legalAreaName].filter(Boolean).join(' • ') || '—'}
                     </td>
                     <td className="px-4 py-2.5">
-                      <Badge variant="neutral">{c.priority}</Badge>
+                      <Badge variant="neutral">{PRIORITY_LABELS[c.priority] ?? c.priority}</Badge>
                     </td>
                     <td className="px-4 py-2.5 font-mono text-[11px]">
                       {c.dueDate ? c.dueDate.slice(0, 10) : '—'}

@@ -1,4 +1,4 @@
-# INSTALLATION.md — Empacotamento e Instalação no Windows (`v1.0.0`)
+# INSTALLATION.md — Empacotamento e Instalação no Windows (`v1.1.0`)
 
 ---
 
@@ -11,13 +11,14 @@
 
 ## 2. Artefato Oficial Gerado (`electron-builder` NSIS x64)
 
-- **Nome do Produto:** JurisFlow — Intelligent Legal Workspace (`v1.0.0`)
+- **Nome do Produto:** JurisFlow — Intelligent Legal Workspace (`v1.1.0`)
 - **Identificador da Aplicação (`appId`):** `br.com.jurisflow.desktop`
-- **Instalador Gerado:** `release/JurisFlow-Setup-1.0.0-x64.exe` (`195.867.178 bytes`, ~186,8 MB)
-- **SHA-256 Verificado:** `44D00F2D568B5093E8C56F173CEC38EBB930105F84C5473D5517CC2CD59F3241`
+- **Instalador Gerado:** `release/JurisFlow-Setup-1.1.0-x64.exe` (`195.877.620 bytes`, ~186,8 MB)
+- **SHA-256 Verificado:** `1AA4AF38384A0CBECF0958231B14FC05BFF3D49976F3E5BAA184A7A34BCCAA18`
 - **Configuração em [electron-builder.yml](./electron-builder.yml):**
   - Assistente NSIS interativo em **Português do Brasil (`pt_BR`, código `1046`)** (`oneClick: false`, `allowToChangeInstallationDirectory: true`, `perMachine: false` — dispensa elevação UAC desnecessária).
-  - Identidade visual própria em `resources/installer/`: barra lateral de instalação ([sidebar.bmp](./resources/installer/sidebar.bmp)), barra lateral de desinstalação com aviso de preservação ([uninstaller-sidebar.bmp](./resources/installer/uninstaller-sidebar.bmp)), cabeçalho ([header.bmp](./resources/installer/header.bmp)), termos LGPD/privacidade em PT-BR ([LICENSE-PTBR.txt](./resources/installer/LICENSE-PTBR.txt)) e textos personalizados ([installer.nsh](./resources/installer/installer.nsh)).
+  - **Página de Componentes Opcionais (`nsDialogs`):** permite marcar opcionalmente durante o setup a instalação do motor local **Ollama** (via `winget`) e a inicialização automática com o Windows (Bandeja), mantendo 100% opt-in.
+  - Identidade visual própria em `resources/installer/`: barra lateral de instalação ([sidebar.bmp](./resources/installer/sidebar.bmp)), barra lateral de desinstalação com aviso de preservação ([uninstaller-sidebar.bmp](./resources/installer/uninstaller-sidebar.bmp)), cabeçalho ([header.bmp](./resources/installer/header.bmp)), termos LGPD/privacidade em PT-BR ([LICENSE-PTBR.txt](./resources/installer/LICENSE-PTBR.txt)) e script NSIS ([installer.nsh](./resources/installer/installer.nsh)).
   - Atalhos configuráveis no Menu Iniciar (`JurisFlow`) e Área de Trabalho (`JurisFlow`), com opção de execução ao concluir (`runAfterFinish: true`).
   - Ícone próprio multi-resolução [jurisflow.ico](./resources/icons/jurisflow.ico) (`16`–`256` px) empacotado em `resources/icons`.
   - Módulos nativos/workers desempacotados em `app.asar.unpacked`: `better-sqlite3-multiple-ciphers`, `sharp`, `tesseract.js`, `@tesseract.js-data/por`, `pdfjs-dist/legacy/build` e `out/main/ocr.worker.js`.
@@ -40,7 +41,7 @@
 ## 4. Transparência sobre Assinatura de Código (SmartScreen)
 
 - **Situação atual:** Não há certificado comercial EV/OV de assinatura de código configurado neste ambiente; o `electron-builder` registra explicitamente *"no code signing certificate configured, signing is skipped"*.
-- Ao executar `JurisFlow-Setup-1.0.0-x64.exe` pela primeira vez em outra máquina Windows, o **Microsoft Defender SmartScreen** poderá exibir aviso de editor desconhecido ("Mais informações -> Executar assim mesmo"). A integridade local pode ser conferida previamente comparando o hash `Get-FileHash JurisFlow-Setup-1.0.0-x64.exe -Algorithm SHA256`.
+- Ao executar `JurisFlow-Setup-1.1.0-x64.exe` pela primeira vez em outra máquina Windows, o **Microsoft Defender SmartScreen** poderá exibir aviso de editor desconhecido ("Mais informações -> Executar assim mesmo"). A integridade local pode ser conferida previamente comparando o hash `Get-FileHash JurisFlow-Setup-1.1.0-x64.exe -Algorithm SHA256`.
 
 ---
 
@@ -57,4 +58,4 @@ npm run test:e2e
 npm run dist:win
 ```
 
-O executável instalador será gravado em `release/JurisFlow-Setup-1.0.0-x64.exe` (e a versão descompactada para diagnóstico em `release/win-unpacked/JurisFlow.exe`).
+O executável instalador será gravado em `release/JurisFlow-Setup-1.1.0-x64.exe` (e a versão descompactada para diagnóstico em `release/win-unpacked/JurisFlow.exe`).

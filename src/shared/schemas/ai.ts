@@ -25,6 +25,65 @@ export const aiTestConnectionSchema = z.object({
   provider: aiProviderSchema,
 });
 
+export const aiModelNameSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-zA-Z0-9._:/-]{2,80}$/, 'Nome de modelo inválido.');
+
+export const aiPullModelSchema = z.object({
+  modelName: aiModelNameSchema,
+  ollamaBaseUrl: z.string().trim().optional(),
+});
+
+export const aiDeleteModelSchema = z.object({
+  modelName: aiModelNameSchema,
+  ollamaBaseUrl: z.string().trim().optional(),
+});
+
+export const aiRuntimeStatusQuerySchema = z
+  .object({
+    ollamaBaseUrl: z.string().trim().optional(),
+  })
+  .optional();
+
+export interface AiInstalledModelDto {
+  name: string;
+  sizeBytes: number;
+  modifiedAt: string;
+}
+
+export interface AiRecommendedModelDto {
+  name: string;
+  title: string;
+  sizeLabel: string;
+  minRamGb: number;
+  badge: string;
+  description: string;
+  recommendedForPtBr: boolean;
+}
+
+export interface AiRuntimeStatusDto {
+  totalRamGb: number;
+  wingetAvailable: boolean;
+  ollamaInstalled: boolean;
+  ollamaExecutablePath: string | null;
+  ollamaRunning: boolean;
+  ollamaBaseUrl: string;
+  installedModels: AiInstalledModelDto[];
+  recommendedModels: AiRecommendedModelDto[];
+}
+
+export interface AiProgressEventDto {
+  kind: 'ollama_install' | 'model_pull';
+  modelName?: string;
+  status: string;
+  percent: number | null;
+  completedBytes?: number;
+  totalBytes?: number;
+  done: boolean;
+  error?: string;
+}
+
 export const aiRunAnalysisSchema = z.object({
   caseId: z.string().min(1, 'Selecione o caso jurídico.'),
   purpose: aiPromptPurposeSchema,

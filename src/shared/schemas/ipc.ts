@@ -275,4 +275,11 @@ export const IPC_CHANNELS = {
   AI_CASE_DOCUMENTS_LIST: 'ai:caseDocuments:list',
   AI_RUN_ANALYSIS: 'ai:runAnalysis',
   AI_HISTORY_LIST: 'ai:history:list',
+  // v1.1.0 — Central de Dependências e Modelos Locais (Ollama)
+  AI_ENV_STATUS: 'ai:env:status',
+  AI_INSTALL_OLLAMA: 'ai:env:installOllama',
+  AI_START_OLLAMA: 'ai:env:startOllama',
+  AI_PULL_MODEL: 'ai:env:pullModel',
+  AI_DELETE_MODEL: 'ai:env:deleteModel',
+  AI_EVENT_PROGRESS: 'ai:event:progress',
 } as const;

@@ -293,7 +293,7 @@ export function FinancePage() {
               <CardHeader className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-sm font-semibold">
                   <Wallet className="h-4 w-4 text-[#168B76]" />
-                  <span>Contabilidade do Escritório (`office`)</span>
+                  <span>Contabilidade do Escritório (Receita Própria)</span>
                 </div>
                 <Badge variant="success">Receita Própria</Badge>
               </CardHeader>
@@ -335,7 +335,7 @@ export function FinancePage() {
               <CardHeader className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-sm font-semibold">
                   <ShieldAlert className="h-4 w-4 text-[#D6B47A]" />
-                  <span>Valores de Clientes / Repasses (`client_funds`)</span>
+                  <span>Valores de Clientes &amp; Repasses (Terceiros)</span>
                 </div>
                 <Badge variant="accent">Conta Terceiros Separada</Badge>
               </CardHeader>

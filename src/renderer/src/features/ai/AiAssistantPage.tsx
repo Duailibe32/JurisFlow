@@ -1,23 +1,40 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   Bot,
+  Cpu,
+  Download,
+  ExternalLink,
   FileSearch,
   History,
   KeyRound,
+  Play,
+  RefreshCw,
   Send,
   ShieldCheck,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
-import type { AiConfigDto, AiRequestRecordDto } from '@shared/schemas/ai';
+import type {
+  AiConfigDto,
+  AiProgressEventDto,
+  AiRequestRecordDto,
+} from '@shared/schemas/ai';
 import { Alert, Badge, Switch } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader } from '../../components/ui/Card';
 import { FieldLabel, Input, Select } from '../../components/ui/Input';
 import { unwrapIpc } from '../../lib/ipc';
 
-type AiTab = 'analyze' | 'settings' | 'history';
+type AiTab = 'analyze' | 'deps' | 'settings' | 'history';
+
+const MODEL_PRESETS: Record<AiConfigDto['activeProvider'], readonly string[]> = {
+  ollama: ['qwen2.5:7b', 'llama3.2:3b', 'llama3.1:8b', 'gemma2:9b'],
+  gemini: ['gemini-2.5-flash', 'gemini-2.5-pro'],
+  openai: ['gpt-4o-mini', 'gpt-4o'],
+  anthropic: ['claude-sonnet-4-5', 'claude-3-5-haiku-latest'],
+};
 
 const PROVIDER_LABELS: Record<AiConfigDto['activeProvider'], string> = {
   ollama: 'Ollama Local (100% offline / localhost)',
@@ -143,7 +160,7 @@ function AiConfigPanel({
               if (next === 'ollama') setModelName('llama3.1:8b');
               if (next === 'gemini') setModelName('gemini-2.5-flash');
               if (next === 'openai') setModelName('gpt-4o-mini');
-              if (next === 'anthropic') setModelName('claude-3-5-sonnet-latest');
+              if (next === 'anthropic') setModelName('claude-sonnet-4-5');
             }}
           >
             {Object.entries(PROVIDER_LABELS).map(([k, lbl]) => (
@@ -156,6 +173,22 @@ function AiConfigPanel({
         <div>
           <FieldLabel required>Nome do Modelo</FieldLabel>
           <Input value={modelName} onChange={(e) => setModelName(e.target.value)} required />
+          <div className="flex flex-wrap gap-1 mt-1.5">
+            {MODEL_PRESETS[activeProvider].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setModelName(preset)}
+                className={`px-2 py-0.5 rounded text-[10px] border cursor-pointer transition-colors ${
+                  modelName === preset
+                    ? 'bg-[#14263D] text-[#D6B47A] border-[#14263D] dark:bg-[#D6B47A] dark:text-[#0E1726]'
+                    : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]'
+                }`}
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -236,11 +269,24 @@ export function AiAssistantPage() {
   const [externalConsentConfirmed, setExternalConsentConfirmed] = useState(false);
   const [latestResult, setLatestResult] = useState<AiRequestRecordDto | null>(null);
   const [isRunning, setIsRunning] = useState(false);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [progressEvent, setProgressEvent] = useState<AiProgressEventDto | null>(null);
 
   const configQuery = useQuery({
     queryKey: ['ai-config'],
     queryFn: () => unwrapIpc(window.jurisflow.ai.getConfig()),
   });
+
+  const envQuery = useQuery({
+    queryKey: ['ai-env', configQuery.data?.ollamaBaseUrl ?? 'http://127.0.0.1:11434'],
+    queryFn: () => unwrapIpc(window.jurisflow.ai.getEnvironment(configQuery.data?.ollamaBaseUrl)),
+  });
+
+  useEffect(() => {
+    return window.jurisflow.ai.onProgress((evt) => {
+      setProgressEvent(evt);
+    });
+  }, []);
 
   const casesQuery = useQuery({
     queryKey: ['cases-mini'],
@@ -322,6 +368,14 @@ export function AiAssistantPage() {
           >
             <Sparkles className="h-3.5 w-3.5" />
             Análise do Caso
+          </Button>
+          <Button
+            size="sm"
+            variant={activeTab === 'deps' ? 'primary' : 'outline'}
+            onClick={() => setActiveTab('deps')}
+          >
+            <Cpu className="h-3.5 w-3.5" />
+            Dependências & Modelos
           </Button>
           <Button
             size="sm"
@@ -508,6 +562,309 @@ export function AiAssistantPage() {
                   )}
                 </>
               )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {activeTab === 'deps' && (
+        <div className="space-y-4">
+          <Card>
+            <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-semibold">Motor de IA Local (Ollama — 100% Privado)</div>
+                <div className="text-[11px] text-[var(--text-secondary)]">
+                  Execute modelos jurídicos localmente sem enviar documentos pela internet. Instalação totalmente opcional.
+                </div>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busyAction !== null}
+                onClick={() => void envQuery.refetch()}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Atualizar Diagnóstico
+              </Button>
+            </CardHeader>
+            <CardContent className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40">
+                  <div className="text-[11px] text-[var(--text-secondary)]">Instalação Ollama</div>
+                  <div className="mt-1 flex items-center gap-2 font-semibold">
+                    <Badge variant={envQuery.data?.ollamaInstalled ? 'success' : 'warning'}>
+                      {envQuery.data?.ollamaInstalled ? 'Instalado' : 'Não detectado'}
+                    </Badge>
+                  </div>
+                </div>
+                <div className="p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40">
+                  <div className="text-[11px] text-[var(--text-secondary)]">Serviço Localhost</div>
+                  <div className="mt-1 flex items-center gap-2 font-semibold">
+                    <Badge variant={envQuery.data?.ollamaRunning ? 'success' : 'neutral'}>
+                      {envQuery.data?.ollamaRunning ? 'Online (11434)' : 'Parado'}
+                    </Badge>
+                  </div>
+                </div>
+                <div className="p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40">
+                  <div className="text-[11px] text-[var(--text-secondary)]">Memória RAM do PC</div>
+                  <div className="mt-1 text-sm font-semibold tabular-nums">
+                    {envQuery.data ? `${envQuery.data.totalRamGb} GB` : 'Detectando...'}
+                  </div>
+                </div>
+                <div className="p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40">
+                  <div className="text-[11px] text-[var(--text-secondary)]">Modelos Locais</div>
+                  <div className="mt-1 text-sm font-semibold tabular-nums">
+                    {envQuery.data?.installedModels.length ?? 0} instalado(s)
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {!envQuery.data?.ollamaInstalled && (
+                  <Button
+                    size="sm"
+                    disabled={busyAction !== null}
+                    onClick={() => {
+                      setFeedback(null);
+                      setBusyAction('install-ollama');
+                      void unwrapIpc(window.jurisflow.ai.installOllama())
+                        .then(async (res) => {
+                          await envQuery.refetch();
+                          setFeedback({ type: 'success', msg: res.message });
+                        })
+                        .catch((err) => {
+                          setFeedback({
+                            type: 'danger',
+                            msg: err instanceof Error ? err.message : 'Falha ao instalar Ollama.',
+                          });
+                        })
+                        .finally(() => setBusyAction(null));
+                    }}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    {busyAction === 'install-ollama'
+                      ? 'Instalando Ollama...'
+                      : 'Instalar Ollama Local (1 Clique)'}
+                  </Button>
+                )}
+
+                {envQuery.data?.ollamaInstalled && !envQuery.data?.ollamaRunning && (
+                  <Button
+                    size="sm"
+                    disabled={busyAction !== null}
+                    onClick={() => {
+                      setFeedback(null);
+                      setBusyAction('start-ollama');
+                      void unwrapIpc(window.jurisflow.ai.startOllama(config?.ollamaBaseUrl))
+                        .then(async () => {
+                          await envQuery.refetch();
+                          setFeedback({
+                            type: 'success',
+                            msg: 'Servidor Ollama iniciado localmente em http://127.0.0.1:11434.',
+                          });
+                        })
+                        .catch((err) => {
+                          setFeedback({
+                            type: 'danger',
+                            msg: err instanceof Error ? err.message : 'Erro ao iniciar Ollama.',
+                          });
+                        })
+                        .finally(() => setBusyAction(null));
+                    }}
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    {busyAction === 'start-ollama' ? 'Iniciando...' : 'Iniciar Servidor Ollama'}
+                  </Button>
+                )}
+
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    void unwrapIpc(
+                      window.jurisflow.system.openExternalUrl('https://ollama.com/download/windows'),
+                    )
+                  }
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Site Oficial Ollama (Download Manual)
+                </Button>
+              </div>
+
+              {progressEvent && (
+                <div className="p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold">
+                      {progressEvent.modelName ? `${progressEvent.modelName} — ` : ''}
+                      {progressEvent.status}
+                    </span>
+                    {progressEvent.percent !== null && (
+                      <span className="font-mono font-semibold">{progressEvent.percent}%</span>
+                    )}
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-[var(--border-subtle)] overflow-hidden">
+                    <div
+                      className="h-full bg-[#168B76] transition-all duration-200"
+                      style={{ width: `${progressEvent.percent ?? (progressEvent.done ? 100 : 35)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {(envQuery.data?.installedModels.length ?? 0) > 0 && (
+                <div className="space-y-2 pt-2 border-t border-[var(--border-subtle)]">
+                  <div className="font-semibold">Modelos Disponíveis Offline neste Computador</div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    {envQuery.data?.installedModels.map((mod) => {
+                      const sizeGb = (mod.sizeBytes / 1024 ** 3).toFixed(1);
+                      const isActiveModel =
+                        config?.activeProvider === 'ollama' && config?.modelName === mod.name;
+                      return (
+                        <div
+                          key={mod.name}
+                          className="p-3 rounded-lg border border-[var(--border-subtle)] flex items-center justify-between gap-2"
+                        >
+                          <div>
+                            <div className="font-semibold flex items-center gap-1.5">
+                              <span>{mod.name}</span>
+                              {isActiveModel && <Badge variant="success">Ativo</Badge>}
+                            </div>
+                            <div className="text-[11px] text-[var(--text-secondary)]">
+                              {sizeGb} GB em disco • Execução 100% local
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <Button
+                              size="sm"
+                              variant={isActiveModel ? 'secondary' : 'primary'}
+                              disabled={busyAction !== null}
+                              onClick={() => {
+                                void unwrapIpc(
+                                  window.jurisflow.ai.saveConfig({
+                                    enabled: true,
+                                    activeProvider: 'ollama',
+                                    modelName: mod.name,
+                                    ollamaBaseUrl: config?.ollamaBaseUrl ?? 'http://127.0.0.1:11434',
+                                    allowExternalCloud: config?.allowExternalCloud ?? false,
+                                  }),
+                                ).then(async () => {
+                                  await queryClient.invalidateQueries({ queryKey: ['ai-config'] });
+                                  setFeedback({
+                                    type: 'success',
+                                    msg: `Modelo ${mod.name} ativado no Assistente Jurídico.`,
+                                  });
+                                });
+                              }}
+                            >
+                              Usar
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={busyAction !== null}
+                              title="Remover modelo do disco"
+                              onClick={() => {
+                                setBusyAction(`del-${mod.name}`);
+                                void unwrapIpc(
+                                  window.jurisflow.ai.deleteModel(mod.name, config?.ollamaBaseUrl),
+                                )
+                                  .then(async () => {
+                                    await envQuery.refetch();
+                                    setFeedback({
+                                      type: 'success',
+                                      msg: `Modelo ${mod.name} removido.`,
+                                    });
+                                  })
+                                  .catch((err) => {
+                                    setFeedback({
+                                      type: 'danger',
+                                      msg: err instanceof Error ? err.message : 'Erro ao remover modelo.',
+                                    });
+                                  })
+                                  .finally(() => setBusyAction(null));
+                              }}
+                            >
+                              <Trash2 className="h-3.5 w-3.5 text-[#B91C1C]" />
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2 pt-2 border-t border-[var(--border-subtle)]">
+                <div className="font-semibold">Catálogo Recomendado para Direito Brasileiro</div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {(envQuery.data?.recommendedModels ?? []).map((rec) => {
+                    const installed = envQuery.data?.installedModels.some((m) => m.name === rec.name);
+                    const compatible = (envQuery.data?.totalRamGb ?? 8) >= rec.minRamGb;
+                    return (
+                      <div
+                        key={rec.name}
+                        className="p-3 rounded-lg border border-[var(--border-subtle)] space-y-2 flex flex-col justify-between"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-1">
+                            <span className="font-semibold">{rec.title}</span>
+                            <Badge variant={rec.recommendedForPtBr ? 'accent' : 'neutral'}>
+                              {rec.badge}
+                            </Badge>
+                          </div>
+                          <div className="text-[11px] text-[var(--text-secondary)]">
+                            {rec.description}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 text-[10px] text-[var(--text-secondary)]">
+                            <span>Download: {rec.sizeLabel}</span>
+                            <span>•</span>
+                            <span className={compatible ? 'text-[#168B76]' : 'text-[#B45309]'}>
+                              Mín. {rec.minRamGb} GB RAM ({compatible ? 'Compatível' : 'RAM justa'})
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex justify-end">
+                          <Button
+                            size="sm"
+                            variant={installed ? 'secondary' : 'outline'}
+                            disabled={
+                              busyAction !== null || !envQuery.data?.ollamaRunning || installed
+                            }
+                            onClick={() => {
+                              setFeedback(null);
+                              setBusyAction(`pull-${rec.name}`);
+                              void unwrapIpc(
+                                window.jurisflow.ai.pullModel(rec.name, config?.ollamaBaseUrl),
+                              )
+                                .then(async () => {
+                                  await envQuery.refetch();
+                                  setFeedback({
+                                    type: 'success',
+                                    msg: `Modelo ${rec.name} baixado e pronto para uso offline.`,
+                                  });
+                                })
+                                .catch((err) => {
+                                  setFeedback({
+                                    type: 'danger',
+                                    msg: err instanceof Error ? err.message : 'Erro ao baixar modelo.',
+                                  });
+                                })
+                                .finally(() => setBusyAction(null));
+                            }}
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            {installed
+                              ? 'Já instalado'
+                              : busyAction === `pull-${rec.name}`
+                                ? 'Baixando...'
+                                : 'Baixar Modelo'}
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </CardContent>
           </Card>
         </div>

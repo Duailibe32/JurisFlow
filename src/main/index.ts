@@ -42,6 +42,7 @@ import { FinanceService } from '@modules/financeService';
 import { ReportsService } from '@modules/reportsService';
 import { AutomationsService } from '@modules/automationsService';
 import { AiAssistantService } from '@modules/aiAssistantService';
+import { AiRuntimeService } from '@services/aiRuntimeService';
 import { TrayManager } from './trayManager';
 import { registerAllIpcHandlers } from './ipc/handlers';
 
@@ -50,6 +51,7 @@ if (!app.isPackaged && process.env['JURISFLOW_TEST_USER_DATA_DIR']) {
 }
 
 let mainWindow: BrowserWindow | null = null;
+let splashWindow: BrowserWindow | null = null;
 let activeDbConnection: DatabaseConnection | null = null;
 
 const sessionManager = new SessionManager();
@@ -85,7 +87,7 @@ function createServices() {
     dpapi: dpapiProvider,
     defaultVaultRootPath,
     defaultBackupRootPath,
-    appVersion: app.getVersion(),
+    appVersion: app.isPackaged ? app.getVersion() : '1.1.0',
     getConnection: () => activeDbConnection,
     setConnection: (conn) => {
       activeDbConnection = conn;
@@ -118,6 +120,7 @@ function createServices() {
   const reportsService = new ReportsService(financeService, auditService);
   const automationsService = new AutomationsService(auditService);
   const aiAssistantService = new AiAssistantService(auditService, dpapiProvider);
+  const aiRuntimeService = new AiRuntimeService();
 
   let reminderTicker: NodeJS.Timeout | null = null;
   const trayManager = new TrayManager({
@@ -209,6 +212,7 @@ function createServices() {
     reportsService,
     automationsService,
     aiAssistantService,
+    aiRuntimeService,
     trayManager,
     dispatchNativeToast,
     onSessionUnlocked: () => {
@@ -236,6 +240,91 @@ function createServices() {
   };
 }
 
+function getTitleBarOverlayOptions(): Electron.TitleBarOverlay {
+  const dark = nativeTheme.shouldUseDarkColors;
+  return {
+    color: dark ? '#0D1726' : '#FFFFFF',
+    symbolColor: dark ? '#E2E8F0' : '#14263D',
+    height: 44,
+  };
+}
+
+function syncTitleBarOverlay(win: BrowserWindow | null): void {
+  if (!win || win.isDestroyed() || process.platform !== 'win32') return;
+  try {
+    win.setTitleBarOverlay(getTitleBarOverlayOptions());
+  } catch {
+    // fallback silencioso caso a janela não use overlay
+  }
+}
+
+function createSplashWindow(): BrowserWindow {
+  const splash = new BrowserWindow({
+    width: 440,
+    height: 280,
+    resizable: false,
+    frame: false,
+    center: true,
+    alwaysOnTop: true,
+    show: false,
+    backgroundColor: '#0B1320',
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  const html = `<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-family: 'Segoe UI', system-ui, sans-serif; color: #FFFFFF;
+    background: radial-gradient(circle at top right, #1B3352 0%, #0E1726 55%, #09101C 100%);
+    border: 1px solid rgba(214,180,122,0.35); overflow: hidden; user-select: none;
+  }
+  .crest {
+    width: 68px; height: 68px; border-radius: 18px; display: flex; align-items: center; justify-content: center;
+    background: #102035; border: 1.5px solid #D6B47A; box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+    margin-bottom: 16px;
+  }
+  h1 { font-size: 22px; font-weight: 700; letter-spacing: 0.4px; }
+  p { font-size: 12px; color: #D6B47A; margin-top: 4px; font-weight: 500; }
+  .track {
+    width: 220px; height: 4px; border-radius: 999px; background: rgba(255,255,255,0.12);
+    margin-top: 24px; overflow: hidden;
+  }
+  .bar {
+    width: 45%; height: 100%; border-radius: 999px;
+    background: linear-gradient(90deg, #C89F5D, #F2DBA9);
+    animation: slide 1.15s ease-in-out infinite;
+  }
+  @keyframes slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(240%); } }
+  .foot { font-size: 10px; color: #94A3B8; margin-top: 12px; }
+</style>
+</head>
+<body>
+  <div class="crest">
+    <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#D6B47A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3v18"/><path d="M5 7h14"/><path d="m5 7-2 7h4Z"/><path d="m19 7-2 7h4Z"/><path d="M8 21h8"/>
+    </svg>
+  </div>
+  <h1>JurisFlow</h1>
+  <p>Intelligent Legal Workspace • v1.1.0</p>
+  <div class="track"><div class="bar"></div></div>
+  <div class="foot">Inicializando cofre criptográfico local...</div>
+</body>
+</html>`;
+
+  splash.once('ready-to-show', () => splash.show());
+  void splash.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+  return splash;
+}
+
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1360,
@@ -244,8 +333,14 @@ function createMainWindow(): BrowserWindow {
     minHeight: 700,
     show: false,
     title: 'JurisFlow — Intelligent Legal Workspace',
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0E1726' : '#F5F6F8',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0B1220' : '#F4F6FA',
     autoHideMenuBar: true,
+    ...(process.platform === 'win32'
+      ? {
+          titleBarStyle: 'hidden' as const,
+          titleBarOverlay: getTitleBarOverlayOptions(),
+        }
+      : {}),
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.cjs'),
       contextIsolation: true,
@@ -258,6 +353,10 @@ function createMainWindow(): BrowserWindow {
   });
 
   win.once('ready-to-show', () => {
+    if (splashWindow && !splashWindow.isDestroyed()) {
+      splashWindow.close();
+      splashWindow = null;
+    }
     win.show();
   });
 
@@ -341,6 +440,7 @@ if (!gotSingleInstanceLock) {
       reportsService,
       automationsService,
       aiAssistantService,
+      aiRuntimeService,
       trayManager,
       dispatchNativeToast,
       onSessionUnlocked,
@@ -382,6 +482,12 @@ if (!gotSingleInstanceLock) {
         reportsService,
         automationsService,
         aiAssistantService,
+        aiRuntimeService,
+        emitAiProgress: (evt) => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send(IPC_CHANNELS.AI_EVENT_PROGRESS, evt);
+          }
+        },
         configStore,
         onSessionUnlocked,
         onSessionLocked,
@@ -471,10 +577,14 @@ if (!gotSingleInstanceLock) {
           return result.canceled ? null : (result.filePath ?? null);
         },
         openExternalUrl: async (rawUrl: string) => {
-          if (!/^https:\/\/wa\.me\//i.test(rawUrl) && !/^mailto:/i.test(rawUrl)) {
+          const isAllowed =
+            /^https:\/\/wa\.me\//i.test(rawUrl) ||
+            /^mailto:/i.test(rawUrl) ||
+            /^https:\/\/ollama\.com\/download(\/|$)/i.test(rawUrl);
+          if (!isAllowed) {
             throw new AppError(
               'FORBIDDEN',
-              'Abertura externa permitida apenas para URLs assistidas (wa.me ou mailto).',
+              'Abertura externa permitida apenas para URLs assistidas (wa.me, mailto ou ollama.com/download).',
             );
           }
           await shell.openExternal(rawUrl);
@@ -516,10 +626,22 @@ if (!gotSingleInstanceLock) {
         },
         applyNativeTheme: (theme) => {
           nativeTheme.themeSource = theme;
+          syncTitleBarOverlay(mainWindow);
         },
       },
       () => mainWindow,
     );
+
+    const isTestRun =
+      Boolean(process.env['JURISFLOW_TEST_USER_DATA_DIR']) ||
+      process.env['JURISFLOW_DISABLE_TRAY'] === '1';
+    if (!isTestRun) {
+      splashWindow = createSplashWindow();
+    }
+
+    nativeTheme.on('updated', () => {
+      syncTitleBarOverlay(mainWindow);
+    });
 
     mainWindow = createMainWindow();
     mainWindow.on('close', (event) => {

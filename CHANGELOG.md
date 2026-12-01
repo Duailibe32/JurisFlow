@@ -4,6 +4,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ---
 
+## [1.1.0] - 2026-12-01
+
+### Adicionado e Melhorado (Design Executivo, Dependências de IA e Instalador com Componentes Opcionais)
+- **Experiência Desktop Windows 11 & Inicialização:** integração com `titleBarOverlay` sincronizado ao tema claro/escuro e Splash Screen dedicada (`createSplashWindow`, isolada em execuções E2E/teste) em [index.ts](./src/main/index.ts), exibindo corretamente a versão da aplicação (`1.1.0`) no rodapé.
+- **Central de Dependências de IA (100% Opt-in):** serviço [aiRuntimeService.ts](./src/services/aiRuntimeService.ts), schemas/canais em [ai.ts](./src/shared/schemas/ai.ts), [ipc.ts](./src/shared/schemas/ipc.ts), [handlers.ts](./src/main/ipc/handlers.ts) (com RBAC `settings:write`) e [preload/index.ts](./src/preload/index.ts) + nova aba **"Dependências & Modelos"** e presets de modelos em [AiAssistantPage.tsx](./src/renderer/src/features/ai/AiAssistantPage.tsx) (diagnóstico de RAM/Ollama, instalação 1-clique via Winget, inicialização de servidor local, download com progresso `%` via stream NDJSON e catálogo PT-BR).
+- **Redesign Visual Completo & Polimento PT-BR:** novos tokens em [globals.css](./src/renderer/src/styles/globals.css), [Card.tsx](./src/renderer/src/components/ui/Card.tsx) e [Button.tsx](./src/renderer/src/components/ui/Button.tsx); tela de bloqueio **Split-Screen** em [LockScreen.tsx](./src/renderer/src/features/auth/LockScreen.tsx); [OnboardingWizard.tsx](./src/renderer/src/features/onboarding/OnboardingWizard.tsx) com barra de progresso e diagnóstico opcional de IA; [AppShell.tsx](./src/renderer/src/features/shell/AppShell.tsx) com barra superior compatível com `titleBarOverlay` e badges numéricos ao vivo; **2 gráficos SVG offline** em [DashboardPage.tsx](./src/renderer/src/features/dashboard/DashboardPage.tsx); remoção de crases literais em [FinancePage.tsx](./src/renderer/src/features/finance/FinancePage.tsx) e tradução completa de prioridades/regimes em [KanbanPage.tsx](./src/renderer/src/features/kanban/KanbanPage.tsx) e [DeadlinesPage.tsx](./src/renderer/src/features/deadlines/DeadlinesPage.tsx).
+- **Instalador Windows NSIS `v1.1.0` com Página de Componentes Opcionais:** seleção opcional (`nsDialogs` em [installer.nsh](./resources/installer/installer.nsh)) para instalar `Ollama.Ollama` via Winget ou configurar inicialização automática do JurisFlow com o Windows, mantendo `deleteAppDataOnUninstall: false`.
+- **Testes e Documentação:** novo teste unitário [aiRuntimeService.test.ts](./tests/unit/aiRuntimeService.test.ts) (3 testes), 7 capturas reais + hero banner atualizados em `docs/images/`, [ADR-021](./DECISIONS.md) e [README.md](./README.md) atualizado.
+
 ## [1.0.0] - 2026-12-01
 
 ### Adicionado e Consolidado (Fase 9 — Auditoria Final, Otimização e Instalador Windows NSIS)

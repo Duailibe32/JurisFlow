@@ -94,7 +94,9 @@ import type {
 import type {
   AiAuthorizedDocumentDto,
   AiConfigDto,
+  AiProgressEventDto,
   AiRequestRecordDto,
+  AiRuntimeStatusDto,
 } from '@shared/schemas/ai';
 import type { DeadlineCalculationResult } from '@core/deadlines/calculator';
 
@@ -1073,6 +1075,28 @@ const api = {
       ipcRenderer.invoke(IPC_CHANNELS.AI_RUN_ANALYSIS, input),
     listHistory: (caseId?: string): Promise<IpcResponse<AiRequestRecordDto[]>> =>
       ipcRenderer.invoke(IPC_CHANNELS.AI_HISTORY_LIST, { caseId }),
+    getEnvironment: (ollamaBaseUrl?: string): Promise<IpcResponse<AiRuntimeStatusDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AI_ENV_STATUS, ollamaBaseUrl ? { ollamaBaseUrl } : {}),
+    installOllama: (): Promise<IpcResponse<{ started: boolean; message: string }>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AI_INSTALL_OLLAMA),
+    startOllama: (ollamaBaseUrl?: string): Promise<IpcResponse<AiRuntimeStatusDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AI_START_OLLAMA, ollamaBaseUrl ? { ollamaBaseUrl } : {}),
+    pullModel: (
+      modelName: string,
+      ollamaBaseUrl?: string,
+    ): Promise<IpcResponse<{ modelName: string; completed: boolean }>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AI_PULL_MODEL, { modelName, ollamaBaseUrl }),
+    deleteModel: (modelName: string, ollamaBaseUrl?: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AI_DELETE_MODEL, { modelName, ollamaBaseUrl }),
+    onProgress: (listener: (event: AiProgressEventDto) => void): (() => void) => {
+      const wrapped = (_event: Electron.IpcRendererEvent, data: AiProgressEventDto) => {
+        listener(data);
+      };
+      ipcRenderer.on(IPC_CHANNELS.AI_EVENT_PROGRESS, wrapped);
+      return () => {
+        ipcRenderer.removeListener(IPC_CHANNELS.AI_EVENT_PROGRESS, wrapped);
+      };
+    },
   },
 } as const;
 

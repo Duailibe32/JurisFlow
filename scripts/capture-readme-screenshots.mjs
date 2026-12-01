@@ -353,7 +353,15 @@ async function main() {
       },
       { navLabel: 'Triagem inteligente', file: '04-triage.png', waitMs: 1100 },
       { navLabel: 'Financeiro', file: '05-finance.png', waitMs: 900 },
-      { navLabel: 'Assistente jurídico', file: '06-ai-assistant.png', waitMs: 800 },
+      {
+        navLabel: 'Assistente jurídico',
+        file: '06-ai-assistant.png',
+        waitMs: 900,
+        afterNav: async () => {
+          await win.getByRole('button', { name: 'Dependências & Modelos' }).click();
+          await win.waitForTimeout(800);
+        },
+      },
     ];
 
     for (const s of shots) {
@@ -366,6 +374,13 @@ async function main() {
       await win.screenshot({ path: target });
       console.log(`Screenshot capturada: ${target}`);
     }
+
+    // Capturar tela de bloqueio Split-Screen (v1.1.0)
+    await win.getByRole('button', { name: /Bloquear/i }).first().click();
+    await win.waitForTimeout(700);
+    const lockTarget = path.join(outputDir, '07-lockscreen.png');
+    await win.screenshot({ path: lockTarget });
+    console.log(`Screenshot capturada: ${lockTarget}`);
   } finally {
     await app.close();
     try {

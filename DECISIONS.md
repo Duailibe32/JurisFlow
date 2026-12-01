@@ -155,3 +155,15 @@ Todas as escolhas tecnológicas relevantes e bibliotecas adicionais adotadas no 
   2. Normalizar caminhos `app.asar` -> `app.asar.unpacked` em [ocrRunner.ts](./src/services/ocrRunner.ts) e [ocrService.ts](./src/services/ocrService.ts).
   3. Separar `vendor-react`, `vendor-dnd` e `vendor-icons` via `manualChunks` em [electron.vite.config.ts](./electron.vite.config.ts).
 - **Consequências:** Instalador `JurisFlow-Setup-1.0.0-x64.exe` funcional gerado offline com zero vulnerabilidades em produção, bundle inicial enxuto (`232.09 kB`) e dados jurídicos preservados entre versões.
+
+---
+
+## ADR-021: Central de Dependências de IA Local (Ollama 1-Clique), Titlebar Windows 11, Splash Screen e Instalador NSIS com Componentes Opcionais (01/12/2026 — v1.1.0)
+
+- **Status:** Aceita e Implementada na `v1.1.0`.
+- **Contexto:** Usuários que desejam usar IA local (Ollama) precisavam instalá-la manualmente e configurar modelos sem visibilidade de compatibilidade de RAM ou progresso de download; além disso, a experiência desktop e o instalador NSIS podiam integrar-se melhor à identidade visual Windows 11 do escritório mantendo estrita privacidade local-first.
+- **Decisão:**
+  1. Manter o instalador offline compacto sem embutir binários/modelos pesados de LLM dentro do `.exe`, oferecendo página NSIS opcional (`nsDialogs` em [installer.nsh](./resources/installer/installer.nsh)) para instalar o `Ollama.Ollama` via Winget ou habilitar inicialização na bandeja somente por marcação explícita do usuário.
+  2. Criar [aiRuntimeService.ts](./src/services/aiRuntimeService.ts) para detectar RAM, Ollama e modelos locais em `localhost`, instalar via `winget` (`shell: false`), iniciar servidor e baixar/remover modelos com stream NDJSON de progresso em tempo real e proteção anti-SSRF, protegido por RBAC (`settings:write`).
+  3. Integrar `titleBarOverlay` no Windows 11 e Splash Screen isolada (`createSplashWindow`, desabilitada em execuções de teste E2E) em [index.ts](./src/main/index.ts), além do redesign visual (Split-Screen Login, gráficos SVG no Dashboard e badges ao vivo na barra lateral).
+- **Consequências:** Experiência desktop e de instalação nativa moderna sem comprometer tamanho do instalador, zero vulnerabilidades adicionadas (`npm audit --omit=dev`), privacidade LGPD preservada (IA permanece desabilitada por padrão) e zero regressão nos fluxos E2E/Playwright.

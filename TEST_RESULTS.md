@@ -170,6 +170,20 @@
 
 ---
 
+## Release `v1.1.0` — Redesign Visual, Central de IA & Instalador com Componentes (01/12/2026)
+
+| Verificação / Comando | Resultado Real Observado |
+|---|---|
+| `npm run typecheck` | Exit code `0` (`tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json`). |
+| `npm run lint` | Exit code `0` (`eslint .`, 0 erros e 0 warnings). |
+| `npm run test` (`node scripts/run-vitest.mjs run`) | Exit code `0` — **21/21 arquivos passaram, 47/47 testes passaram** (`5.73s`), incluindo novo `tests/unit/aiRuntimeService.test.ts` (3 testes para validação anti-injeção de nomes de modelos, inspeção/SSRF e streaming NDJSON). |
+| `npm run dist:win` (`electron-builder --win nsis`) | Exit code `0` — gerado `release/JurisFlow-Setup-1.1.0-x64.exe` (`195.877.620 bytes`, SHA-256 `1AA4AF38384A0CBECF0958231B14FC05BFF3D49976F3E5BAA184A7A34BCCAA18`) com página `nsDialogs` de componentes opcionais em `pt_BR` (`1046`), `deleteAppDataOnUninstall: false` e `out/` em chunks otimizados. |
+| `node scripts/capture-readme-screenshots.mjs` | Exit code `0` — capturadas 7 telas reais da `v1.1.0` (`01-dashboard.png`..`07-lockscreen.png`) com dados 100% sintéticos. |
+| `npm run test:e2e` (`playwright test`) | Exit code `0` — **1/1 teste Playwright Electron passou** (`20.5s` / `22.9s` total). |
+| `npm audit --omit=dev` | Exit code `0` — `found 0 vulnerabilities`. |
+
+---
+
 ## Template para Próximas Fases
 ```markdown
 ## Fase X — <Nome> (DD/MM/AAAA)

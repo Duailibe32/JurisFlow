@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  Bot,
   CheckCircle2,
   Copy,
   FolderOpen,
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { SystemStatusDto } from '@shared/schemas/ipc';
 import type { ThemeMode } from '@shared/schemas/auth';
+import type { AiRuntimeStatusDto } from '@shared/schemas/ai';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader } from '../../components/ui/Card';
 import { FieldLabel, Input } from '../../components/ui/Input';
@@ -76,11 +78,15 @@ export function OnboardingWizard({
   const [recoveryKey, setRecoveryKey] = useState('');
   const [recoveryKeyConfirmed, setRecoveryKeyConfirmed] = useState(false);
   const [copiedKey, setCopiedKey] = useState(false);
+  const [aiEnv, setAiEnv] = useState<AiRuntimeStatusDto | null>(null);
 
   useEffect(() => {
     void unwrapIpc(window.jurisflow.auth.generateRecoveryKey())
       .then((key) => setRecoveryKey(key))
       .catch(() => setErrorMsg('Não foi possível gerar o Kit de Recuperação Offline.'));
+    void unwrapIpc(window.jurisflow.ai.getEnvironment())
+      .then((env) => setAiEnv(env))
+      .catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -207,24 +213,32 @@ export function OnboardingWizard({
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg-app)] flex items-center justify-center p-6">
-      <div className="w-full max-w-3xl space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-[#14263D] text-[#D6B47A] flex items-center justify-center">
-              <Scale className="h-5 w-5" />
+    <div className="min-h-screen bg-[var(--bg-app)] flex flex-col">
+      <div className="h-9 shrink-0 titlebar-drag" />
+      <div className="flex-1 flex items-center justify-center p-6">
+        <div className="w-full max-w-3xl space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-[#0E1A2C] to-[#1D3759] border border-[#D6B47A]/50 text-[#D6B47A] flex items-center justify-center shadow-sm">
+                <Scale className="h-5 w-5" />
+              </div>
+              <div>
+                <h1 className="text-lg font-semibold text-[var(--text-primary)]">
+                  JurisFlow — Configuração Inicial do Escritório
+                </h1>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Seu escritório. Seus processos. Tudo sob controle • v{initialStatus.appVersion}
+                </p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-lg font-semibold text-[var(--text-primary)]">
-                JurisFlow — Configuração Inicial do Escritório
-              </h1>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Seu escritório. Seus processos. Tudo sob controle.
-              </p>
-            </div>
+            <Badge variant="accent">Etapa {step} de 3</Badge>
           </div>
-          <Badge variant="accent">Etapa {step} de 3</Badge>
-        </div>
+          <div className="h-1.5 w-full rounded-full bg-[var(--border-subtle)] overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-[#14263D] to-[#D6B47A] transition-all duration-300"
+              style={{ width: `${Math.round((step / 3) * 100)}%` }}
+            />
+          </div>
 
         <Card>
           <CardHeader className="flex items-center justify-between bg-[var(--bg-elevated)]/50">
@@ -536,6 +550,25 @@ export function OnboardingWizard({
                   </div>
                 )}
 
+                <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40 p-3 flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-2.5 text-xs">
+                    <Bot className="h-4 w-4 text-[#D6B47A] shrink-0 mt-0.5" />
+                    <div>
+                      <div className="font-semibold">
+                        Assistente de IA Opcional (100% Opt-in)
+                      </div>
+                      <div className="text-[11px] text-[var(--text-secondary)]">
+                        {aiEnv?.ollamaInstalled
+                          ? `Motor local Ollama detectado (${aiEnv.installedModels.length} modelo(s), ${aiEnv.totalRamGb} GB RAM). Você poderá ativar modelos offline ou provedores em nuvem depois na aba Assistente Jurídico.`
+                          : `Desabilitado por padrão. Caso queira IA offline gratuita ou provedores em nuvem no futuro, você poderá instalar em 1 clique no módulo Assistente Jurídico -> Dependências & Modelos.`}
+                      </div>
+                    </div>
+                  </div>
+                  <Badge variant={aiEnv?.ollamaInstalled ? 'success' : 'neutral'}>
+                    {aiEnv?.ollamaInstalled ? 'Ollama OK' : 'Opcional'}
+                  </Badge>
+                </div>
+
                 <div className="rounded-md border border-[#D6B47A]/60 bg-[#D6B47A]/10 p-3 space-y-2">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 text-xs font-semibold">
@@ -584,6 +617,7 @@ export function OnboardingWizard({
             </div>
           </CardContent>
         </Card>
+        </div>
       </div>
     </div>
   );

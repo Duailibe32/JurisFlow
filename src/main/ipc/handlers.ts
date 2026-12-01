@@ -86,10 +86,15 @@ import type { FinanceService } from '@modules/financeService';
 import type { ReportsService } from '@modules/reportsService';
 import type { AutomationsService } from '@modules/automationsService';
 import type { AiAssistantService } from '@modules/aiAssistantService';
+import { AiRuntimeService } from '@services/aiRuntimeService';
 import {
   aiConfigSaveSchema,
+  aiDeleteModelSchema,
+  aiPullModelSchema,
   aiRunAnalysisSchema,
+  aiRuntimeStatusQuerySchema,
   aiTestConnectionSchema,
+  type AiProgressEventDto,
 } from '@shared/schemas/ai';
 import {
   automationCreateSchema,
@@ -177,6 +182,8 @@ export interface MainIpcServices {
   reportsService?: ReportsService;
   automationsService?: AutomationsService;
   aiAssistantService?: AiAssistantService;
+  aiRuntimeService?: AiRuntimeService;
+  emitAiProgress?: (event: AiProgressEventDto) => void;
   onSessionUnlocked?: () => void;
   onSessionLocked?: () => void;
   applyNotificationPrefs?: (prefs: NotificationPreferencesDto) => void;
@@ -2387,6 +2394,52 @@ export function createHandlersRegistry(services: MainIpcServices) {
           throw new AppError('INTERNAL_ERROR', 'Assistente de IA indisponível.');
         }
         return services.aiAssistantService.listHistory(requireConn(conn).sqlite, input?.caseId);
+      },
+    }),
+    [IPC_CHANNELS.AI_ENV_STATUS]: defineSecureHandler({
+      requireAuth: false,
+      schema: aiRuntimeStatusQuerySchema,
+      handler: async ({ input }) => {
+        const runtime = services.aiRuntimeService ?? new AiRuntimeService();
+        return runtime.inspectEnvironment(input?.ollamaBaseUrl);
+      },
+    }),
+    [IPC_CHANNELS.AI_INSTALL_OLLAMA]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'settings:write',
+      schema: emptySchema,
+      handler: async () => {
+        const runtime = services.aiRuntimeService ?? new AiRuntimeService();
+        return runtime.installOllama((evt) => services.emitAiProgress?.(evt));
+      },
+    }),
+    [IPC_CHANNELS.AI_START_OLLAMA]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'settings:write',
+      schema: aiRuntimeStatusQuerySchema,
+      handler: async ({ input }) => {
+        const runtime = services.aiRuntimeService ?? new AiRuntimeService();
+        return runtime.startOllamaServer(input?.ollamaBaseUrl);
+      },
+    }),
+    [IPC_CHANNELS.AI_PULL_MODEL]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'settings:write',
+      schema: aiPullModelSchema,
+      handler: async ({ input }) => {
+        const runtime = services.aiRuntimeService ?? new AiRuntimeService();
+        return runtime.pullModel(input.modelName, input.ollamaBaseUrl, (evt) =>
+          services.emitAiProgress?.(evt),
+        );
+      },
+    }),
+    [IPC_CHANNELS.AI_DELETE_MODEL]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'settings:write',
+      schema: aiDeleteModelSchema,
+      handler: async ({ input }) => {
+        const runtime = services.aiRuntimeService ?? new AiRuntimeService();
+        return runtime.deleteModel(input.modelName, input.ollamaBaseUrl);
       },
     }),
   };

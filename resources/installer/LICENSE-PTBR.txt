@@ -1,5 +1,5 @@
 ﻿====================================================================
-JURISFLOW — INTELLIGENT LEGAL WORKSPACE (v1.0.0)
+JURISFLOW — INTELLIGENT LEGAL WORKSPACE (v1.1.0)
 TERMOS DE USO LOCAL, PRIVACIDADE E SEGURANÇA DE DADOS
 ====================================================================
 

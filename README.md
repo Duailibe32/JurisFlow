@@ -5,7 +5,7 @@
 <br />
 <br />
 
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.0.0-14263D?style=for-the-badge)](./CHANGELOG.md)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.1.0-14263D?style=for-the-badge)](./CHANGELOG.md)
 [![Windows x64](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D6?style=for-the-badge&logo=windows)](./INSTALLATION.md)
 [![Electron](https://img.shields.io/badge/Electron-45-47848F?style=for-the-badge&logo=electron&logoColor=white)](./package.json)
 [![TypeScript Strict](https://img.shields.io/badge/TypeScript-Strict-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](./tsconfig.json)
@@ -40,13 +40,14 @@ O **JurisFlow** substitui planilhas dispersas, pastas desorganizadas e sistemas 
 - **Prazos com Memória Dia a Dia:** calculadora multi-regime (**CPC Dias Úteis**, **Penal**, **CLT**, **Administrativo**, **Horas**, **Data Fixa**, **Personalizado**) com sinalização automática **Preliminar** na ausência de calendário homologado e **confirmação humana obrigatória** do advogado.
 - **Financeiro em Centavos Inteiros:** separação contábil estrita entre **Receitas/Despesas do Escritório (`office`)** e **Valores de Clientes / Alvarás (`client_funds`)**, com emissão de recibos PDF cifrados no cofre e exportação em CSV/XLSX.
 - **Produtividade Jurídica Integrada:** 14 modelos e 4 blocos reutilizáveis (`.docx`/`.pdf`), verificação de `[CAMPO FALTANTE: ...]`, comunicação assistida (`wa.me` / `mailto:`), importadores Trello e planilhas com botão **Desfazer (Undo)** e busca instantânea **FTS5** (`Ctrl + K`).
-- **Assistente de IA 100% Opcional (`Opt-in`):** desabilitado por padrão; suporta **Ollama local** ou nuvem (Gemini/OpenAI/Claude) sob consentimento explícito por consulta, com citações RAG locais e proteção anti-*Prompt Injection*.
+- **Experiência Desktop Moderna (Windows 11) & Design Executivo:** barra de título integrada (`titleBarOverlay`), **Splash Screen** dedicada de abertura, tela de bloqueio **Split-Screen**, barra lateral com **badges numéricos ao vivo** e gráficos SVG offline no Dashboard (`Panorama Financeiro` e `Saúde de Prazos`).
+- **Central de Dependências de IA 100% Opcional (`Opt-in`):** desabilitada por padrão; inclui detecção automática de RAM e **Ollama**, instalação assistida em **1 clique** (via Winget ou diretamente pelo instalador Windows), catálogo de modelos recomendados para Português Jurídico (`qwen2.5:7b`, `llama3.2:3b`, `llama3.1:8b`, `gemma2:9b`) com download e progresso `%`, além de suporte a nuvem (Gemini/OpenAI/Claude) sob consentimento explícito e defesa anti-*Prompt Injection*.
 
 ---
 
 ## Galeria Visual (Capturas Reais)
 
-> *Todas as capturas abaixo foram geradas diretamente a partir do executável Electron do JurisFlow v1.0.0 utilizando exclusivamente dados 100% sintéticos de demonstração.*
+> *Todas as capturas abaixo foram geradas diretamente a partir do executável Electron do JurisFlow v1.1.0 utilizando exclusivamente dados 100% sintéticos de demonstração.*
 
 <table>
   <tr>
@@ -55,8 +56,8 @@ O **JurisFlow** substitui planilhas dispersas, pastas desorganizadas e sistemas 
         <img src="./docs/images/01-dashboard.png" alt="Dashboard Executivo do JurisFlow" width="100%" />
       </a>
       <br />
-      <strong>1. Dashboard Executivo &amp; Auditoria</strong><br />
-      <sub>Indicadores reais de clientes, casos, processos, prazos, separação contábil e trilha de auditoria em tempo real.</sub>
+      <strong>1. Dashboard Executivo, Gráficos &amp; Auditoria</strong><br />
+      <sub>Indicadores reais, gráficos SVG de Panorama Financeiro e Saúde dos Prazos, badges ao vivo na sidebar e trilha de auditoria.</sub>
     </td>
     <td width="50%" valign="top">
       <a href="./docs/images/02-kanban.png">
@@ -64,7 +65,7 @@ O **JurisFlow** substitui planilhas dispersas, pastas desorganizadas e sistemas 
       </a>
       <br />
       <strong>2. Quadros Kanban Jurídicos</strong><br />
-      <sub>Fluxo visual estilo Trello com múltiplos quadros, colunas configuráveis, prioridades, valores envolvidos e drag-and-drop acessível.</sub>
+      <sub>Fluxo visual estilo Trello com múltiplos quadros, colunas configuráveis, prioridades em português e drag-and-drop acessível.</sub>
     </td>
   </tr>
   <tr>
@@ -92,15 +93,25 @@ O **JurisFlow** substitui planilhas dispersas, pastas desorganizadas e sistemas 
       </a>
       <br />
       <strong>5. Financeiro (Escritório vs. Terceiros)</strong><br />
-      <sub>Contabilidade rigorosa em centavos inteiros separando <code>office</code> e <code>client_funds</code>, com rentabilidade por área jurídica e Livro-Caixa CSV/XLSX.</sub>
+      <sub>Contabilidade rigorosa em centavos inteiros separando Receita Própria e Valores de Clientes, com rentabilidade por área e Livro-Caixa CSV/XLSX.</sub>
     </td>
     <td width="50%" valign="top">
       <a href="./docs/images/06-ai-assistant.png">
-        <img src="./docs/images/06-ai-assistant.png" alt="Assistente Jurídico Opcional e RAG Local" width="100%" />
+        <img src="./docs/images/06-ai-assistant.png" alt="Central de Dependências de IA e Modelos Locais" width="100%" />
       </a>
       <br />
-      <strong>6. Assistente Jurídico IA (Opt-in &amp; Anti-Injeção)</strong><br />
-      <sub>Desabilitado por padrão; exige seleção explícita de documentos do caso, proteção contra Prompt Injection e citações auditáveis.</sub>
+      <strong>6. Central de Dependências IA (Ollama 1-Clique)</strong><br />
+      <sub>Diagnóstico de RAM e Ollama local, instalação em 1 clique, download com barra de progresso e catálogo PT-BR 100% opt-in.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center" valign="top">
+      <a href="./docs/images/07-lockscreen.png">
+        <img src="./docs/images/07-lockscreen.png" alt="Tela de Bloqueio Split-Screen do JurisFlow" width="75%" />
+      </a>
+      <br />
+      <strong>7. Autenticação Split-Screen &amp; Desbloqueio Rápido Windows (DPAPI)</strong><br />
+      <sub>Tela de acesso redesenhada com foco criptográfico local, suporte a DPAPI e recuperação via Kit Offline.</sub>
     </td>
   </tr>
 </table>
@@ -156,10 +167,10 @@ flowchart LR
 
 ## Instalador Windows NSIS `x64`
 
-O instalador oficial em Português do Brasil conta com assistente gráfico estilizado (`resources/installer/` com barra lateral executiva, cabeçalho customizado, termos LGPD/segurança em PT-BR e garantia visual de preservação de dados):
+O instalador oficial em Português do Brasil conta com assistente gráfico estilizado (`resources/installer/` com barra lateral executiva, cabeçalho customizado, termos LGPD/segurança em PT-BR e **página de Componentes Opcionais** para instalar o motor local **Ollama** via Winget ou iniciar o JurisFlow com o Windows):
 
-- **Arquivo gerado:** `release/JurisFlow-Setup-1.0.0-x64.exe` (`195.867.178 bytes` / ~186,8 MB)
-- **SHA-256 verificado:** `44D00F2D568B5093E8C56F173CEC38EBB930105F84C5473D5517CC2CD59F3241`
+- **Arquivo gerado:** `release/JurisFlow-Setup-1.1.0-x64.exe` (`195.877.620 bytes` / ~186,8 MB)
+- **SHA-256 verificado:** `1AA4AF38384A0CBECF0958231B14FC05BFF3D49976F3E5BAA184A7A34BCCAA18`
 - **Configuração NSIS ([electron-builder.yml](./electron-builder.yml)):** `oneClick: false`, `perMachine: false`, `allowToChangeInstallationDirectory: true`, `deleteAppDataOnUninstall: false`, `language: "1046"` (`pt_BR`).
 
 | Tipo de Arquivo | Caminho Padrão no Windows | Atualização | Desinstalação |
@@ -169,7 +180,7 @@ O instalador oficial em Português do Brasil conta com assistente gráfico estil
 | Banco SQLCipher, Cofre e Backups | `%LOCALAPPDATA%\JurisFlowData\` | **Preservado** + backup pré-migração | **Preservado integralmente** |
 
 > [!NOTE]
-> Como ainda não há certificado digital Authenticode EV/OV configurado neste ambiente (`no code signing certificate configured, signing is skipped`), o Windows Defender SmartScreen pode solicitar confirmação manual na primeira execução em outro computador. Você pode conferir a integridade do arquivo comparando o SHA-256 acima via `Get-FileHash JurisFlow-Setup-1.0.0-x64.exe -Algorithm SHA256`.
+> Como ainda não há certificado digital Authenticode EV/OV configurado neste ambiente (`no code signing certificate configured, signing is skipped`), o Windows Defender SmartScreen pode solicitar confirmação manual na primeira execução em outro computador. Você pode conferir a integridade do arquivo comparando o SHA-256 acima via `Get-FileHash JurisFlow-Setup-1.1.0-x64.exe -Algorithm SHA256`.
 
 ---
 
@@ -217,18 +228,18 @@ npm run icon:generate
 npm run dist:win
 ```
 
-O instalador final é gerado em `release/JurisFlow-Setup-1.0.0-x64.exe` e a versão descompactada de diagnóstico em `release/win-unpacked/JurisFlow.exe`.
+O instalador final é gerado em `release/JurisFlow-Setup-1.1.0-x64.exe` e a versão descompactada de diagnóstico em `release/win-unpacked/JurisFlow.exe`.
 
 ---
 
 ## Qualidade e Evidências de Testes
 
-Todas as verificações abaixo foram executadas no código final da versão `1.0.0` (dados de teste 100% sintéticos):
+Todas as verificações abaixo foram executadas no código final da versão `1.1.0` (dados de teste 100% sintéticos):
 
 - **TypeScript Strict (`npm run typecheck`):** código de saída `0` (`strict: true`, `noUncheckedIndexedAccess: true`).
 - **Lint (`npm run lint`):** código de saída `0` (0 erros, 0 avisos).
-- **Testes Unitários e de Integração (`npm run test`):** **20/20 arquivos e 44/44 testes passando** em SQLite/SQLCipher real (incluindo preservação em upgrade `0001..0005 -> 0001..0008`, auditoria estática XSS/RBAC/NSIS e bateria anti-*Prompt Injection*).
-- **Teste End-to-End Electron (`npm run test:e2e`):** **1/1 suíte Playwright Electron passando** (validação de `contextIsolation`, Onboarding, criação de cliente sintético, backup criptografado e reabertura com desbloqueio).
+- **Testes Unitários e de Integração (`npm run test`):** **21/21 arquivos e 47/47 testes passando** em SQLite/SQLCipher real (incluindo testes do `AiRuntimeService`, preservação em upgrade `0001..0005 -> 0001..0008`, auditoria estática XSS/RBAC/NSIS e bateria anti-*Prompt Injection*).
+- **Teste End-to-End Electron (`npm run test:e2e`):** **1/1 suíte Playwright Electron passando** (`20.5s` / `22.9s`, validação de `contextIsolation`, Onboarding, criação de cliente sintético, backup criptografado e reabertura com desbloqueio).
 - **Auditoria de Dependências (`npm audit --omit=dev`):** **0 vulnerabilidades** em produção.
 
 ---
@@ -242,10 +253,10 @@ Todas as verificações abaixo foram executadas no código final da versão `1.0
 | [AGENTS.md](./AGENTS.md) | Papéis da equipe multidisciplinar, regras inegociáveis e governança |
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | Arquitetura de processos Electron, IPC, workers, cofre e subsistemas |
 | [DATABASE_SCHEMA.md](./DATABASE_SCHEMA.md) | Modelagem relacional SQLCipher, FTS5, índices e migrations (`0001`–`0008`) |
-| [PRODUCT_SPEC.md](./PRODUCT_SPEC.md) | Especificação funcional completa do MVP `v1.0.0` |
+| [PRODUCT_SPEC.md](./PRODUCT_SPEC.md) | Especificação funcional completa do MVP e `v1.1.0` |
 | [SECURITY.md](./SECURITY.md) | Modelo de ameaças, criptografia, DPAPI, RBAC e auditoria encadeada |
 | [PRIVACY.md](./PRIVACY.md) | Diretrizes LGPD/ANPD, minimização e controle explícito de saída de dados |
-| [DECISIONS.md](./DECISIONS.md) | Registro de Decisões Arquiteturais (`ADR-001` a `ADR-020`) |
+| [DECISIONS.md](./DECISIONS.md) | Registro de Decisões Arquiteturais (`ADR-001` a `ADR-021`) |
 | [ROADMAP.md](./ROADMAP.md) & [TASKS.md](./TASKS.md) | Histórico de execução das Fases 0 a 9 |
 | [TEST_PLAN.md](./TEST_PLAN.md) & [TEST_RESULTS.md](./TEST_RESULTS.md) | Matriz de testes e resultados reais verificados por comando |
 | [KNOWN_ISSUES.md](./KNOWN_ISSUES.md) | Limitações conhecidas, riscos mitigados e observações honestas |
