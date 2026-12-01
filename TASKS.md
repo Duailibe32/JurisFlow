@@ -84,10 +84,10 @@ Cada tarefa abaixo possui escopo pequeno e critério objetivo de verificação.
 ---
 
 ## FASE 7 — Financeiro e Automações (Pós-MVP)
-- [ ] `F7-01` Módulo Financeiro em centavos inteiros (`fee_contracts`, `installments`, `payments`, `financial_entries`) com separação `office` vs `client_funds`.
-- [ ] `F7-02` Recibos, Fluxo de Caixa, Contas a Receber, Rentabilidade por área e exportação CSV/XLSX (`exceljs`).
-- [ ] `F7-03` Relatórios gerenciais exportáveis em PDF, CSV e XLSX com filtros por período/área/cliente/status.
-- [ ] `F7-04` Motor de Automações (`automations`, `automation_runs`) com idempotência, logs e modo de teste (sem disparar ações externas automáticas).
+- [x] `F7-01` Módulo Financeiro em centavos inteiros (`fee_contracts`, `installments`, `payments`, `financial_entries`) com separação `office` vs `client_funds`. *(Evidência: migration `0007`, `src/core/finance/calculations.ts`, `FinanceService`, `FinancePage.tsx`)*
+- [x] `F7-02` Recibos, Fluxo de Caixa, Contas a Receber, Rentabilidade por área e exportação CSV/XLSX (`xlsxLite`). *(Evidência: `FinanceService.recordPayment` gerando Recibo PDF cifrado no Cofre, `FinanceService.getSummary`, `exportLedger`, `DashboardPage.tsx`)*
+- [x] `F7-03` Relatórios gerenciais exportáveis em PDF, CSV e XLSX com filtros por período/área/cliente/status. *(Evidência: `ReportsService`, `ReportsPage.tsx`, `finance-reports-automations.test.ts`)*
+- [x] `F7-04` Motor de Automações (`automations`, `automation_runs`) com idempotência, logs e modo de teste (sem disparar ações externas automáticas). *(Evidência: `src/core/automations/engine.ts`, `AutomationsService`, `seed.ts` `auto-sys-01..03`, `AutomationsPage.tsx`)*
 
 ---
 

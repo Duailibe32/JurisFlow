@@ -213,6 +213,10 @@ export interface DashboardSummaryDto {
   unreadNotifications: number;
   lastBackupAt: string | null;
   lastBackupStatus: string | null;
+  feesReceivableCents: number;
+  feesReceivedMonthCents: number;
+  officeExpensesMonthCents: number;
+  clientFundsBalanceCents: number;
   casesByArea: Array<{
     areaId: string;
     areaName: string;

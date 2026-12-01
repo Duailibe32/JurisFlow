@@ -968,3 +968,128 @@ export const trelloImportBatches = sqliteTable(
   },
   (table) => [index('idx_import_batches_status').on(table.status)],
 );
+
+// =============================================================================
+// FASE 7: Financeiro (em centavos inteiros) e Automações Locais
+// =============================================================================
+
+export const feeContracts = sqliteTable(
+  'fee_contracts',
+  {
+    id: text('id').primaryKey(),
+    clientId: text('client_id')
+      .notNull()
+      .references(() => clients.id, { onDelete: 'restrict' }),
+    caseId: text('case_id').references(() => legalCases.id, { onDelete: 'set null' }),
+    title: text('title').notNull(),
+    feeType: text('fee_type').notNull().default('contractual'), // contractual | sucumbencia | success | consultation
+    ownershipType: text('ownership_type').notNull().default('office'), // office | client_funds
+    totalAmountCents: integer('total_amount_cents').notNull(),
+    installmentsCount: integer('installments_count').notNull().default(1),
+    firstDueDate: text('first_due_date').notNull(),
+    status: text('status').notNull().default('active'), // active | completed | canceled
+    notes: text('notes').notNull().default(''),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    deletedAt: text('deleted_at'),
+  },
+  (table) => [
+    index('idx_fee_contracts_client').on(table.clientId),
+    index('idx_fee_contracts_case').on(table.caseId),
+  ],
+);
+
+export const installments = sqliteTable(
+  'installments',
+  {
+    id: text('id').primaryKey(),
+    feeContractId: text('fee_contract_id')
+      .notNull()
+      .references(() => feeContracts.id, { onDelete: 'cascade' }),
+    installmentNumber: integer('installment_number').notNull(),
+    dueDate: text('due_date').notNull(),
+    amountCents: integer('amount_cents').notNull(),
+    paidCents: integer('paid_cents').notNull().default(0),
+    status: text('status').notNull().default('pending'), // pending | partial | paid | overdue | canceled
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [index('idx_installments_contract_due').on(table.feeContractId, table.dueDate)],
+);
+
+export const financialEntries = sqliteTable(
+  'financial_entries',
+  {
+    id: text('id').primaryKey(),
+    clientId: text('client_id').references(() => clients.id, { onDelete: 'set null' }),
+    caseId: text('case_id').references(() => legalCases.id, { onDelete: 'set null' }),
+    entryKind: text('entry_kind').notNull().default('income'), // income | expense | reimbursement | court_cost
+    ownershipType: text('ownership_type').notNull().default('office'), // office | client_funds
+    category: text('category').notNull().default('Geral'),
+    description: text('description').notNull(),
+    amountCents: integer('amount_cents').notNull(),
+    dueDate: text('due_date').notNull(),
+    settledAt: text('settled_at'),
+    status: text('status').notNull().default('pending'), // pending | settled | overdue | canceled
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    deletedAt: text('deleted_at'),
+  },
+  (table) => [
+    index('idx_financial_entries_owner_status').on(table.ownershipType, table.status),
+    index('idx_financial_entries_client').on(table.clientId),
+  ],
+);
+
+export const payments = sqliteTable(
+  'payments',
+  {
+    id: text('id').primaryKey(),
+    installmentId: text('installment_id').references(() => installments.id, { onDelete: 'set null' }),
+    financialEntryId: text('financial_entry_id').references(() => financialEntries.id, {
+      onDelete: 'set null',
+    }),
+    paidAt: text('paid_at').notNull(),
+    amountCents: integer('amount_cents').notNull(),
+    paymentMethod: text('payment_method').notNull().default('pix'), // pix | boleto | transferencia | cartao | dinheiro | alvara
+    receiptNumber: text('receipt_number').notNull(),
+    receiptDocumentId: text('receipt_document_id').references(() => documents.id, {
+      onDelete: 'set null',
+    }),
+    notes: text('notes').notNull().default(''),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('idx_payments_paid_at').on(table.paidAt)],
+);
+
+export const automations = sqliteTable('automations', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  triggerEvent: text('trigger_event').notNull(),
+  conditionsJson: text('conditions_json').notNull().default('[]'),
+  actionsJson: text('actions_json').notNull().default('[]'),
+  isEnabled: integer('is_enabled', { mode: 'boolean' }).notNull().default(false),
+  testMode: integer('test_mode', { mode: 'boolean' }).notNull().default(true),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export const automationRuns = sqliteTable(
+  'automation_runs',
+  {
+    id: text('id').primaryKey(),
+    automationId: text('automation_id')
+      .notNull()
+      .references(() => automations.id, { onDelete: 'cascade' }),
+    idempotencyKey: text('idempotency_key').notNull().unique(),
+    triggerPayloadJson: text('trigger_payload_json').notNull().default('{}'),
+    executedActionsJson: text('executed_actions_json').notNull().default('[]'),
+    status: text('status').notNull().default('dry_run'), // success | failed | skipped | dry_run
+    errorMessage: text('error_message').notNull().default(''),
+    executedAt: text('executed_at').notNull(),
+  },
+  (table) => [index('idx_automation_runs_auto_date').on(table.automationId, table.executedAt)],
+);

@@ -13,6 +13,7 @@ import {
   Plus,
   SlidersHorizontal,
   Users,
+  Wallet,
 } from 'lucide-react';
 import type { ModuleId } from '@shared/navigation';
 import type { SystemStatusDto } from '@shared/schemas/ipc';
@@ -26,9 +27,14 @@ const WIDGET_LABELS: Record<string, string> = {
   kpis_processes: 'Indicadores de Processos e Protocolos',
   kpis_tasks: 'Indicadores de Tarefas',
   kpis_deadlines: 'Indicadores de Prazos e Audiências',
+  kpis_finance: 'Indicadores Financeiros (Escritório vs Terceiros)',
   cases_by_area: 'Distribuição de Casos por Área Jurídica',
   recent_activities: 'Atividades Recentes do Escritório',
 };
+
+function formatBrlDashboard(cents: number): string {
+  return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
 
 export function DashboardPage({
   status,
@@ -297,6 +303,82 @@ export function DashboardPage({
                     </div>
                   </div>
                   <Gavel className="h-5 w-5 text-[#263D57] dark:text-[#D6B47A]" />
+                </CardContent>
+              </Card>
+            </div>
+          )}
+
+          {!hidden.has('kpis_finance') && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <Card
+                className="cursor-pointer hover:border-[#D6B47A] transition-colors"
+                onClick={() => onNavigate('financial')}
+              >
+                <CardContent className="flex items-start justify-between">
+                  <div>
+                    <div className="text-xs text-[var(--text-secondary)]">Honorários a receber</div>
+                    <div className="text-lg font-semibold mt-1">
+                      {formatBrlDashboard(data.feesReceivableCents)}
+                    </div>
+                    <div className="text-[11px] text-[var(--text-secondary)] mt-1">
+                      Conta Escritório
+                    </div>
+                  </div>
+                  <Wallet className="h-5 w-5 text-[#263D57] dark:text-[#D6B47A]" />
+                </CardContent>
+              </Card>
+
+              <Card
+                className="cursor-pointer hover:border-[#D6B47A] transition-colors"
+                onClick={() => onNavigate('financial')}
+              >
+                <CardContent className="flex items-start justify-between">
+                  <div>
+                    <div className="text-xs text-[var(--text-secondary)]">Honorários recebidos (mês)</div>
+                    <div className="text-lg font-semibold text-[#168B76] mt-1">
+                      {formatBrlDashboard(data.feesReceivedMonthCents)}
+                    </div>
+                    <div className="text-[11px] text-[var(--text-secondary)] mt-1">
+                      Receita própria realizada
+                    </div>
+                  </div>
+                  <Wallet className="h-5 w-5 text-[#168B76]" />
+                </CardContent>
+              </Card>
+
+              <Card
+                className="cursor-pointer hover:border-[#D6B47A] transition-colors"
+                onClick={() => onNavigate('financial')}
+              >
+                <CardContent className="flex items-start justify-between">
+                  <div>
+                    <div className="text-xs text-[var(--text-secondary)]">Despesas do escritório (mês)</div>
+                    <div className="text-lg font-semibold mt-1">
+                      {formatBrlDashboard(data.officeExpensesMonthCents)}
+                    </div>
+                    <div className="text-[11px] text-[var(--text-secondary)] mt-1">
+                      Custos liquidados
+                    </div>
+                  </div>
+                  <Wallet className="h-5 w-5 text-[#B45309]" />
+                </CardContent>
+              </Card>
+
+              <Card
+                className="cursor-pointer hover:border-[#D6B47A] transition-colors"
+                onClick={() => onNavigate('financial')}
+              >
+                <CardContent className="flex items-start justify-between">
+                  <div>
+                    <div className="text-xs text-[var(--text-secondary)]">Valores de clientes</div>
+                    <div className="text-lg font-semibold text-[#D6B47A] mt-1">
+                      {formatBrlDashboard(data.clientFundsBalanceCents)}
+                    </div>
+                    <div className="text-[11px] text-[var(--text-secondary)] mt-1">
+                      Conta terceiros separada
+                    </div>
+                  </div>
+                  <Wallet className="h-5 w-5 text-[#D6B47A]" />
                 </CardContent>
               </Card>
             </div>

@@ -99,6 +99,15 @@ const PetitionsPage = lazy(() =>
 const CommunicationPage = lazy(() =>
   import('../communication/CommunicationPage').then((m) => ({ default: m.CommunicationPage })),
 );
+const FinancePage = lazy(() =>
+  import('../finance/FinancePage').then((m) => ({ default: m.FinancePage })),
+);
+const ReportsPage = lazy(() =>
+  import('../reports/ReportsPage').then((m) => ({ default: m.ReportsPage })),
+);
+const AutomationsPage = lazy(() =>
+  import('../automations/AutomationsPage').then((m) => ({ default: m.AutomationsPage })),
+);
 const BackupPage = lazy(() =>
   import('../backup/BackupPage').then((m) => ({ default: m.BackupPage })),
 );
@@ -611,6 +620,12 @@ export function AppShell({
                 <PetitionsPage />
               ) : activeModule === 'communication' ? (
                 <CommunicationPage />
+              ) : activeModule === 'financial' ? (
+                <FinancePage />
+              ) : activeModule === 'reports' ? (
+                <ReportsPage />
+              ) : activeModule === 'automations' ? (
+                <AutomationsPage />
               ) : activeModule === 'backup' ? (
                 <BackupPage />
               ) : activeModule === 'settings' ? (
@@ -633,7 +648,7 @@ export function AppShell({
         </div>
         <div className="flex items-center gap-3">
           <span>Tema: {status.theme}</span>
-          <span>v{status.appVersion} • Fase 6</span>
+          <span>v{status.appVersion} • Fase 7</span>
         </div>
       </footer>
 

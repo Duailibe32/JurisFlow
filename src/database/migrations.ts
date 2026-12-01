@@ -782,6 +782,101 @@ export const PHASE1_MIGRATIONS: readonly MigrationDefinition[] = [
       );
     `,
   },
+  {
+    version: '0007',
+    name: 'phase7_finance_and_automations',
+    sql: `
+      CREATE TABLE IF NOT EXISTS fee_contracts (
+        id TEXT PRIMARY KEY NOT NULL,
+        client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE RESTRICT,
+        case_id TEXT REFERENCES legal_cases(id) ON DELETE SET NULL,
+        title TEXT NOT NULL,
+        fee_type TEXT NOT NULL DEFAULT 'contractual',
+        ownership_type TEXT NOT NULL DEFAULT 'office',
+        total_amount_cents INTEGER NOT NULL,
+        installments_count INTEGER NOT NULL DEFAULT 1,
+        first_due_date TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'active',
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_fee_contracts_client ON fee_contracts(client_id);
+      CREATE INDEX IF NOT EXISTS idx_fee_contracts_case ON fee_contracts(case_id);
+
+      CREATE TABLE IF NOT EXISTS installments (
+        id TEXT PRIMARY KEY NOT NULL,
+        fee_contract_id TEXT NOT NULL REFERENCES fee_contracts(id) ON DELETE CASCADE,
+        installment_number INTEGER NOT NULL,
+        due_date TEXT NOT NULL,
+        amount_cents INTEGER NOT NULL,
+        paid_cents INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'pending',
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_installments_contract_due ON installments(fee_contract_id, due_date);
+
+      CREATE TABLE IF NOT EXISTS financial_entries (
+        id TEXT PRIMARY KEY NOT NULL,
+        client_id TEXT REFERENCES clients(id) ON DELETE SET NULL,
+        case_id TEXT REFERENCES legal_cases(id) ON DELETE SET NULL,
+        entry_kind TEXT NOT NULL DEFAULT 'income',
+        ownership_type TEXT NOT NULL DEFAULT 'office',
+        category TEXT NOT NULL DEFAULT 'Geral',
+        description TEXT NOT NULL,
+        amount_cents INTEGER NOT NULL,
+        due_date TEXT NOT NULL,
+        settled_at TEXT,
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_financial_entries_owner_status ON financial_entries(ownership_type, status);
+      CREATE INDEX IF NOT EXISTS idx_financial_entries_client ON financial_entries(client_id);
+
+      CREATE TABLE IF NOT EXISTS payments (
+        id TEXT PRIMARY KEY NOT NULL,
+        installment_id TEXT REFERENCES installments(id) ON DELETE SET NULL,
+        financial_entry_id TEXT REFERENCES financial_entries(id) ON DELETE SET NULL,
+        paid_at TEXT NOT NULL,
+        amount_cents INTEGER NOT NULL,
+        payment_method TEXT NOT NULL DEFAULT 'pix',
+        receipt_number TEXT NOT NULL,
+        receipt_document_id TEXT REFERENCES documents(id) ON DELETE SET NULL,
+        notes TEXT NOT NULL DEFAULT '',
+        created_by TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_payments_paid_at ON payments(paid_at);
+
+      CREATE TABLE IF NOT EXISTS automations (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        trigger_event TEXT NOT NULL,
+        conditions_json TEXT NOT NULL DEFAULT '[]',
+        actions_json TEXT NOT NULL DEFAULT '[]',
+        is_enabled INTEGER NOT NULL DEFAULT 0,
+        test_mode INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS automation_runs (
+        id TEXT PRIMARY KEY NOT NULL,
+        automation_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE,
+        idempotency_key TEXT NOT NULL UNIQUE,
+        trigger_payload_json TEXT NOT NULL DEFAULT '{}',
+        executed_actions_json TEXT NOT NULL DEFAULT '[]',
+        status TEXT NOT NULL DEFAULT 'dry_run',
+        error_message TEXT NOT NULL DEFAULT '',
+        executed_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_automation_runs_auto_date ON automation_runs(automation_id, executed_at);
+    `,
+  },
 ];
 
 export interface MigrationRunResult {

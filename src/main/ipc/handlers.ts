@@ -82,6 +82,21 @@ import type { TemplatesService } from '@modules/templatesService';
 import type { SearchService } from '@modules/searchService';
 import type { CommunicationsService } from '@modules/communicationsService';
 import type { ImportersService } from '@modules/importersService';
+import type { FinanceService } from '@modules/financeService';
+import type { ReportsService } from '@modules/reportsService';
+import type { AutomationsService } from '@modules/automationsService';
+import {
+  automationCreateSchema,
+  automationTestSchema,
+  automationUpdateSchema,
+  feeContractCreateSchema,
+  financeExportSchema,
+  financialEntryCreateSchema,
+  recordPaymentSchema,
+  reportExportSchema,
+  reportQuerySchema,
+} from '@shared/schemas/finance';
+import { formatCentsBrl } from '@core/finance/calculations';
 import {
   appointmentAudioAttachSchema,
   appointmentCreateSchema,
@@ -152,6 +167,9 @@ export interface MainIpcServices {
   searchService?: SearchService;
   communicationsService?: CommunicationsService;
   importersService?: ImportersService;
+  financeService?: FinanceService;
+  reportsService?: ReportsService;
+  automationsService?: AutomationsService;
   onSessionUnlocked?: () => void;
   onSessionLocked?: () => void;
   applyNotificationPrefs?: (prefs: NotificationPreferencesDto) => void;
@@ -161,7 +179,10 @@ export interface MainIpcServices {
   selectImportFiles: () => Promise<string[]>;
   selectBackupFile: () => Promise<string | null>;
   selectProductivityFile?: (kind: 'docx' | 'trello' | 'clients' | 'audio') => Promise<string | null>;
-  selectSaveFile?: (defaultName: string, ext: 'docx' | 'pdf') => Promise<string | null>;
+  selectSaveFile?: (
+    defaultName: string,
+    ext: 'docx' | 'pdf' | 'csv' | 'xlsx',
+  ) => Promise<string | null>;
   openExternalUrl?: (url: string) => Promise<boolean>;
   openFolderInExplorer: (folderPath: string) => Promise<void>;
   getWatchedFolder: () => string | null;
@@ -445,8 +466,29 @@ export function createHandlersRegistry(services: MainIpcServices) {
       requireAuth: true,
       permission: 'cases:write',
       schema: caseCreateSchema,
-      handler: ({ input, conn, userId }) =>
-        services.casesService.create(requireConn(conn).sqlite, requireUserId(userId), input),
+      handler: ({ input, conn, userId }) => {
+        const sqlite = requireConn(conn).sqlite;
+        const uid = requireUserId(userId);
+        const created = services.casesService.create(sqlite, uid, input);
+        if (services.automationsService) {
+          const areaRow = sqlite
+            .prepare('SELECT code FROM legal_areas WHERE id = ?')
+            .get(created.caseItem.legalAreaId) as { code: string } | undefined;
+          services.automationsService.dispatchEvent(sqlite, uid, {
+            triggerEvent: 'case.created',
+            entityId: created.caseItem.id,
+            payload: {
+              caseId: created.caseItem.id,
+              clientId: created.caseItem.clientId,
+              clientName: created.caseItem.clientName,
+              title: created.caseItem.title,
+              legalAreaCode: areaRow?.code ?? '',
+              priority: created.caseItem.priority,
+            },
+          });
+        }
+        return created;
+      },
     }),
     [IPC_CHANNELS.CASES_UPDATE]: defineSecureHandler({
       requireAuth: true,
@@ -1084,12 +1126,23 @@ export function createHandlersRegistry(services: MainIpcServices) {
       requireAuth: true,
       permission: 'deadlines:write',
       schema: createDeadlineSchema,
-      handler: ({ input, conn, userId }) =>
-        services.deadlinesService.createDeadline(
-          requireConn(conn).sqlite,
-          requireUserId(userId),
-          input,
-        ),
+      handler: ({ input, conn, userId }) => {
+        const sqlite = requireConn(conn).sqlite;
+        const uid = requireUserId(userId);
+        const created = services.deadlinesService.createDeadline(sqlite, uid, input);
+        services.automationsService?.dispatchEvent(sqlite, uid, {
+          triggerEvent: 'deadline.created',
+          entityId: created.id,
+          payload: {
+            caseId: created.caseId,
+            clientId: created.clientId,
+            clientName: created.clientName ?? '',
+            title: created.title,
+            priority: created.priority,
+          },
+        });
+        return created;
+      },
     }),
     [IPC_CHANNELS.DEADLINES_CONFIRM]: defineSecureHandler({
       requireAuth: true,
@@ -1489,7 +1542,7 @@ export function createHandlersRegistry(services: MainIpcServices) {
     [IPC_CHANNELS.SYSTEM_SELECT_SAVE_FILE]: defineSecureHandler({
       requireAuth: true,
       permission: 'documents:read',
-      schema: z.object({ defaultName: z.string().min(1), ext: z.enum(['docx', 'pdf']) }),
+      schema: z.object({ defaultName: z.string().min(1), ext: z.enum(['docx', 'pdf', 'csv', 'xlsx']) }),
       handler: async ({ input }) => {
         if (!services.selectSaveFile) return null;
         return services.selectSaveFile(input.defaultName, input.ext);
@@ -1902,6 +1955,314 @@ export function createHandlersRegistry(services: MainIpcServices) {
         );
         services.searchService?.rebuildIndex(sqlite);
         return res;
+      },
+    }),
+
+    // =========================================================================
+    // FASE 7 — Financeiro, Relatórios e Automações Locais
+    // =========================================================================
+    [IPC_CHANNELS.FINANCE_SUMMARY]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'finance:read',
+      schema: emptySchema,
+      handler: ({ conn }) => {
+        if (!services.financeService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço financeiro indisponível.');
+        }
+        return services.financeService.getSummary(requireConn(conn).sqlite);
+      },
+    }),
+    [IPC_CHANNELS.FINANCE_CONTRACTS_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'finance:read',
+      schema: z
+        .object({
+          clientId: z.string().optional(),
+          ownershipType: z.string().optional(),
+          status: z.string().optional(),
+        })
+        .optional(),
+      handler: ({ conn, input }) => {
+        if (!services.financeService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço financeiro indisponível.');
+        }
+        return services.financeService.listContracts(requireConn(conn).sqlite, input ?? {});
+      },
+    }),
+    [IPC_CHANNELS.FINANCE_CONTRACTS_CREATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'finance:write',
+      schema: feeContractCreateSchema,
+      handler: ({ conn, userId, input }) => {
+        if (!services.financeService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço financeiro indisponível.');
+        }
+        return services.financeService.createContract(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        );
+      },
+    }),
+    [IPC_CHANNELS.FINANCE_ENTRIES_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'finance:read',
+      schema: z
+        .object({
+          clientId: z.string().optional(),
+          ownershipType: z.string().optional(),
+          entryKind: z.string().optional(),
+          status: z.string().optional(),
+        })
+        .optional(),
+      handler: ({ conn, input }) => {
+        if (!services.financeService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço financeiro indisponível.');
+        }
+        return services.financeService.listEntries(requireConn(conn).sqlite, input ?? {});
+      },
+    }),
+    [IPC_CHANNELS.FINANCE_ENTRIES_CREATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'finance:write',
+      schema: financialEntryCreateSchema,
+      handler: ({ conn, userId, input }) => {
+        if (!services.financeService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço financeiro indisponível.');
+        }
+        return services.financeService.createEntry(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        );
+      },
+    }),
+    [IPC_CHANNELS.FINANCE_ENTRIES_CANCEL]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'finance:write',
+      schema: z.object({ entryId: z.string().min(1) }),
+      handler: ({ conn, userId, input }) => {
+        if (!services.financeService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço financeiro indisponível.');
+        }
+        return services.financeService.cancelEntry(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.entryId,
+        );
+      },
+    }),
+    [IPC_CHANNELS.FINANCE_PAYMENTS_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'finance:read',
+      schema: emptySchema,
+      handler: ({ conn }) => {
+        if (!services.financeService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço financeiro indisponível.');
+        }
+        return services.financeService.listPayments(requireConn(conn).sqlite);
+      },
+    }),
+    [IPC_CHANNELS.FINANCE_PAYMENTS_RECORD]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'finance:write',
+      schema: recordPaymentSchema,
+      handler: async ({ conn, userId, input }) => {
+        if (!services.financeService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço financeiro indisponível.');
+        }
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        const dek = services.session.getDekCopy();
+        if (!vaultRoot || !dek) {
+          throw new AppError('UNAUTHORIZED', 'Cofre documental bloqueado.');
+        }
+        try {
+          const sqlite = requireConn(conn).sqlite;
+          const uid = requireUserId(userId);
+          const payment = await services.financeService.recordPayment(
+            sqlite,
+            vaultRoot,
+            dek,
+            uid,
+            input,
+          );
+          services.searchService?.rebuildIndex(sqlite);
+          services.automationsService?.dispatchEvent(sqlite, uid, {
+            triggerEvent: 'payment.received',
+            entityId: payment.id,
+            payload: {
+              clientName: payment.clientName ?? 'Cliente',
+              ownershipType: payment.ownershipType,
+              amountCents: payment.amountCents,
+              amountBrl: formatCentsBrl(payment.amountCents),
+              receiptNumber: payment.receiptNumber,
+              title: payment.description,
+            },
+          });
+          return payment;
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.FINANCE_EXPORT_LEDGER]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'finance:read',
+      schema: financeExportSchema,
+      handler: ({ conn, userId, input }) => {
+        if (!services.financeService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço financeiro indisponível.');
+        }
+        return services.financeService.exportLedger(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        );
+      },
+    }),
+    [IPC_CHANNELS.FINANCE_EXPORT_RECEIPT]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'finance:read',
+      schema: z.object({ paymentId: z.string().min(1), targetPath: z.string().min(1) }),
+      handler: ({ conn, userId, input }) => {
+        if (!services.financeService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço financeiro indisponível.');
+        }
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        const dek = services.session.getDekCopy();
+        if (!vaultRoot || !dek) {
+          throw new AppError('UNAUTHORIZED', 'Cofre documental bloqueado.');
+        }
+        try {
+          return services.financeService.exportReceiptPdf(
+            requireConn(conn).sqlite,
+            vaultRoot,
+            dek,
+            requireUserId(userId),
+            input.paymentId,
+            input.targetPath,
+          );
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.REPORTS_GENERATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'office:read',
+      schema: reportQuerySchema,
+      handler: ({ conn, session, input }) => {
+        if (!services.reportsService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de relatórios indisponível.');
+        }
+        const roleCode = session.getUser()?.roleCode ?? 'viewer';
+        return services.reportsService.generateReportData(
+          requireConn(conn).sqlite,
+          roleCode,
+          input,
+        );
+      },
+    }),
+    [IPC_CHANNELS.REPORTS_EXPORT]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'office:read',
+      schema: reportExportSchema,
+      handler: ({ conn, session, userId, input }) => {
+        if (!services.reportsService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço de relatórios indisponível.');
+        }
+        const roleCode = session.getUser()?.roleCode ?? 'viewer';
+        return services.reportsService.exportReport(
+          requireConn(conn).sqlite,
+          roleCode,
+          requireUserId(userId),
+          input,
+        );
+      },
+    }),
+    [IPC_CHANNELS.AUTOMATIONS_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'settings:read',
+      schema: emptySchema,
+      handler: ({ conn }) => {
+        if (!services.automationsService) {
+          throw new AppError('INTERNAL_ERROR', 'Motor de automações indisponível.');
+        }
+        return services.automationsService.listRules(requireConn(conn).sqlite);
+      },
+    }),
+    [IPC_CHANNELS.AUTOMATIONS_CREATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'settings:write',
+      schema: automationCreateSchema,
+      handler: ({ conn, userId, input }) => {
+        if (!services.automationsService) {
+          throw new AppError('INTERNAL_ERROR', 'Motor de automações indisponível.');
+        }
+        return services.automationsService.createRule(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        );
+      },
+    }),
+    [IPC_CHANNELS.AUTOMATIONS_UPDATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'settings:write',
+      schema: automationUpdateSchema,
+      handler: ({ conn, userId, input }) => {
+        if (!services.automationsService) {
+          throw new AppError('INTERNAL_ERROR', 'Motor de automações indisponível.');
+        }
+        return services.automationsService.updateRule(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        );
+      },
+    }),
+    [IPC_CHANNELS.AUTOMATIONS_DELETE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'settings:write',
+      schema: z.object({ id: z.string().min(1) }),
+      handler: ({ conn, userId, input }) => {
+        if (!services.automationsService) {
+          throw new AppError('INTERNAL_ERROR', 'Motor de automações indisponível.');
+        }
+        return services.automationsService.deleteRule(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.id,
+        );
+      },
+    }),
+    [IPC_CHANNELS.AUTOMATIONS_TEST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'settings:write',
+      schema: automationTestSchema,
+      handler: ({ conn, userId, input }) => {
+        if (!services.automationsService) {
+          throw new AppError('INTERNAL_ERROR', 'Motor de automações indisponível.');
+        }
+        return services.automationsService.testRule(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        );
+      },
+    }),
+    [IPC_CHANNELS.AUTOMATIONS_RUNS_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'settings:read',
+      schema: z.object({ automationId: z.string().optional() }).optional(),
+      handler: ({ conn, input }) => {
+        if (!services.automationsService) {
+          throw new AppError('INTERNAL_ERROR', 'Motor de automações indisponível.');
+        }
+        return services.automationsService.listRuns(
+          requireConn(conn).sqlite,
+          input?.automationId,
+        );
       },
     }),
   };

@@ -117,6 +117,22 @@
 
 ---
 
+## Fase 7 — Financeiro e Automações (01/12/2026)
+
+| Verificação / Comando | Resultado Real Observado |
+|---|---|
+| `npm run typecheck` | Exit code `0` (`tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json`). |
+| `npm run lint` | Exit code `0` (ESLint 10, 0 erros e 0 warnings). |
+| `npm run test` (`node scripts/run-vitest.mjs run`) | Exit code `0` — **17/17 arquivos passaram, 38/38 testes passaram** (`12.88s`), incluindo `phase7Core.test.ts` (3 testes), `finance-reports-automations.test.ts` (fluxo completo: contrato parcelado `office` vs `client_funds`, despesa, recibo PDF cifrado `%PDF-`, livro-caixa CSV/XLSX via `xlsxLite`, 4 relatórios + RBAC + PDF, dry-run e idempotência de automações locais) e `rbac-and-audit-hardening.test.ts` validando todos os canais Fase 7. |
+| `npm run build` (`electron-vite build`) | Exit code `0` — Main (`out/main/index.js` `675.41 kB`, `out/main/ocr.worker.js` `0.62 kB`), Preload (`out/preload/index.cjs` `25.62 kB`), Renderer com *code-splitting* (`FinancePage` `41.62 kB`, `ReportsPage` `9.35 kB`, `AutomationsPage` `16.23 kB`, `DashboardPage` `25.81 kB`, `index` `915.38 kB`). |
+| `npm run test:e2e` (`playwright test`) | Exit code `0` — **1/1 teste E2E Electron passou** (`8.2s` / `8.6s` total). |
+| `npm audit --omit=dev` | Exit code `0` — **0 vulnerabilidades** em dependências de produção (`found 0 vulnerabilities`). |
+
+### Observações Honestamente Registradas
+- Toda a lógica financeira, recibos PDF, relatórios e idempotência de automações foi validada em integração real contra SQLCipher e Cofre temporário (`os.tmpdir()`); a regressão Playwright Electron E2E validou abertura real, onboarding, banco e persistência do build atualizado.
+
+---
+
 ## Template para Próximas Fases
 ```markdown
 ## Fase X — <Nome> (DD/MM/AAAA)

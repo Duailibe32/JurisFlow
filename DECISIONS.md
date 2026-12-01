@@ -119,3 +119,15 @@ Todas as escolhas tecnológicas relevantes e bibliotecas adicionais adotadas no 
   2. Aplicar filtragem estrita de entidades via `hasPermission(roleCode, ENTITY_PERMISSION[type])` em [searchService.ts](./src/modules/searchService.ts) antes de consultar `global_search_fts`, além de exigir `permission` RBAC explícita em todos os canais IPC de busca, comunicação e utilitários.
   3. Restringir `SYSTEM_OPEN_EXTERNAL_URL` no Main Process apenas aos prefixos `https://wa.me/` e `mailto:`, exigindo clique humano e confirmação manual posterior do usuário.
 - **Consequências:** Zero vulnerabilidades em dependências de produção, isolamento por perfil garantido também nos resultados FTS5 e total aderência às regras contra automação externa clandestina.
+
+---
+
+## ADR-018: Contabilidade por Centavos Inteiros (`office` vs `client_funds`) e Automações Estritamente Locais com Idempotência (01/12/2026 — Fase 7)
+
+- **Status:** Aceita e Implementada na Fase 7.
+- **Contexto:** Operações financeiras jurídicas exigem precisão monetária exata, distinção clara entre receita própria do escritório e valores pertencentes a terceiros (alvarás/depósitos), além de automações que nunca enviem dados externos nem dupliquem tarefas/notificações.
+- **Decisão:**
+  1. Armazenar 100% dos montantes em inteiros (`*_cents`), alocar eventual resto da divisão inteira na 1ª parcela em [calculations.ts](./src/core/finance/calculations.ts), e segregar todas as consultas e KPIs por `ownership_type` (`office` vs `client_funds`) em [financeService.ts](./src/modules/financeService.ts) e [dashboardService.ts](./src/modules/dashboardService.ts).
+  2. Gerar Recibos PDF e Relatórios usando `pdf-lib` + `@pdf-lib/fontkit`, CSV UTF-8 BOM (`;`) e XLSX via [xlsxLite.ts](./src/core/spreadsheets/xlsxLite.ts) sem adicionar pacotes npm externos.
+  3. Limitar [engine.ts](./src/core/automations/engine.ts) e `automationActionSchema` exclusivamente a ações locais (`create_task`, `create_notification`, `add_card_comment`, `log_audit`), iniciando regras do sistema com `is_enabled = 0` e `test_mode = 1` e aplicando `idempotency_key` única na tabela `automation_runs`.
+- **Consequências:** Soma exata garantida em contratos parcelados, proteção contábil contra mistura de patrimônio de clientes e zero risco de disparo externo ou duplicação em massa nas automações.

@@ -8,12 +8,12 @@ Aplicação desktop profissional para **Windows 10 e Windows 11 (64 bits)** volt
 
 ## Status Atual do Projeto
 
-- **Fase Atual:** Fase 6 — Produtividade Jurídica (concluída)
-- **Versão Atual:** `0.6.0-phase6`
-- **Próximo Marco:** Aprovação para iniciar a **Fase 7 — Financeiro e Automações (Pós-MVP)**
+- **Fase Atual:** Fase 7 — Financeiro e Automações (concluída)
+- **Versão Atual:** `0.7.0-phase7`
+- **Próximo Marco:** Aprovação para iniciar a **Fase 8 — Inteligência Artificial Avançada (Pós-MVP)**
 
 > [!IMPORTANT]
-> A **Fase 6 (Produtividade Jurídica)** está concluída e validada (`typecheck`, `lint`, `vitest` com 15/15 arquivos e 34/34 testes passando, `electron-vite build`, Playwright Electron E2E e `npm audit --omit=dev` com 0 vulnerabilidades). Somam-se aos módulos do MVP: Atendimentos com retorno sincronizado e áudio opt-in sob consentimento expresso, Biblioteca de 14 modelos + 4 blocos reutilizáveis com importação/geração `.docx` e `.pdf` e verificação de consistência, Busca Global `Ctrl+K` (SQLite FTS5 sobre OCR com filtro RBAC), Comunicação assistida (`wa.me` / `mailto`) e Importadores de Trello JSON/CSV e Clientes CSV/XLSX com **Desfazer** transacional.
+> A **Fase 7 (Financeiro e Automações)** está concluída e validada (`typecheck`, `lint`, `vitest` com 17/17 arquivos e 38/38 testes passando, `electron-vite build`, Playwright Electron E2E e `npm audit --omit=dev` com 0 vulnerabilidades). Somam-se aos módulos anteriores: Financeiro em centavos inteiros com separação estrita `office` vs `client_funds`, geração automática de Recibos PDF cifrados no cofre e exportação CSV/XLSX (`xlsxLite`), Relatórios gerenciais exportáveis (PDF, CSV, XLSX) e Motor de Automações Locais com idempotência e modo *dry-run*.
 
 ---
 

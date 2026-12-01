@@ -82,6 +82,15 @@ import type {
   ImportBatchSummaryDto as ProductivityImportBatchDto,
   TrelloPreviewDto,
 } from '@shared/schemas/productivity';
+import type {
+  AutomationRuleDto,
+  AutomationRunDto,
+  FeeContractDto,
+  FinanceSummaryDto,
+  FinancialEntryDto,
+  PaymentDto,
+  ReportDataDto,
+} from '@shared/schemas/finance';
 import type { DeadlineCalculationResult } from '@core/deadlines/calculator';
 
 const api = {
@@ -114,7 +123,7 @@ const api = {
       ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_SELECT_PRODUCTIVITY_FILE, { kind }),
     selectSaveFile: (
       defaultName: string,
-      ext: 'docx' | 'pdf',
+      ext: 'docx' | 'pdf' | 'csv' | 'xlsx',
     ): Promise<IpcResponse<string | null>> =>
       ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_SELECT_SAVE_FILE, { defaultName, ext }),
   },
@@ -909,6 +918,127 @@ const api = {
       ipcRenderer.invoke(IPC_CHANNELS.IMPORTERS_CLIENTS_APPLY, input),
     undoBatch: (batchId: string): Promise<IpcResponse<ProductivityImportBatchDto>> =>
       ipcRenderer.invoke(IPC_CHANNELS.IMPORTERS_UNDO_BATCH, { batchId }),
+  },
+  finance: {
+    getSummary: (): Promise<IpcResponse<FinanceSummaryDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FINANCE_SUMMARY),
+    listContracts: (filters?: {
+      clientId?: string;
+      ownershipType?: string;
+      status?: string;
+    }): Promise<IpcResponse<FeeContractDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FINANCE_CONTRACTS_LIST, filters ?? {}),
+    createContract: (input: {
+      clientId: string;
+      caseId?: string | null;
+      title: string;
+      feeType?: FeeContractDto['feeType'];
+      ownershipType?: FeeContractDto['ownershipType'];
+      totalAmountCents: number;
+      installmentsCount?: number;
+      firstDueDate: string;
+      notes?: string;
+    }): Promise<IpcResponse<FeeContractDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FINANCE_CONTRACTS_CREATE, input),
+    listEntries: (filters?: {
+      clientId?: string;
+      ownershipType?: string;
+      entryKind?: string;
+      status?: string;
+    }): Promise<IpcResponse<FinancialEntryDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FINANCE_ENTRIES_LIST, filters ?? {}),
+    createEntry: (input: {
+      clientId?: string | null;
+      caseId?: string | null;
+      entryKind: FinancialEntryDto['entryKind'];
+      ownershipType?: FinancialEntryDto['ownershipType'];
+      category?: string;
+      description: string;
+      amountCents: number;
+      dueDate: string;
+      settledImmediately?: boolean;
+    }): Promise<IpcResponse<FinancialEntryDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FINANCE_ENTRIES_CREATE, input),
+    cancelEntry: (entryId: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FINANCE_ENTRIES_CANCEL, { entryId }),
+    listPayments: (): Promise<IpcResponse<PaymentDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FINANCE_PAYMENTS_LIST),
+    recordPayment: (input: {
+      installmentId?: string;
+      financialEntryId?: string;
+      amountCents: number;
+      paidAt?: string;
+      paymentMethod?: PaymentDto['paymentMethod'];
+      notes?: string;
+      exportReceiptPath?: string;
+    }): Promise<IpcResponse<PaymentDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FINANCE_PAYMENTS_RECORD, input),
+    exportLedger: (input: {
+      format: 'csv' | 'xlsx';
+      targetPath: string;
+      ownershipType?: 'all' | 'office' | 'client_funds';
+    }): Promise<IpcResponse<string>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FINANCE_EXPORT_LEDGER, input),
+    exportReceipt: (input: {
+      paymentId: string;
+      targetPath: string;
+    }): Promise<IpcResponse<string>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FINANCE_EXPORT_RECEIPT, input),
+  },
+  reports: {
+    generate: (input: {
+      kind: ReportDataDto['kind'];
+      dateFrom?: string;
+      dateTo?: string;
+      legalAreaId?: string;
+      clientId?: string;
+      status?: string;
+    }): Promise<IpcResponse<ReportDataDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REPORTS_GENERATE, input),
+    export: (input: {
+      kind: ReportDataDto['kind'];
+      format: 'pdf' | 'csv' | 'xlsx';
+      targetPath: string;
+      dateFrom?: string;
+      dateTo?: string;
+      legalAreaId?: string;
+      clientId?: string;
+      status?: string;
+    }): Promise<IpcResponse<string>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REPORTS_EXPORT, input),
+  },
+  automations: {
+    listRules: (): Promise<IpcResponse<AutomationRuleDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AUTOMATIONS_LIST),
+    createRule: (input: {
+      name: string;
+      description?: string;
+      triggerEvent: AutomationRuleDto['triggerEvent'];
+      conditions: AutomationRuleDto['conditions'];
+      actions: AutomationRuleDto['actions'];
+      isEnabled?: boolean;
+      testMode?: boolean;
+    }): Promise<IpcResponse<AutomationRuleDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AUTOMATIONS_CREATE, input),
+    updateRule: (input: {
+      id: string;
+      name?: string;
+      description?: string;
+      isEnabled?: boolean;
+      testMode?: boolean;
+      conditions?: AutomationRuleDto['conditions'];
+      actions?: AutomationRuleDto['actions'];
+    }): Promise<IpcResponse<AutomationRuleDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AUTOMATIONS_UPDATE, input),
+    deleteRule: (id: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AUTOMATIONS_DELETE, { id }),
+    testRule: (input: {
+      automationId: string;
+      samplePayload: Record<string, string | number | boolean | null>;
+    }): Promise<IpcResponse<AutomationRunDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AUTOMATIONS_TEST, input),
+    listRuns: (automationId?: string): Promise<IpcResponse<AutomationRunDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AUTOMATIONS_RUNS_LIST, { automationId }),
   },
 } as const;
 

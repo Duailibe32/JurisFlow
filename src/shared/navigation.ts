@@ -206,7 +206,7 @@ export const NAVIGATION_MODULES: readonly NavigationModule[] = [
     label: 'Financeiro',
     description: 'Honorários, parcelas, custas, recibos e fluxo de caixa em centavos.',
     plannedPhase: 7,
-    isReady: false,
+    isReady: true,
   },
   {
     id: 'reports',
@@ -214,7 +214,7 @@ export const NAVIGATION_MODULES: readonly NavigationModule[] = [
     label: 'Relatórios',
     description: 'Indicadores por área, prazos, produtividade e exportação PDF/Excel.',
     plannedPhase: 7,
-    isReady: false,
+    isReady: true,
   },
   {
     id: 'automations',
@@ -222,7 +222,7 @@ export const NAVIGATION_MODULES: readonly NavigationModule[] = [
     label: 'Automações',
     description: 'Gatilhos locais, condições, ações idempotentes e modo de teste.',
     plannedPhase: 7,
-    isReady: false,
+    isReady: true,
   },
   {
     id: 'vault',

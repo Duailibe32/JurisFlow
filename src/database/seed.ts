@@ -418,6 +418,32 @@ export function runDatabaseSeeds(
         );
       }
     }
+
+    // 9. Regras iniciais de Automações Locais (Fase 7 — desabilitadas e em test_mode por segurança)
+    const autoTable = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='automations'")
+      .get() as { name: string } | undefined;
+
+    if (autoTable) {
+      const insertAuto = sqlite.prepare(`
+        INSERT OR IGNORE INTO automations (
+          id, name, description, trigger_event, conditions_json, actions_json,
+          is_enabled, test_mode, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 0, 1, ?, ?)
+      `);
+      for (const rule of DEFAULT_AUTOMATION_RULES) {
+        insertAuto.run(
+          rule.id,
+          rule.name,
+          rule.description,
+          rule.triggerEvent,
+          JSON.stringify(rule.conditions),
+          JSON.stringify(rule.actions),
+          now,
+          now,
+        );
+      }
+    }
   });
 
   seedTx();
@@ -1043,5 +1069,63 @@ Emitido em {{today_date}}.`,
     legalAreaCode: 'consumidor',
     description: 'Cláusula padrão de hipossuficiência técnica/informacional nas relações de consumo.',
     bodyTemplate: `DA INVERSÃO DO ÔNUS DA PROVA: Caracterizada a relação de consumo entre {{client_name}} e {{opposing_party}}, presentes a verossimilhança das alegações e a hipossuficiência técnica do consumidor, requer a inversão do ônus da prova na forma do art. 6º, inciso VIII, do CDC.`,
+  },
+];
+
+const DEFAULT_AUTOMATION_RULES: Array<{
+  id: string;
+  name: string;
+  description: string;
+  triggerEvent: string;
+  conditions: Array<{ field: string; operator: string; value: string | number }>;
+  actions: Array<{ type: string; title: string; body: string; priority?: string }>;
+}> = [
+  {
+    id: 'auto-sys-01',
+    name: 'Checklist inicial para casos previdenciários',
+    description:
+      'Ao criar um caso na área Previdenciária, gera tarefa interna para conferência de CNIS e documentos básicos.',
+    triggerEvent: 'case.created',
+    conditions: [{ field: 'legalAreaCode', operator: 'eq', value: 'previdenciario' }],
+    actions: [
+      {
+        type: 'create_task',
+        title: 'Conferir CNIS e documentos básicos — {{title}}',
+        body: 'Automação local acionada ao criar o caso {{title}} ({{clientName}}).',
+        priority: 'high',
+      },
+    ],
+  },
+  {
+    id: 'auto-sys-02',
+    name: 'Alerta interno de conferência de prazo cadastrado',
+    description:
+      'Ao cadastrar novo prazo processual, registra notificação local lembrando conferência humana pelo advogado.',
+    triggerEvent: 'deadline.created',
+    conditions: [],
+    actions: [
+      {
+        type: 'create_notification',
+        title: 'Conferir cálculo preliminar: {{title}}',
+        body: 'Prazo cadastrado em {{clientName}} aguarda confirmação humana do advogado.',
+        priority: 'warning',
+      },
+    ],
+  },
+  {
+    id: 'auto-sys-03',
+    name: 'Tarefa de arquivamento de recibo após pagamento',
+    description:
+      'Ao registrar pagamento, cria tarefa local de conferência/arquivamento contábil do recibo.',
+    triggerEvent: 'payment.received',
+    conditions: [],
+    actions: [
+      {
+        type: 'create_task',
+        title: 'Arquivar recibo {{receiptNumber}} ({{amountBrl}})',
+        body: 'Pagamento registrado para {{clientName}}. Conferir prestação de contas e recibo PDF.',
+        priority: 'medium',
+      },
+    ],
   },
 ];

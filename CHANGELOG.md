@@ -4,6 +4,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ---
 
+## [0.7.0-phase7] - 2026-12-01
+
+### Adicionado (Fase 7 — Financeiro, Relatórios e Automações Locais)
+- Migration `0007_phase7_finance_and_automations`, schema Drizzle para 6 tabelas (`fee_contracts`, `installments`, `financial_entries`, `payments`, `automations`, `automation_runs`) e seed idempotente de **3 regras locais iniciais** (`auto-sys-01..03`) desabilitadas e em `test_mode = 1` por padrão.
+- Motor puro de cálculos em centavos ([calculations.ts](./src/core/finance/calculations.ts)) com distribuição exata de parcelas sem erro de ponto flutuante e exportação CSV UTF-8 BOM PT-BR (`;`).
+- Serviço e UI do **Financeiro** ([financeService.ts](./src/modules/financeService.ts), [FinancePage.tsx](./src/renderer/src/features/finance/FinancePage.tsx) e indicadores no [DashboardPage.tsx](./src/renderer/src/features/dashboard/DashboardPage.tsx)) com separação contábil estrita `office` vs `client_funds`, quitação gerando **Recibo PDF** cifrado no Cofre (`pdf-lib` + `@pdf-lib/fontkit`), rentabilidade por área e exportação do Livro-Caixa em CSV/XLSX (`xlsxLite`).
+- Serviço e UI de **Relatórios Gerenciais** ([reportsService.ts](./src/modules/reportsService.ts) e [ReportsPage.tsx](./src/renderer/src/features/reports/ReportsPage.tsx)) para Casos por Área, Prazos e Cumprimento, Financeiro (protegido por `finance:read`) e Produtividade, exportáveis em PDF, CSV e XLSX.
+- Motor e UI de **Automações Locais** ([engine.ts](./src/core/automations/engine.ts), [automationsService.ts](./src/modules/automationsService.ts) e [AutomationsPage.tsx](./src/renderer/src/features/automations/AutomationsPage.tsx)) restrito a ações internas seguras (`create_task`, `create_notification`, `add_card_comment`, `log_audit`), chave SHA-256 de **idempotência** e execução simulada *dry-run*.
+- Novos testes automatizados reais: [phase7Core.test.ts](./tests/unit/phase7Core.test.ts) (3 testes unitários) e [finance-reports-automations.test.ts](./tests/integration/finance-reports-automations.test.ts).
+
 ## [0.6.0-phase6] - 2026-11-30
 
 ### Adicionado (Fase 6 — Produtividade Jurídica)

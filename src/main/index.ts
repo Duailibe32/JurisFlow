@@ -38,6 +38,9 @@ import { TemplatesService } from '@modules/templatesService';
 import { SearchService } from '@modules/searchService';
 import { CommunicationsService } from '@modules/communicationsService';
 import { ImportersService } from '@modules/importersService';
+import { FinanceService } from '@modules/financeService';
+import { ReportsService } from '@modules/reportsService';
+import { AutomationsService } from '@modules/automationsService';
 import { TrayManager } from './trayManager';
 import { registerAllIpcHandlers } from './ipc/handlers';
 
@@ -108,6 +111,9 @@ function createServices() {
   const searchService = new SearchService();
   const communicationsService = new CommunicationsService(auditService);
   const importersService = new ImportersService(clientsService, auditService);
+  const financeService = new FinanceService(vaultService, auditService);
+  const reportsService = new ReportsService(financeService, auditService);
+  const automationsService = new AutomationsService(auditService);
 
   let reminderTicker: NodeJS.Timeout | null = null;
   const trayManager = new TrayManager({
@@ -195,6 +201,9 @@ function createServices() {
     searchService,
     communicationsService,
     importersService,
+    financeService,
+    reportsService,
+    automationsService,
     trayManager,
     dispatchNativeToast,
     onSessionUnlocked: () => {
@@ -323,6 +332,9 @@ if (!gotSingleInstanceLock) {
       searchService,
       communicationsService,
       importersService,
+      financeService,
+      reportsService,
+      automationsService,
       trayManager,
       dispatchNativeToast,
       onSessionUnlocked,
@@ -360,6 +372,9 @@ if (!gotSingleInstanceLock) {
         searchService,
         communicationsService,
         importersService,
+        financeService,
+        reportsService,
+        automationsService,
         configStore,
         onSessionUnlocked,
         onSessionLocked,
@@ -434,7 +449,10 @@ if (!gotSingleInstanceLock) {
             : await dialog.showOpenDialog(opts);
           return result.canceled ? null : (result.filePaths[0] ?? null);
         },
-        selectSaveFile: async (defaultName: string, ext: 'docx' | 'pdf') => {
+        selectSaveFile: async (
+          defaultName: string,
+          ext: 'docx' | 'pdf' | 'csv' | 'xlsx',
+        ) => {
           const opts: Electron.SaveDialogOptions = {
             defaultPath: `${defaultName}.${ext}`,
             title: `Exportar arquivo ${ext.toUpperCase()}`,
