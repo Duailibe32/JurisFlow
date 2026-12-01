@@ -13,7 +13,9 @@ export async function runOcrExtraction(
     process.env['ELECTRON_RUN_AS_NODE'] !== '1';
 
   if (isElectronMain) {
-    const workerPath = path.join(__dirname, 'ocr.worker.js');
+    const rawWorkerPath = path.join(__dirname, 'ocr.worker.js');
+    const unpackedWorkerPath = rawWorkerPath.replace(/app\.asar([\\/])/i, 'app.asar.unpacked$1');
+    const workerPath = fs.existsSync(unpackedWorkerPath) ? unpackedWorkerPath : rawWorkerPath;
     if (fs.existsSync(workerPath)) {
       try {
         const electron = await import('electron');

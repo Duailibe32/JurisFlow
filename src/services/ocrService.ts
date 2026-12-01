@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -24,16 +25,27 @@ export interface TextExtractionResult {
   processingMs: number;
 }
 
+function toUnpackedAsarPath(targetPath: string): string {
+  const unpacked = targetPath.replace(/app\.asar([\\/])/i, 'app.asar.unpacked$1');
+  return fs.existsSync(unpacked) ? unpacked : targetPath;
+}
+
 function resolvePorLangPath(): string {
   try {
     const porPkg = require('@tesseract.js-data/por') as { langPath: string };
     if (porPkg?.langPath) {
-      return porPkg.langPath;
+      return toUnpackedAsarPath(porPkg.langPath);
     }
   } catch {
     // Fallback para resources/tessdata empacotado
   }
-  return path.resolve(process.cwd(), 'resources', 'tessdata');
+  const resourcesBase =
+    typeof (process as { resourcesPath?: string }).resourcesPath === 'string'
+      ? path.join((process as { resourcesPath: string }).resourcesPath, 'tessdata')
+      : path.resolve(process.cwd(), 'resources', 'tessdata');
+  return fs.existsSync(resourcesBase)
+    ? resourcesBase
+    : path.resolve(process.cwd(), 'resources', 'tessdata');
 }
 
 export async function extractPdfTextPages(pdfBuffer: Buffer): Promise<{
@@ -42,7 +54,7 @@ export async function extractPdfTextPages(pdfBuffer: Buffer): Promise<{
   hasSearchableText: boolean;
 }> {
   const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
-  const workerFile = require.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs');
+  const workerFile = toUnpackedAsarPath(require.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs'));
   pdfjsLib.GlobalWorkerOptions.workerSrc = pathToFileURL(workerFile).href;
 
   const loadingTask = pdfjsLib.getDocument({

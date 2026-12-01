@@ -149,6 +149,25 @@
 
 ---
 
+## Fase 9 — Auditoria Final, Otimização & Entrega `v1.0.0` (01/12/2026)
+
+| Verificação / Comando | Resultado Real Observado |
+|---|---|
+| `npm run icon:generate` | Exit code `0` — gerados `resources/icons/jurisflow.ico` (`29.399 bytes`, 6 resoluções 16–256px) e `jurisflow-256.png`. |
+| `npm run dist:win` (`electron-builder --win nsis`) | Exit code `0` — gerado `release/JurisFlow-Setup-1.0.0-x64.exe` (`195.898.554 bytes`, SHA-256 `0D0B5DDE5FBFA53B2CBBBBFFD5D3107DC79594AB55AAE8CB537DB736B9031B71`) e `release/win-unpacked/JurisFlow.exe` (`250.417.152 bytes`) com `app.asar.unpacked` verificado. |
+| `npm run typecheck` | Exit code `0` (`tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json`). |
+| `npm run lint` | Exit code `0` (ESLint 10, 0 erros e 0 warnings). |
+| `npm run test` (`node scripts/run-vitest.mjs run`) | Exit code `0` — **20/20 arquivos passaram, 44/44 testes passaram** (`5.02s`), cobrindo toda a matriz automatizada (Fases 1–8 + `upgrade-and-packaging-audit.test.ts` Teste #27 de upgrade v0.5->v1.0.0 com preservação de dados e auditoria estática/XSS/RBAC/NSIS). |
+| `npm run build` (`electron-vite build`) | Exit code `0` — Main (`out/main/index.js` `712.71 kB`), Preload (`out/preload/index.cjs` `26.44 kB`), Renderer otimizado (`index` `232.09 kB`, `vendor-react` `634.76 kB`, `vendor-dnd` `120.08 kB`, `vendor-icons` `51.10 kB`, 24 módulos *lazy-loaded*). |
+| `npm run test:e2e` (`playwright test`) | Exit code `0` — **1/1 teste E2E Electron passou** (`5.1s` / `5.6s` total). |
+| `npm audit --omit=dev` | Exit code `0` — **0 vulnerabilidades** em dependências de produção (`found 0 vulnerabilities`). |
+
+### Observações Honestamente Registradas
+- **Teste #28 (`TEST_PLAN.md`):** A configuração de geração/desempacotamento NSIS (`release/JurisFlow-Setup-1.0.0-x64.exe`, `deleteAppDataOnUninstall: false`, `perMachine: false`, `oneClick: false`) foi executada e verificada em disco; a execução gráfica interativa de instalar/desinstalar no Windows do usuário final segue documentada como checklist assistido em [INSTALLATION.md](./INSTALLATION.md), sem simulação enganosa.
+- **Assinatura de código:** Como registrado honestamente nos logs do `electron-builder` (`signing is skipped`), o `.exe` não possui certificado digital comercial EV/OV anexado.
+
+---
+
 ## Template para Próximas Fases
 ```markdown
 ## Fase X — <Nome> (DD/MM/AAAA)

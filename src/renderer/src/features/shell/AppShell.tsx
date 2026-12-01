@@ -653,7 +653,7 @@ export function AppShell({
         </div>
         <div className="flex items-center gap-3">
           <span>Tema: {status.theme}</span>
-          <span>v{status.appVersion} • Fase 8</span>
+          <span>v{status.appVersion} • Local-First</span>
         </div>
       </footer>
 

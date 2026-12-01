@@ -1,0 +1,48 @@
+appId: br.com.jurisflow.desktop
+productName: JurisFlow
+copyright: JurisFlow — Intelligent Legal Workspace
+
+directories:
+  output: release
+  buildResources: resources
+
+files:
+  - out/**/*
+  - package.json
+  - "!src/**"
+  - "!tests/**"
+  - "!*.md"
+
+asar: true
+asarUnpack:
+  - node_modules/better-sqlite3-multiple-ciphers/**/*
+  - node_modules/sharp/**/*
+  - node_modules/@img/**/*
+  - node_modules/tesseract.js/**/*
+  - node_modules/tesseract.js-core/**/*
+  - node_modules/@tesseract.js-data/**/*
+  - node_modules/pdfjs-dist/legacy/build/**/*
+  - out/main/ocr.worker.js
+
+extraResources:
+  - from: resources/icons
+    to: icons
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: resources/icons/jurisflow.ico
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  perMachine: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: JurisFlow
+  deleteAppDataOnUninstall: false
+  installerIcon: resources/icons/jurisflow.ico
+  uninstallerIcon: resources/icons/jurisflow.ico
+  artifactName: "JurisFlow-Setup-${version}-x64.${ext}"

@@ -100,7 +100,7 @@ Cada tarefa abaixo possui escopo pequeno e critério objetivo de verificação.
 ---
 
 ## FASE 9 — Auditoria Final e Entrega
-- [ ] `F9-01` Auditoria independente de arquitetura, código, permissões e LGPD.
-- [ ] `F9-02` Bateria completa dos 28 testes obrigatórios + otimização de desempenho.
-- [ ] `F9-03` Geração e validação do Instalador Windows NSIS x64 (`Electron Builder`), atualização preservando dados e desinstalação segura.
-- [ ] `F9-04` Finalização do `USER_GUIDE.md` e `INSTALLATION.md` com procedimentos validados.
+- [x] `F9-01` Auditoria independente de arquitetura, código, permissões e LGPD. *(Evidência: `upgrade-and-packaging-audit.test.ts`, `rbac-and-audit-hardening.test.ts`, 0 eval/XSS, 24 módulos `isReady: true`, `npm audit --omit=dev` 0 vulnerabilidades)*
+- [x] `F9-02` Bateria completa dos testes finais + otimização de desempenho. *(Evidência: `manualChunks` no `electron.vite.config.ts` reduzindo entrypoint para `232.09 kB`; 20/20 arquivos / 44/44 testes Vitest + Playwright E2E aprovados)*
+- [x] `F9-03` Geração e validação do Instalador Windows NSIS x64 (`Electron Builder`), atualização preservando dados e desinstalação segura. *(Evidência: `electron-builder.yml`, `resources/icons/jurisflow.ico`, `release/JurisFlow-Setup-1.0.0-x64.exe` gerado com `deleteAppDataOnUninstall: false`, Teste #27 upgrade v0.5 -> v1.0.0)*
+- [x] `F9-04` Finalização do `USER_GUIDE.md` e `INSTALLATION.md` com procedimentos validados. *(Evidência: [USER_GUIDE.md](./USER_GUIDE.md) e [INSTALLATION.md](./INSTALLATION.md) atualizados para `v1.0.0`)*

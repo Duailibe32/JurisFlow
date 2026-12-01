@@ -143,3 +143,15 @@ Todas as escolhas tecnológicas relevantes e bibliotecas adicionais adotadas no 
   2. Armazenar credenciais na tabela `integrations` cifradas com AES-256-GCM (DEK) envolvendo payload protegido por Windows DPAPI (`safeStorage`) quando disponível, nunca retornando chaves em texto claro via IPC nem registrando-as em `audit_logs`.
   3. Exigir estado global habilitado (`enabled: true`), verificação de vínculo por documento em `document_links`, duplo consentimento para nuvem (`allowExternalCloud` + `externalConsentConfirmed`) e envolver todo trecho RAG em `<DOCUMENTO_NAO_CONFIAVEL>` com neutralização de tags e varredura em [promptInjection.ts](./src/core/ai/promptInjection.ts).
 - **Consequências:** Desabilitação total verificável com zero tráfego de rede, zero novas vulnerabilidades de dependência e rastreabilidade completa de citações e alertas em `ai_requests`.
+
+---
+
+## ADR-020: Empacotamento NSIS x64 Preservar Dados (`deleteAppDataOnUninstall: false`), Unpack Nativo ASAR e Code-Splitting de Vendors (01/12/2026 — Fase 9 / v1.0.0)
+
+- **Status:** Aceita e Implementada na Fase 9 (`v1.0.0`).
+- **Contexto:** A distribuição profissional Windows precisa rodar com banco criptografado SQLCipher, OCR offline (`tesseract.js` em `UtilityProcess`) e PDF.js dentro de pacote empacotado, protegendo dados de clientes em atualizações e desinstalações.
+- **Decisão:**
+  1. Configurar [electron-builder.yml](./electron-builder.yml) com `perMachine: false`, `oneClick: false`, `deleteAppDataOnUninstall: false`, e `asarUnpack` explícito para `better-sqlite3-multiple-ciphers`, `sharp`, `@img`, `tesseract.js`, `tesseract.js-core`, `@tesseract.js-data`, `pdfjs-dist/legacy/build` e `out/main/ocr.worker.js`.
+  2. Normalizar caminhos `app.asar` -> `app.asar.unpacked` em [ocrRunner.ts](./src/services/ocrRunner.ts) e [ocrService.ts](./src/services/ocrService.ts).
+  3. Separar `vendor-react`, `vendor-dnd` e `vendor-icons` via `manualChunks` em [electron.vite.config.ts](./electron.vite.config.ts).
+- **Consequências:** Instalador `JurisFlow-Setup-1.0.0-x64.exe` funcional gerado offline com zero vulnerabilidades em produção, bundle inicial enxuto (`232.09 kB`) e dados jurídicos preservados entre versões.

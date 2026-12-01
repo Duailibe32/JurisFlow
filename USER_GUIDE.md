@@ -1,57 +1,56 @@
-# USER_GUIDE.md — Manual do Usuário (Versão de Referência — Fase 0)
+# USER_GUIDE.md — Manual do Usuário (`JurisFlow v1.0.0`)
 
-> [!NOTE]
-> Este guia descreve o fluxo planejado do **JurisFlow — Intelligent Legal Workspace** na Fase 0. À medida que cada fase for entregue, telas reais, atalhos finais e observações práticas serão atualizados aqui.
+> **Seu escritório. Seus processos. Tudo sob controle.**
 
 ---
 
 ## 1. Conceitos Fundamentais
 
-O JurisFlow organiza o escritório seguindo a realidade jurídica em três níveis claros:
-1. **Cliente:** pessoa física ou jurídica cadastrada uma única vez (com CPF/CNPJ validado). Um mesmo cliente pode ter ações em Direito Previdenciário, Direito do Consumidor ou outras áreas simultaneamente.
-2. **Caso Jurídico:** a demanda concreta do cliente (ex.: *Aposentadoria por Idade* ou *Cobrança Indevida*), que já existe desde o primeiro atendimento, mesmo antes do protocolo judicial.
-3. **Processo:** o processo judicial (número CNJ) ou administrativo vinculado ao caso.
+O **JurisFlow** funciona **100% offline / local-first** no Windows 10/11 (x64) e organiza a prática jurídica brasileira em três níveis conectados:
+1. **Cliente:** pessoa física ou jurídica cadastrada uma única vez (com validação matemática de CPF/CNPJ e alerta automático contra duplicidades e conflito de interesses).
+2. **Caso Jurídico:** a demanda concreta do cliente desde o primeiro atendimento (ex.: *Aposentadoria por Idade* ou *Cobrança Indevida*), mesmo antes do protocolo judicial.
+3. **Processo (Judicial ou Administrativo):** numeração CNJ (Resolução 65/2008) ou administrativa (INSS, PROCON, órgãos públicos), protocolo e movimentações.
 
 ---
 
-## 2. Primeiros Passos (Configuração Inicial)
+## 2. Configuração Inicial e Segurança
 
-Ao abrir o aplicativo pela primeira vez:
-1. Preencha os dados do advogado (Nome, OAB/UF, escritório, contatos, logotipo e cabeçalho).
-2. Escolha a pasta local onde ficarão guardados os documentos do escritório (recomenda-se manter fora de pastas sincronizadas como OneDrive para proteger o banco de dados).
-3. Crie sua **Senha de Acesso** e guarde em local seguro (impresso ou gerenciador offline) o seu **Kit de Recuperação Offline**, essencial caso precise restaurar um backup em outro computador.
+1. Ao abrir pela primeira vez, preencha o assistente de configuração: **Nome do advogado**, **OAB/UF**, **Nome do escritório**, telefone/WhatsApp, e-mail e áreas jurídicas ativas.
+2. Escolha a pasta local de dados (recomendado manter fora de pastas sincronizadas na nuvem como OneDrive para evitar travamento do SQLite criptografado).
+3. Defina sua **Senha Mestre** e **salve em local seguro o seu Kit de Recuperação Offline** (impresso ou em cofre offline). Ele é indispensável para recuperar dados ou restaurar backups em outro PC caso esqueça a senha.
+4. Opcionalmente ative o **Desbloqueio Rápido Windows (DPAPI)** em *Configurações -> Segurança & Sessão*.
 
----
-
-## 3. Fluxo Diário Recomendado
-
-### A. Recebeu documentos do cliente? Use a Triagem Inteligente (`Ctrl+Shift+D`)
-1. Arraste arquivos soltos (RG, CPF, procuração, declaração de hipossuficiência, CNIS, fotos, PDFs) direto do Windows Explorer para a **Central de Triagem**.
-2. O sistema calcula a assinatura digital do arquivo (evitando duplicatas), preserva o original intacto e executa leitura OCR local quando necessário.
-3. Na **Fila de Revisão**, confira a sugestão de tipo documental, cliente e nome padronizado.
-   - Se um documento mencionar mais de uma pessoa ou gerar dúvida, o JurisFlow **nunca vincula sozinho**: ele destaca o alerta para você decidir.
-4. Ao aprovar, o arquivo entra automaticamente na pasta lógica do cliente dentro da área jurídica correspondente (ex.: *Direito Previdenciário > Antônio Duailibe > Caso 001 > 01 — Documentos pessoais*) e atualiza o **Checklist de Documentos Faltantes**.
-
-### B. Precisa juntar tudo em um único PDF para protocolar?
-1. Abra a **Central de PDF / Montador de Dossiês** dentro do caso.
-2. Arraste e ordene os documentos (ex.: Procuração + Declaração de Hipossuficiência + RG/CPF + Comprovante de Residência).
-3. Se desejar, adicione capa, índice, numeração ou divida em volumes pelo limite de megabytes do tribunal.
-4. Clique em **Gerar Dossiê PDF**. Os documentos originais continuam intactos e você também pode clicar em **Exportar Pastas** para abrir tudo organizado no Windows Explorer.
-
-### C. Protocolou? Cadastre o Prazo e Deixe o JurisFlow Lembrar Você
-1. Ao registrar o protocolo ou uma nova intimação no processo, clique em **Novo Prazo**.
-2. Escolha o regime de contagem correto (CPC dias úteis, Penal dias corridos, CLT, Administrativo, Horas ou Data fixa) e informe o tribunal/calendário.
-3. Confira a memória de cálculo apresentada e clique em **Confirmar Prazo**.
-4. O JurisFlow exibirá lembretes automáticos na Bandeja do Windows e no painel **Meu Dia** conforme os avisos configurados (30, 15, 7, 3, 2, 1 dia antes e no dia).
-   - *Importante:* lembretes locais só são exibidos quando o computador está ligado; ao ligar o PC, eventuais alertas do período desligado são recuperados na Central de Notificações.
-
-### D. Acompanhamento Visual (Kanban estilo Trello)
-- Acompanhe todos os casos nas colunas do quadro (*Novo atendimento -> Aguardando documentação -> Elaboração -> Protocolado -> Cumprimento de prazo -> Finalizado*), alternando entre **Kanban**, **Lista**, **Tabela** e **Calendário**.
+### Atalhos Principais
+- `Ctrl + K`: Paleta de Comandos e **Busca Global instantânea (FTS5)** por clientes, casos, processos, prazos, modelos e **texto OCR de documentos** (sem diferenciação de acentos).
+- `Ctrl + Shift + D`: Abrir **Triagem Inteligente**.
+- `Ctrl + B`: Recolher/expandir barra lateral.
+- `Ctrl + L`: Bloquear o cofre imediatamente (ou aguardar o bloqueio automático por inatividade).
 
 ---
 
-## 4. Segurança e Backup
+## 3. Guia Rápido dos 24 Módulos
 
-- Bloqueie o aplicativo com `Ctrl+L` ao sair da mesa.
-- Configure backups automáticos diários para um disco externo ou pasta dedicada em **Backup e Recuperação**.
-- Sempre valide periodicamente uma restauração de teste para garantir que seu Kit de Recuperação está acessível.
+### Fluxo Documental, Triagem e PDFs
+- **Caixa de Entrada & Triagem Inteligente (`Ctrl+Shift+D`):** arraste lotes de PDFs, imagens (`.png`, `.jpg`, `.tiff`, `.webp`), `.docx` ou `.txt`. O JurisFlow preserva os originais cifrados (`AES-256-GCM`), detecta duplicatas via SHA-256, executa OCR offline em português (`tesseract.js`) em processo isolado e envia documentos ambíguos ou com múltiplos titulares obrigatoriamente para **Revisão Humana**.
+- **Documentos & Cofre Digital:** navegue pela árvore *Área Jurídica -> Cliente -> Caso -> Subpastas `01` a `10`*, visualize PDFs localmente, gere **Dossiês PDF** (com capa, índice, numeração, divisão automática por MB e pacote ZIP), aplique **Tarja Definitiva Verificada** (rasterização + verificação de zero texto residual) e exporte pastas para o Windows Explorer.
+
+### Gestão Jurídica, Prazos e Agenda
+- **Dashboard Executivo & Meu Dia:** acompanhe indicadores reais do banco (clientes, processos, prazos, audiências, backup, pendências e saldos financeiros), personalizando os widgets visíveis.
+- **Clientes, Atendimentos, Casos, Processos, Kanban & Tarefas:** controle quadros Kanban estilo Trello (arraste entre colunas, crie etiquetas e checklists), registre **Atendimentos** com retorno sincronizado à Agenda e anexo de áudio **estritamente opt-in** mediante termo de consentimento.
+- **Agenda, Central de Prazos & Audiências:** utilize a calculadora multi-regime (`CPC Dias Úteis`, `Penal`, `CLT`, `Administrativo`, `Horas`, `Data Fixa`, `Personalizado`) com memória passo a passo, alerta automático **Preliminar** sem calendário homologado e **confirmação humana obrigatória** pelo advogado. Alertas são disparados localmente via Bandeja Windows (`Tray`) e recuperados ao religar o computador.
+
+### Produtividade, Financeiro, Automações e IA
+- **Petições e Modelos:** utilize os **14 modelos editáveis** e **4 blocos reutilizáveis**, importe arquivos `.docx` (`{{variavel}}`), confira campos sinalizados como `[CAMPO FALTANTE: ...]` pelo **Verificador de Consistência** e exporte em `.docx` ou `.pdf`.
+- **Comunicação Assistida:** prepare mensagens por modelo e abra diretamente via link oficial (`https://wa.me/...` ou `mailto:`), confirmando o envio manualmente no histórico (zero automação clandestina).
+- **Importadores (`Configurações -> Importações`):** importe quadros do Trello (JSON/CSV) com pré-visualização, deduplicação e botão **Desfazer (Undo)**, além de planilhas de clientes (CSV/XLSX).
+- **Financeiro & Relatórios:** controle honorários parcelados e lançamentos em centavos inteiros separando rigorosamente **Escritório (`office`)** e **Valores de Clientes (`client_funds`)**, gere **Recibos PDF** cifrados no Cofre e exporte Livro-Caixa e Relatórios em **PDF, CSV e XLSX**.
+- **Automações Locais:** crie ou habilite regras internas (criação de tarefa/notificação) com chave de **idempotência** e simulação prévia em **Modo de Teste (Dry-Run)**, sem disparos externos.
+- **Assistente Jurídico (IA Opcional):** desabilitado por padrão; permite conectar **Ollama local** ou **Gemini/OpenAI/Claude** sob consentimento explícito por envio, com recuperação RAG por página/arquivo e proteção anti-*Prompt Injection*.
+
+---
+
+## 4. Backup e Recuperação Segura
+
+1. Em **Backup e Recuperação**, gere cópias completas `.jfbackup` (SQLCipher + Cofre + Configurações + Manifesto SHA-256 cifrado em AES-256-GCM) para um disco externo ou pasta dedicada.
+2. Utilize **Validar Backup (Dry-Run)** periodicamente para checar a integridade antes de precisar restaurar.
+3. Para restaurar em uma nova instalação ou pasta limpa, utilize sua **Senha Mestre** ou seu **Kit de Recuperação Offline**.

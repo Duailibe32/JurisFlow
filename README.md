@@ -8,12 +8,12 @@ Aplicação desktop profissional para **Windows 10 e Windows 11 (64 bits)** volt
 
 ## Status Atual do Projeto
 
-- **Fase Atual:** Fase 8 — Inteligência Artificial Avançada (concluída)
-- **Versão Atual:** `0.8.0-phase8`
-- **Próximo Marco:** Aprovação para iniciar a **Fase 9 — Auditoria Final, Bateria Completa e Instalador Windows NSIS**
+- **Fase Atual:** Fase 9 — Auditoria Final & Entrega concluída (`v1.0.0`)
+- **Versão Atual:** `1.0.0` (Produção Local-First Windows x64)
+- **Artefato Instalador:** `release/JurisFlow-Setup-1.0.0-x64.exe` (`electron-builder` NSIS x64, `deleteAppDataOnUninstall: false`)
 
 > [!IMPORTANT]
-> A **Fase 8 (Inteligência Artificial Avançada — Opcional/Opt-in)** está concluída e validada (`typecheck`, `lint`, `vitest` com 19/19 arquivos e 42/42 testes passando, `electron-vite build`, Playwright Electron E2E e `npm audit --omit=dev` com 0 vulnerabilidades). Implementados: camada agnóstica (`OllamaAdapter`, `GeminiAdapter`, `OpenAiAdapter`, `AnthropicAdapter`) com chaves cifradas (`safeStorage` + AES-256-GCM), desabilitação total garantida por padrão, RAG local com citações de arquivo e página, isolamento por caso, consentimento explícito por envio para nuvem e proteção/testes adversariais contra *Prompt Injection*.
+> Todos os **24 módulos planejados (Fases 1 a 9)** encontram-se concluídos, auditados e validados (`typecheck`, `lint`, `vitest` 20/20 arquivos e 44/44 testes passando, `electron-vite build`, Playwright Electron E2E, `npm audit --omit=dev` 0 vulnerabilidades e geração real do instalador NSIS x64 `JurisFlow-Setup-1.0.0-x64.exe`). Consulte [USER_GUIDE.md](./USER_GUIDE.md) para uso diário e [INSTALLATION.md](./INSTALLATION.md) para instalação e hash SHA-256.
 
 ---
 

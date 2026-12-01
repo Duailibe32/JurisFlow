@@ -4,6 +4,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ---
 
+## [1.0.0] - 2026-12-01
+
+### Adicionado e Consolidado (Fase 9 — Auditoria Final, Otimização e Instalador Windows NSIS)
+- Empacotamento Windows x64 completo via `electron-builder` ([electron-builder.yml](./electron-builder.yml), versão `1.0.0` em [package.json](./package.json)) com geração do instalador **NSIS** `release/JurisFlow-Setup-1.0.0-x64.exe` (`oneClick: false`, `perMachine: false`, `deleteAppDataOnUninstall: false`).
+- Geração programática do ícone multi-resolução Windows [jurisflow.ico](./resources/icons/jurisflow.ico) via [generate-icon.mjs](./scripts/generate-icon.mjs).
+- Resolução segura de caminhos desempacotados (`app.asar.unpacked`) para `ocr.worker.js`, `@tesseract.js-data/por` e `pdf.worker.mjs` em [ocrRunner.ts](./src/services/ocrRunner.ts) e [ocrService.ts](./src/services/ocrService.ts).
+- Otimização de bundle Renderer com `manualChunks` (`vendor-react`, `vendor-dnd`, `vendor-icons`) em [electron.vite.config.ts](./electron.vite.config.ts), reduzindo o chunk principal `index-*.js` para `232.09 kB`.
+- Suíte de auditoria independente e preservação de dados em upgrade v0.5 -> v1.0.0 em [upgrade-and-packaging-audit.test.ts](./tests/integration/upgrade-and-packaging-audit.test.ts).
+- Manuais operacionais completos para `v1.0.0` em [USER_GUIDE.md](./USER_GUIDE.md) e [INSTALLATION.md](./INSTALLATION.md).
+
 ## [0.8.0-phase8] - 2026-12-01
 
 ### Adicionado (Fase 8 — Inteligência Artificial Avançada Opcional / Opt-in)
