@@ -4,6 +4,7 @@ import sharp from 'sharp';
 
 const INSTALLER_DIR = path.resolve('resources', 'installer');
 const DOCS_IMAGES_DIR = path.resolve('docs', 'images');
+const APP_VERSION = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8')).version;
 
 function encodeBmp24(rgbBuffer, width, height) {
   const rowBytes = width * 3;
@@ -80,7 +81,7 @@ const SIDEBAR_INSTALL_SVG = `
   <line x1="28" y1="172" x2="136" y2="172" stroke="#D6B47A" stroke-opacity="0.35" stroke-width="1"/>
 
   <rect x="22" y="186" width="120" height="22" rx="11" fill="#1B324E" stroke="#D6B47A" stroke-opacity="0.6" stroke-width="1"/>
-  <text x="82" y="200.5" text-anchor="middle" fill="#F0D7A7" font-family="Segoe UI, Arial, sans-serif" font-size="9" font-weight="700">v1.1.0 • WINDOWS x64</text>
+  <text x="82" y="200.5" text-anchor="middle" fill="#F0D7A7" font-family="Segoe UI, Arial, sans-serif" font-size="9" font-weight="700">v${APP_VERSION} • WINDOWS x64</text>
 
   <g font-family="Segoe UI, Arial, sans-serif" font-size="9.2" fill="#CBD5E1" text-anchor="middle">
     <text x="82" y="232">Gestão Jurídica Local-First</text>
@@ -152,7 +153,7 @@ const HEADER_SVG = `
           fill="none" stroke="url(#goldH)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
   <text x="56" y="26" fill="#FFFFFF" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700">JurisFlow</text>
-  <text x="56" y="40" fill="#D6B47A" font-family="Segoe UI, Arial, sans-serif" font-size="8.5" font-weight="600">Setup v1.1.0 x64</text>
+  <text x="56" y="40" fill="#D6B47A" font-family="Segoe UI, Arial, sans-serif" font-size="8.5" font-weight="600">Setup v${APP_VERSION} x64</text>
 </svg>
 `;
 
@@ -193,7 +194,7 @@ const HERO_BANNER_SVG = `
   </g>
 
   <!-- Título e subtítulo -->
-  <text x="308" y="138" fill="#D6B47A" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" letter-spacing="3">WINDOWS 10 &amp; 11 (x64) • VERSÃO 1.1.0</text>
+  <text x="308" y="138" fill="#D6B47A" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" letter-spacing="3">WINDOWS 10 &amp; 11 (x64) • VERSÃO ${APP_VERSION}</text>
   <text x="308" y="202" fill="#FFFFFF" font-family="Segoe UI, Arial, sans-serif" font-size="60" font-weight="800" letter-spacing="1">JurisFlow</text>
   <text x="615" y="202" fill="#D6B47A" font-family="Segoe UI, Arial, sans-serif" font-size="28" font-weight="600">Intelligent Legal Workspace</text>
   <text x="308" y="246" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="400">Seu escritório. Seus processos. Tudo sob controle — 100% local-first e offline.</text>

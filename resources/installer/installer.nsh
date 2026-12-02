@@ -7,7 +7,7 @@
 !endif
 
 !macro customWelcomePage
-  !define MUI_WELCOMEPAGE_TITLE "Bem-vindo ao Instalador do JurisFlow v1.1.0"
+  !define MUI_WELCOMEPAGE_TITLE "Bem-vindo ao Instalador do JurisFlow v${VERSION}"
   !define MUI_WELCOMEPAGE_TEXT "Este assistente instalará o JurisFlow — Intelligent Legal Workspace no seu computador.$\r$\n$\r$\n• 24 módulos jurídicos completos 100% local-first$\r$\n• Banco SQLCipher e cofre criptografado (AES-256-GCM)$\r$\n• OCR offline em Português e Central de Dependências de IA$\r$\n$\r$\nClique em Avançar para continuar."
   !insertmacro MUI_PAGE_WELCOME
 !macroend
@@ -83,8 +83,8 @@
     !define MUI_FINISHPAGE_RUN_FUNCTION "StartApp"
     !define MUI_FINISHPAGE_RUN_TEXT "Abrir o JurisFlow agora"
   !endif
-  !define MUI_FINISHPAGE_TITLE "JurisFlow v1.1.0 instalado com sucesso"
-  !define MUI_FINISHPAGE_TEXT "O JurisFlow — Intelligent Legal Workspace v1.1.0 foi instalado no seu computador.$\r$\n$\r$\nAo abrir pela primeira vez, configure o escritório, defina sua Senha Mestre e guarde o Kit de Recuperação Offline em local seguro."
+  !define MUI_FINISHPAGE_TITLE "JurisFlow v${VERSION} instalado com sucesso"
+  !define MUI_FINISHPAGE_TEXT "O JurisFlow — Intelligent Legal Workspace v${VERSION} foi instalado no seu computador.$\r$\n$\r$\nAo abrir pela primeira vez, configure o escritório, defina sua Senha Mestre e guarde o Kit de Recuperação Offline em local seguro."
   !insertmacro MUI_PAGE_FINISH
 !macroend
 
