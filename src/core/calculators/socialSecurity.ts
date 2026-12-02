@@ -15,7 +15,7 @@ import {
   toDayNumber,
   type MonthKey,
 } from './common';
-import { IndexTable, MissingIndexCollector } from './indices';
+import { MissingIndexCollector, type IndexTable } from './indices';
 import {
   CalculationInputError,
   type AppliedRule,

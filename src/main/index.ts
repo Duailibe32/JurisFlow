@@ -52,6 +52,7 @@ import { AutomationsService } from '@modules/automationsService';
 import { AiAssistantService } from '@modules/aiAssistantService';
 import { AiRuntimeService } from '@services/aiRuntimeService';
 import { DatajudService } from '@modules/datajudService';
+import { CalculatorsService } from '@modules/calculatorsService';
 import { IntimationReaderService } from '@modules/intimationReaderService';
 import { TrayManager } from './trayManager';
 import { registerAllIpcHandlers } from './ipc/handlers';
@@ -147,6 +148,7 @@ function createServices() {
   const aiAssistantService = new AiAssistantService(auditService, dpapiProvider);
   const aiRuntimeService = new AiRuntimeService();
   const datajudService = new DatajudService(processesService, auditService);
+  const calculatorsService = new CalculatorsService(auditService);
   const intimationReaderService = new IntimationReaderService(auditService);
   const clientReportService = new ClientReportService(
     processesService,
@@ -290,6 +292,7 @@ function createServices() {
     aiAssistantService,
     aiRuntimeService,
     datajudService,
+    calculatorsService,
     intimationReaderService,
     clientReportService,
     brLookupService,
@@ -602,6 +605,7 @@ if (!gotSingleInstanceLock) {
       aiAssistantService,
       aiRuntimeService,
       datajudService,
+      calculatorsService,
       intimationReaderService,
       clientReportService,
       brLookupService,
@@ -653,6 +657,7 @@ if (!gotSingleInstanceLock) {
         aiAssistantService,
         aiRuntimeService,
         datajudService,
+        calculatorsService,
         intimationReaderService,
         clientReportService,
         brLookupService,

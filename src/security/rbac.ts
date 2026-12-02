@@ -28,6 +28,8 @@ export const SYSTEM_PERMISSIONS = [
   { code: 'finance:read', module: 'finance', description: 'Visualizar financeiro' },
   { code: 'finance:write', module: 'finance', description: 'Lançar honorários e pagamentos' },
   { code: 'backup:manage', module: 'backup', description: 'Executar e restaurar backups' },
+  { code: 'calculations:read', module: 'calculations', description: 'Consultar e exportar cálculos jurídicos' },
+  { code: 'calculations:write', module: 'calculations', description: 'Salvar cálculos jurídicos e atualizar índices' },
 ] as const;
 
 export type PermissionCode = (typeof SYSTEM_PERMISSIONS)[number]['code'];
@@ -69,6 +71,8 @@ export const ROLE_DEFINITIONS: Record<
       'deadlines:read',
       'deadlines:write',
       'finance:read',
+      'calculations:read',
+      'calculations:write',
     ],
   },
   intern: {
@@ -91,6 +95,8 @@ export const ROLE_DEFINITIONS: Record<
       'documents:read',
       'documents:write',
       'deadlines:read',
+      'calculations:read',
+      'calculations:write',
     ],
   },
   secretary: {
@@ -125,6 +131,8 @@ export const ROLE_DEFINITIONS: Record<
       'tasks:read',
       'finance:read',
       'finance:write',
+      'calculations:read',
+      'calculations:write',
     ],
   },
   viewer: {
@@ -141,6 +149,7 @@ export const ROLE_DEFINITIONS: Record<
       'tasks:read',
       'documents:read',
       'deadlines:read',
+      'calculations:read',
     ],
   },
 };

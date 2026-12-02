@@ -726,6 +726,53 @@ export class DocumentStudioService {
     return true;
   }
 
+  /**
+   * Gera um PDF a partir de um documento já montado (ex.: memória de cálculo), aplicando a identidade
+   * visual e o papel timbrado padrão do escritório (ou o informado). Não grava nada no cofre; a
+   * assinatura visual nunca é incluída por este caminho.
+   */
+  public async renderAstToPdf(
+    sqlite: Database.Database,
+    vaultRootPath: string,
+    dek: Buffer,
+    input: { title: string; ast: StudioDocumentAst; letterheadId?: string | null; clientId?: string | null; caseId?: string | null; processId?: string | null },
+  ): Promise<Buffer> {
+    const { variables, visualIdentity } = this.buildStudioVariables(sqlite, {
+      clientId: input.clientId ?? undefined,
+      caseId: input.caseId ?? undefined,
+      processId: input.processId ?? undefined,
+    });
+    const letterhead = this.resolveLetterheadForGeneration(sqlite, input.letterheadId ?? null, null, visualIdentity);
+    const pageConfig: StudioPageConfig = {
+      ...DEFAULT_STUDIO_PAGE_CONFIG,
+      fontFamily: visualIdentity?.fontFamily || 'Calibri',
+      fontSizePt: 9.5,
+      lineHeight: 1.25,
+      marginsMm: { top: 28, right: 14, bottom: 22, left: 16 },
+      headerText: visualIdentity?.headerText || '',
+      footerText: visualIdentity?.footerText || '',
+    };
+    const assetsById = this.loadAssetBinaryMap(
+      sqlite,
+      vaultRootPath,
+      dek,
+      this.collectRequiredAssetIds(input.ast, letterhead, visualIdentity),
+    );
+    return exportStudioPdf(
+      {
+        title: input.title,
+        ast: input.ast,
+        pageConfig,
+        letterhead,
+        visualIdentity,
+        resolvedVariables: variables,
+        authorizeVisualSignature: false,
+        assetsById,
+      },
+      'pdf',
+    );
+  }
+
   private loadAssetBinaryMap(
     sqlite: Database.Database,
     vaultRootPath: string,

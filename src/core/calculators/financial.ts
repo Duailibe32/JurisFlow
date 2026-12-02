@@ -9,7 +9,7 @@ import {
   roundFactor,
   toDayNumber,
 } from './common';
-import { INDEX_LABELS, IndexTable, MissingIndexCollector, type CorrectionIndexId } from './indices';
+import { INDEX_LABELS, MissingIndexCollector, type CorrectionIndexId, type IndexTable } from './indices';
 import {
   CalculationInputError,
   type AppliedRule,

@@ -79,6 +79,14 @@ import { BrLookupService } from '@modules/brLookupService';
 import type { CasesService } from '@modules/casesService';
 import type { ProcessesService } from '@modules/processesService';
 import { DatajudService } from '@modules/datajudService';
+import { CalculatorsService } from '@modules/calculatorsService';
+import {
+  calculationExportSchema,
+  calculationListSchema,
+  calculationRequestSchema,
+  calculationSaveSchema,
+  economicIndexUpdateSchema,
+} from '@shared/schemas/calculators';
 import type { KanbanService } from '@modules/kanbanService';
 import type { TasksService } from '@modules/tasksService';
 import type { DashboardService } from '@modules/dashboardService';
@@ -244,6 +252,7 @@ export interface MainIpcServices {
   aiAssistantService?: AiAssistantService;
   aiRuntimeService?: AiRuntimeService;
   datajudService?: DatajudService;
+  calculatorsService?: CalculatorsService;
   intimationReaderService?: IntimationReaderService;
   clientReportService?: ClientReportService;
   brLookupService?: BrLookupService;
@@ -280,6 +289,13 @@ export function createHandlersRegistry(services: MainIpcServices) {
       throw new AppError('UNAUTHORIZED', 'Banco de dados bloqueado.');
     }
     return conn;
+  }
+
+  let fallbackCalculators: CalculatorsService | null = null;
+  function calculators(): CalculatorsService {
+    if (services.calculatorsService) return services.calculatorsService;
+    fallbackCalculators ??= new CalculatorsService(services.auditService);
+    return fallbackCalculators;
   }
 
   function requireUserId(userId: string | null): string {
@@ -2717,6 +2733,82 @@ export function createHandlersRegistry(services: MainIpcServices) {
           dek?.fill(0);
         }
       },
+    }),
+    // === Calculadoras jurídicas ===
+    [IPC_CHANNELS.CALCULATIONS_COMPUTE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'calculations:read',
+      schema: calculationRequestSchema,
+      handler: ({ conn, input }) => calculators().compute(requireConn(conn).sqlite, input),
+    }),
+    [IPC_CHANNELS.CALCULATIONS_SAVE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'calculations:write',
+      schema: calculationSaveSchema,
+      handler: ({ conn, userId, input }) => calculators().save(requireConn(conn).sqlite, requireUserId(userId), input),
+    }),
+    [IPC_CHANNELS.CALCULATIONS_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'calculations:read',
+      schema: calculationListSchema,
+      handler: ({ conn, input }) => calculators().list(requireConn(conn).sqlite, input ?? { kind: 'all' }),
+    }),
+    [IPC_CHANNELS.CALCULATIONS_GET]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'calculations:read',
+      schema: z.object({ id: z.string().min(1).max(80) }),
+      handler: ({ conn, input }) => calculators().get(requireConn(conn).sqlite, input.id),
+    }),
+    [IPC_CHANNELS.CALCULATIONS_DELETE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'calculations:write',
+      schema: z.object({ id: z.string().min(1).max(80) }),
+      handler: ({ conn, userId, input }) => {
+        calculators().softDelete(requireConn(conn).sqlite, requireUserId(userId), input.id);
+        return { deleted: true };
+      },
+    }),
+    [IPC_CHANNELS.CALCULATIONS_RESTORE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'calculations:write',
+      schema: z.object({ id: z.string().min(1).max(80) }),
+      handler: ({ conn, userId, input }) => calculators().restore(requireConn(conn).sqlite, requireUserId(userId), input.id),
+    }),
+    [IPC_CHANNELS.CALCULATIONS_EXPORT]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'calculations:read',
+      schema: calculationExportSchema,
+      handler: async ({ conn, session, userId, input }) => {
+        const sqlite = requireConn(conn).sqlite;
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        assertSafeExportPath(input.targetPath, vaultRoot ? [vaultRoot] : []);
+        if (input.format !== 'pdf') {
+          return calculators().exportFile(sqlite, requireUserId(userId), input, null);
+        }
+        const studio = services.documentStudioService;
+        if (!studio || !vaultRoot) throw new AppError('UNAUTHORIZED', 'Cofre documental bloqueado.');
+        const dek = session.getDekCopy();
+        if (!dek) throw new AppError('UNAUTHORIZED', 'Cofre documental bloqueado.');
+        try {
+          return await calculators().exportFile(sqlite, requireUserId(userId), input, (pdfInput) =>
+            studio.renderAstToPdf(sqlite, vaultRoot, dek, pdfInput),
+          );
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.CALCULATIONS_INDICES_STATUS]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'calculations:read',
+      schema: emptySchema,
+      handler: ({ conn }) => calculators().indexStatus(requireConn(conn).sqlite),
+    }),
+    [IPC_CHANNELS.CALCULATIONS_INDICES_UPDATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'calculations:write',
+      schema: economicIndexUpdateSchema,
+      handler: ({ conn, userId }) => calculators().updateIndices(requireConn(conn).sqlite, requireUserId(userId)),
     }),
     [IPC_CHANNELS.INTIMATION_PARSE_TEXT]: defineSecureHandler({
       requireAuth: true,

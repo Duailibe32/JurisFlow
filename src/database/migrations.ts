@@ -1187,6 +1187,47 @@ export const PHASE1_MIGRATIONS: readonly MigrationDefinition[] = [
       );
     `,
   },
+  {
+    version: '0015',
+    name: 'v16_legal_calculators',
+    sql: `
+      -- Cálculos jurídicos salvos (trabalhista, financeiro, previdenciário) com entrada e memória de cálculo,
+      -- vinculáveis a cliente, caso e processo. Exclusão lógica por deleted_at.
+      CREATE TABLE IF NOT EXISTS legal_calculations (
+        id TEXT PRIMARY KEY NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('financial', 'labor', 'social_security')),
+        title TEXT NOT NULL,
+        input_json TEXT NOT NULL,
+        result_json TEXT NOT NULL,
+        total_cents INTEGER NOT NULL DEFAULT 0,
+        base_date TEXT NOT NULL,
+        indices_version TEXT NOT NULL,
+        client_id TEXT REFERENCES clients(id),
+        case_id TEXT REFERENCES legal_cases(id),
+        process_id TEXT REFERENCES processes(id),
+        notes TEXT NOT NULL DEFAULT '',
+        created_by TEXT REFERENCES users(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_legal_calculations_client ON legal_calculations(client_id);
+      CREATE INDEX IF NOT EXISTS idx_legal_calculations_case ON legal_calculations(case_id);
+      CREATE INDEX IF NOT EXISTS idx_legal_calculations_process ON legal_calculations(process_id);
+      CREATE INDEX IF NOT EXISTS idx_legal_calculations_updated ON legal_calculations(updated_at);
+
+      -- Atualizações de índices econômicos baixadas pelo usuário (com consentimento explícito).
+      -- A mais recente é combinada com a tabela embutida no aplicativo.
+      CREATE TABLE IF NOT EXISTS economic_index_updates (
+        id TEXT PRIMARY KEY NOT NULL,
+        version TEXT NOT NULL,
+        source TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        created_by TEXT REFERENCES users(id),
+        created_at TEXT NOT NULL
+      );
+    `,
+  },
 ];
 
 export interface MigrationRunResult {

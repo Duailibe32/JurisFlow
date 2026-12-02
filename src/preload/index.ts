@@ -42,6 +42,14 @@ import type {
   VisualIdentityDto,
 } from '@shared/schemas/studio';
 import type { StudioDocumentAst, StudioPageConfig } from '@shared/templates/studioDocument';
+import type {
+  CalculationRequestInput,
+  CalculationSaveInput,
+  EconomicIndexStatusDto,
+  LegalCalculationDto,
+  LegalCalculationSummaryDto,
+} from '@shared/schemas/calculators';
+import type { CalculationResult } from '@core/calculators/types';
 import type { LetterheadElement } from '@shared/templates/letterheadModel';
 import type { OfficeSettingsUpdate } from '@shared/schemas/office';
 import type {
@@ -336,6 +344,34 @@ const api = {
       ipcRenderer.invoke(IPC_CHANNELS.DATAJUD_CONFIG_SAVE, input),
     syncProcess: (input: DatajudSyncProcessInput): Promise<IpcResponse<DatajudSyncResultDto>> =>
       ipcRenderer.invoke(IPC_CHANNELS.DATAJUD_SYNC_PROCESS, input),
+  },
+  calculations: {
+    compute: (input: CalculationRequestInput): Promise<IpcResponse<CalculationResult>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CALCULATIONS_COMPUTE, input),
+    save: (input: CalculationSaveInput): Promise<IpcResponse<LegalCalculationDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CALCULATIONS_SAVE, input),
+    list: (filters?: {
+      kind?: 'all' | 'financial' | 'labor' | 'social_security';
+      clientId?: string;
+      caseId?: string;
+      processId?: string;
+      search?: string;
+    }): Promise<IpcResponse<LegalCalculationSummaryDto[]>> => ipcRenderer.invoke(IPC_CHANNELS.CALCULATIONS_LIST, filters),
+    get: (id: string): Promise<IpcResponse<LegalCalculationDto>> => ipcRenderer.invoke(IPC_CHANNELS.CALCULATIONS_GET, { id }),
+    delete: (id: string): Promise<IpcResponse<{ deleted: boolean }>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CALCULATIONS_DELETE, { id }),
+    restore: (id: string): Promise<IpcResponse<LegalCalculationDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CALCULATIONS_RESTORE, { id }),
+    export: (input: {
+      id: string;
+      format: 'pdf' | 'csv' | 'xlsx';
+      targetPath: string;
+      letterheadId?: string | null;
+    }): Promise<IpcResponse<string>> => ipcRenderer.invoke(IPC_CHANNELS.CALCULATIONS_EXPORT, input),
+    indicesStatus: (): Promise<IpcResponse<EconomicIndexStatusDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CALCULATIONS_INDICES_STATUS),
+    updateIndices: (consent: true): Promise<IpcResponse<EconomicIndexStatusDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CALCULATIONS_INDICES_UPDATE, { consent }),
   },
   kanban: {
     listBoards: (): Promise<IpcResponse<BoardSummaryDto[]>> =>
