@@ -1,20 +1,24 @@
-# Candidato Windows 1.3.0-rc.1 para uso pessoal
+# JurisFlow `1.3.0` Stable (Uso Pessoal) — Resumo Executivo de Liberação
 
-O candidato consolida as correções sem lançar uma versão comercial. O instalador é NSIS x64 por usuário, sem assinatura Authenticode e sem publicação. O código está no commit `21dbf1c`, na branch `codex/personal-release-fixes`.
+O produto foi estabilizado para **uso exclusivamente pessoal** na versão **`1.3.0`** (`electron-builder.yml` -> `release/v1.3.0/`, preservando integralmente o candidato `release/personal-1.3.0-rc.1/` e os instaladores anteriores `1.0.0`, `1.1.0` e `1.2.0`).
 
-- RBAC por perfil preservado. O candidato verifica a coerência dos vínculos documentais. ACL por caso permanece fora desta alteração.
-- Backups novos usam formato v2. O leitor continua reconhecendo v1. A restauração valida em diretório intermediário, e a instalação limpa pode adotar uma cópia por senha ou kit.
-- A migração 0011 adiciona o instante de vencimento em UTC aos novos prazos ou reconfirmados. Nenhuma base real foi migrada durante o desenvolvimento.
-- Alertas são persistidos em sessão ativa. A recuperação de atrasados ocorre no desbloqueio. Um toast solicitado não comprova leitura nem entrega pelo Windows.
-- PDFs escaneados sem camada utilizável de texto continuam sujeitos a revisão humana. O OCR local de imagens foi preservado.
-- IA externa envia o conteúdo explícito da solicitação com as instruções do tipo de análise. Dados do caso e documentos não são anexados automaticamente.
+- **Principais fechamentos pós-RC1 (`1.3.0-rc.1` → `1.3.0`):**
+  - **`N09` (Pendente eliminado):** Diário transacional atômico `vault-envelope.journal.json` gravado antes das transações SQLite em `recoverWithOfflineKey`, `changePassword`, `updateSecuritySettings`, `createTeamUser`, `updateTeamUser` e `resetTeamUserPassword`, com reconciliação automática pós-queda no próximo login/recuperação (`auth.envelope_reconciled`).
+  - **`N05` (Modelos DOCX):** Leitura de modelos do cofre passou a conferir `source_sha256` via `VaultService.readDecrypted(...)`.
+  - **`A03` (Reabertura explícita):** Criado `deadlinesService.reopenDeadline` + canal IPC `deadlines:reopen` exigindo justificativa, auditoria `deadlines.reopened`, reset de lembretes e nova confirmação humana obrigatória antes de ativar o prazo.
+  - **Homologação funcional e regressão (`tests/integration/personal-release-homologation.test.ts`):** Validados em banco SQLCipher sintético homônimos separados, bloqueio cruzado de vínculos e dossiês, lote idempotente, tarja de sigilo, ZIP/erro sem falso positivo, cálculo/jurisdição/reabertura de prazos, caixa de entrada de notificações (`in_app`), parcelamento/parcial/quitação/cancelamento financeiro e conciliação com Dashboard, matriz RBAC dos 6 perfis, isolamento N04 da IA em nuvem, DataJud sem data fabricada, erro explícito de FTS5 e restauração integral v2 (senha e Kit Offline) + v1 + rejeição não-destrutiva de backup corrompido + isolamento entre cofres.
 
-O candidato ainda exige instalação isolada e homologação dos fluxos de recuperação, documentos e alertas antes de adoção exclusiva para dados ou prazos reais. O diário de atualização entre credenciais no SQLite e envelope permanece pendente. O [registro de correções](FIX_TRACKER.md) classifica os 42 achados. A [bateria de testes](TEST_REPORT.md) identifica o que foi efetivamente executado.
+## Artefato Oficial `1.3.0` (Uso Pessoal)
 
-## Artefato
+- **Instalador Windows x64:** `release/v1.3.0/JurisFlow-Setup-1.3.0-x64.exe` (`195.139.199` bytes)
+  - **SHA-256:** `3d1c0323dcd160196f1fac8f6fc3bdeb5a908519054b6fd434c1596bd9973374`
+- **Executável Principal Desempacotado:** `release/v1.3.0/win-unpacked/JurisFlow.exe` (`250.417.152` bytes)
+  - **SHA-256:** `b23878d0aef37f629b9f3c5acd0abb949c20b4f3403fe4888d7e890963a3f8a6`
+- **Manifesto de Hashes:** `release/v1.3.0/SHA256SUMS.txt` (cobre Setup, `.blockmap`, `JurisFlow.exe` e `app.asar`).
 
-- Instalador local `release/personal-1.3.0-rc.1/JurisFlow-Setup-1.3.0-rc.1-x64.exe`, 195.221.339 bytes.
-- SHA-256 `0694d2d82b6bb4cb624dd87ac5081c7cf2495fcc08ca19518ba20fc0c8d0eb73`.
-- O manifesto `release/personal-1.3.0-rc.1/SHA256SUMS.txt` cobre instalador, mapa de blocos, executável e ASAR.
-- A validação do PE confirmou o aplicativo x64 e a ausência de assinatura. O stub NSIS é x86 e carrega o payload x64.
-- Para a primeira instalação, use uma conta Windows ou VM isolada e crie um escritório sintético. Para ensaiar recuperação, use uma pasta vazia separada e uma cópia de backup. O candidato não foi instalado sobre um escritório existente.
+## Limitações Explícitas Mantidas para Uso Pessoal
+
+1. **Recuperação entre máquinas distintas / VM Windows limpa sem Node.js:** O fluxo completo de criação, backup `.jfbackup` e restauração integral foi homologado com sucesso no ambiente Windows local em diretórios isolados, porém restauração em hardware diferente e execução do instalador em VM Windows virgem não foram executadas fisicamente.
+2. **Notificações em suspensão/retomada e PC desligado:** Lembretes perdidos enquanto o aplicativo ou o computador estão fechados/suspensos não disparam em segundo plano; são recuperados localmente na fila ao reabrir e desbloquear o cofre (`recoveredAfterRestart = true`). A entrega física de toasts nativos após ciclo de hibernação/suspensão do Windows não foi testada.
+3. **Sem assinatura Authenticode comercial:** Autorizada para uso pessoal (`REL-001`). O Windows Defender SmartScreen pode solicitar confirmação ("Mais informações -> Executar assim mesmo") em primeira execução.
+4. **PDFs puramente imagem sem camada de texto:** Sinalizados para revisão humana na triagem (OCR automático completo de imagens `.png`/`.jpg`/`.tif`/`.webp` preservado).

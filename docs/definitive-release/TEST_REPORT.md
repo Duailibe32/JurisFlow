@@ -1,19 +1,17 @@
-# Validação do candidato pessoal 1.3.0-rc.1
+# Validação Final da Versão Estável Pessoal `1.3.0`
 
-Somente bancos e documentos sintéticos foram usados. O código avaliado está no commit `21dbf1c`.
+Somente bancos e documentos sintéticos foram usados. Todos os resultados abaixo foram observados após as correções residuais (`N09`, `N05` em modelos e `A03` reabertura explícita) e empacotamento em `1.3.0`.
 
-| Verificação | Resultado observado |
+| Verificação | Resultado observado (`v1.3.0`) |
 | --- | --- |
-| TypeScript e ESLint | Código de saída 0 para ambos na rodada final. |
-| Snapshot de `git archive 21dbf1c` | O snapshot continha `VaultPage.tsx`. A tipagem Main/Node e renderer passou usando as dependências já instaladas na estação. |
-| Vitest | **88/88 testes em 38 arquivos**, em 14,25 s na rodada final. Inclui prazo com contagem interrompida, tarja em página inexistente, SQLCipher com chave incorreta, DataJud sem data, reenvio financeiro e recuperação por kit sem sessão. |
-| Playwright no Electron | **1/1** passou no build final em 5,6 s. O sandbox padrão bloqueou a abertura do Electron. A repetição usou o diretório temporário sintético do teste. Cobre configuração inicial, cadastro, backup e persistência após reabertura. |
-| Build | Main, preload e renderer gerados em `out/personal/`. |
-| NSIS e ASAR | Build do instalador concluído com código 0 usando Electron e cache local do NSIS após falha de DNS e restrição de execução do compilador no sandbox. ASAR com 12.710 entradas. Main idêntico ao build, CSP presente, sem marcadores de demonstração pesquisados e workers e módulos nativos esperados presentes. |
-| Módulos nativos do pacote | Carregados a partir do ASAR em modo Node do Electron 45.5.0, Node 24.22.3 e Chromium 156.0.8078.109. O módulo SQLCipher gravou um banco sintético cifrado e recusou a chave incorreta. O módulo Canvas produziu PNG. |
-| `npm audit --omit=dev` | **0 avisos** no retorno do cadastro público para as dependências de produção desta execução. |
-| `npm audit` | **11 avisos**, dez moderados e um alto, em ferramentas de desenvolvimento. Os grupos são `esbuild` via Drizzle Kit, `minimatch` via Electron Builder e `tar`. Nenhum downgrade forçado foi aplicado. |
+| TypeScript (`strict` + `noUncheckedIndexedAccess`) | Código de saída `0` (`tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json`). |
+| ESLint | Código de saída `0` (`0` erros, `0` warnings). |
+| Vitest | **93/93 testes aprovados em 39/39 arquivos** (`13,62s`). Inclui a nova suíte [personal-release-homologation.test.ts](../../tests/integration/personal-release-homologation.test.ts) (homônimos, bloqueio cruzado `N01`/`N03`, template SHA-256 `N05`, tarja `N07`, ZIP `REV-05`, lote `A08`, `A01`–`A12`, `NOT-01`, `REV-01` nos 6 perfis, `N09` queda pré e pós-commit SQLite, `N11`, `N04`, `REV-07`, restauração `v2` senha/kit e `v1` `N06`, corrupção não-destrutiva e cofres `A11`) e o benchmark `1.000+` registros (`seed=3492ms`, `dashboard=7ms`, `myDay=10ms`, `ftsSearch=3ms`). |
+| Playwright no Electron | **1/1** aprovado no build `1.3.0` (`7,5s` teste / `8,0s` total) cobrindo onboarding, IPC, cadastro, backup e persistência pós-reabertura. |
+| Build & Branding | `out/personal/main/index.js`, `out/personal/preload/index.cjs` e renderer (`PdfViewer` `798,96 kB` lazy) compilados em `1,05s` com CSP embutida em `out/personal/renderer/index.html`. |
+| NSIS & ASAR (`release/v1.3.0/`) | `JurisFlow-Setup-1.3.0-x64.exe` (`195.139.199` bytes, SHA-256 `3d1c0323dcd160196f1fac8f6fc3bdeb5a908519054b6fd434c1596bd9973374`). `app.asar` (`145.395.668` bytes) auditado com **12.710 entradas** e **0** vazamentos de `src/`, `tests/`, `docs/` ou código de demonstração. |
+| Módulos nativos no executável | Executado via `release/v1.3.0/win-unpacked/JurisFlow.exe` (`ELECTRON_RUN_AS_NODE=1`, Electron `45.5.0`, Node `24.22.3`): `better-sqlite3-multiple-ciphers` gravou SQLCipher e rejeitou chave errada (`wrongKeyRejected: true`, `rightKeyOk: true`); `sharp` gerou PNG (`pngBytes: 96`). |
+| `npm audit --omit=dev` | **0 avisos** nas **24 dependências diretas de produção**. |
+| `npm audit` (ferramentas dev) | **11 avisos** (10 moderados e 1 alto) restritos a ferramentas CLI de desenvolvimento fora do `app.asar`: `esbuild <=0.24.2` (`drizzle-kit`), `minimatch` (`electron-builder`) e `tar@7.5.24` (`node-gyp`/`electron-builder` após `npm audit fix` atualizar `electron-builder` para `26.18.1`). Nenhum `--force` aplicado para evitar regressão do compilador/ORM. |
 
-O Vitest reportou aviso sobre compatibilidade futura do carregamento da configuração Vite. O Electron emitiu aviso de depreciação de `safeStorage.isEncryptionAvailable`.
-
-Continuam pendentes o ciclo do instalador em Windows limpo, os seis perfis pelo aplicativo instalado, a entrega real de alertas em suspensão e retomada, uma fixture v1 de referência e a recuperação em outra máquina. Também faltam cenários dedicados de interrupção abrupta, falta de espaço, dois cofres no mesmo destino e concorrência financeira simultânea. O E2E existente não cobre esses cenários.
+Limitações físicas remanescentes documentadas transparentemente no [resumo de liberação](RELEASE_CANDIDATE_REPORT.md): restauração em outra máquina física, instalação completa em VM Windows limpa sem Node.js e disparo real de toasts durante suspensão/retomada do Windows.

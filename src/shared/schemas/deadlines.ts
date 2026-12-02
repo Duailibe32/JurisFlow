@@ -82,6 +82,15 @@ export const completeDeadlineSchema = z.object({
   notes: z.string().max(1000).optional(),
 });
 
+export const reopenDeadlineSchema = z.object({
+  deadlineId: z.string().min(1),
+  reason: z
+    .string()
+    .trim()
+    .min(3, 'Informe a justificativa para reabrir o prazo concluído ou cancelado.')
+    .max(500),
+});
+
 export const createCourtCalendarSchema = z.object({
   courtCode: z.string().trim().min(2).max(40),
   name: z.string().trim().min(3).max(160),

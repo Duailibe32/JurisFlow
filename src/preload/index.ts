@@ -623,6 +623,8 @@ const api = {
       notes?: string;
     }): Promise<IpcResponse<DeadlineDetailDto>> =>
       ipcRenderer.invoke(IPC_CHANNELS.DEADLINES_COMPLETE, input),
+    reopen: (input: { deadlineId: string; reason: string }): Promise<IpcResponse<DeadlineDetailDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DEADLINES_REOPEN, input),
     delete: (deadlineId: string): Promise<IpcResponse<boolean>> =>
       ipcRenderer.invoke(IPC_CHANNELS.DEADLINES_DELETE, { deadlineId }),
     listCalendars: (): Promise<IpcResponse<CourtCalendarDto[]>> =>

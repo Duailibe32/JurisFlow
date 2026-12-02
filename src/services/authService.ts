@@ -387,6 +387,74 @@ export class AuthService {
     }
   }
 
+  private findEnvelopeCredential(
+    envelope: VaultEnvelopeFile,
+    normalizedUsername: string,
+    password: string,
+  ):
+    | {
+        matched: true;
+        identity: {
+          userId: string;
+          username: string;
+          fullName: string;
+          oabDisplay: string;
+          roleCode: RoleCode;
+        };
+        passwordHash: string;
+        wrappedDek: VaultEnvelopeFile['wrappedDek'];
+      }
+    | {
+        matched: false;
+        reason: 'not_found' | 'inactive' | 'wrong_password';
+      } {
+    const isPrimary = !normalizedUsername || normalizedUsername === envelope.username.toLowerCase();
+    if (isPrimary) {
+      const valid = verifyPassword(password, envelope.passwordSalt, envelope.passwordHash);
+      if (!valid) {
+        return { matched: false, reason: 'wrong_password' };
+      }
+      return {
+        matched: true,
+        identity: {
+          userId: envelope.userId,
+          username: envelope.username,
+          fullName: envelope.fullName,
+          oabDisplay: envelope.oabDisplay,
+          roleCode: envelope.roleCode,
+        },
+        passwordHash: envelope.passwordHash,
+        wrappedDek: envelope.wrappedDek,
+      };
+    }
+
+    const matched = (envelope.additionalUsers ?? []).find(
+      (u) => u.username.toLowerCase() === normalizedUsername,
+    );
+    if (!matched) {
+      return { matched: false, reason: 'not_found' };
+    }
+    if (!matched.isActive) {
+      return { matched: false, reason: 'inactive' };
+    }
+    const valid = verifyPassword(password, matched.passwordSalt, matched.passwordHash);
+    if (!valid) {
+      return { matched: false, reason: 'wrong_password' };
+    }
+    return {
+      matched: true,
+      identity: {
+        userId: matched.userId,
+        username: matched.username,
+        fullName: matched.fullName,
+        oabDisplay: matched.oabDisplay,
+        roleCode: matched.roleCode,
+      },
+      passwordHash: matched.passwordHash,
+      wrappedDek: matched.wrappedDek,
+    };
+  }
+
   public loginWithPassword(password: string, username?: string): SystemStatusDto {
     this.assertNotBruteForceLocked();
 
@@ -404,66 +472,54 @@ export class AuthService {
     }
 
     const normalizedUsername = username?.trim().toLowerCase() ?? '';
-    const isPrimary = !normalizedUsername || normalizedUsername === envelope.username.toLowerCase();
+    const primaryAttempt = this.findEnvelopeCredential(envelope, normalizedUsername, password);
 
-    if (isPrimary) {
-      const valid = verifyPassword(password, envelope.passwordSalt, envelope.passwordHash);
-      if (!valid) {
-        this.recordFailedAuthAttempt();
-        throw new AppError('UNAUTHORIZED', 'Senha incorreta.');
-      }
+    let chosenAttempt = primaryAttempt.matched ? primaryAttempt : null;
+    let requireJournalPromotion = false;
 
-      const dek = unwrapDekWithSecret(envelope.wrappedDek, password);
-      try {
-        this.resetAuthFailures();
-        return this.openSessionWithDek(
-          cfg.vaultRootPath,
-          cfg.inactivityMinutes,
-          {
-            userId: envelope.userId,
-            username: envelope.username,
-            fullName: envelope.fullName,
-            oabDisplay: envelope.oabDisplay,
-            roleCode: envelope.roleCode,
-          },
-          dek,
-          'password',
+    if (!chosenAttempt) {
+      const journal = this.ctx.configStore.getVaultEnvelopeJournal(cfg.vaultRootPath);
+      if (journal?.nextEnvelope) {
+        const journalAttempt = this.findEnvelopeCredential(
+          journal.nextEnvelope,
+          normalizedUsername,
+          password,
         );
-      } finally {
-        dek.fill(0);
+        if (journalAttempt.matched) {
+          chosenAttempt = journalAttempt;
+          requireJournalPromotion = true;
+        }
       }
     }
 
-    const matched = (envelope.additionalUsers ?? []).find(
-      (u) => u.username.toLowerCase() === normalizedUsername,
-    );
-    if (!matched || !matched.isActive) {
+    if (!chosenAttempt) {
       this.recordFailedAuthAttempt();
-      throw new AppError('UNAUTHORIZED', 'Usuário não encontrado ou desativado.');
-    }
-
-    const valid = verifyPassword(password, matched.passwordSalt, matched.passwordHash);
-    if (!valid) {
-      this.recordFailedAuthAttempt();
+      if (!primaryAttempt.matched && (primaryAttempt.reason === 'not_found' || primaryAttempt.reason === 'inactive')) {
+        throw new AppError('UNAUTHORIZED', 'Usuário não encontrado ou desativado.');
+      }
       throw new AppError('UNAUTHORIZED', 'Senha incorreta.');
     }
 
-    const dek = unwrapDekWithSecret(matched.wrappedDek, password);
+    const dek = unwrapDekWithSecret(chosenAttempt.wrappedDek, password);
     try {
-      this.resetAuthFailures();
-      return this.openSessionWithDek(
+      const status = this.openSessionWithDek(
         cfg.vaultRootPath,
         cfg.inactivityMinutes,
-        {
-          userId: matched.userId,
-          username: matched.username,
-          fullName: matched.fullName,
-          oabDisplay: matched.oabDisplay,
-          roleCode: matched.roleCode,
-        },
+        chosenAttempt.identity,
         dek,
         'password',
+        {
+          expectedPasswordHash: chosenAttempt.passwordHash,
+          requireJournalPromotion,
+        },
       );
+      this.resetAuthFailures();
+      return status;
+    } catch (err) {
+      if (err instanceof AppError && err.code === 'UNAUTHORIZED') {
+        this.recordFailedAuthAttempt();
+      }
+      throw err;
     } finally {
       dek.fill(0);
     }
@@ -543,40 +599,54 @@ export class AuthService {
       try {
         runDatabaseMigrations(conn.sqlite, dbFilePath);
 
-        conn.sqlite
-          .prepare(
-            `UPDATE users
-             SET password_hash = ?, password_salt = ?, wrapped_dek = ?, updated_at = ?, last_login_at = ?
-             WHERE id = ?`,
-          )
-          .run(hashHex, saltHex, JSON.stringify(nextWrappedDek), now, now, envelope.userId);
+        const rec = this.reconcileEnvelopeJournalIfPresent(
+          conn.sqlite,
+          cfg.vaultRootPath,
+          envelope.userId,
+        );
+        const effectiveEnvelope = rec.activeEnvelope ?? envelope;
 
         const nextEnvelope: VaultEnvelopeFile = {
-          ...envelope,
+          ...effectiveEnvelope,
           passwordSalt: saltHex,
           passwordHash: hashHex,
           wrappedDek: nextWrappedDek,
           updatedAt: now,
         };
-        this.ctx.configStore.saveVaultEnvelope(cfg.vaultRootPath, nextEnvelope);
 
-        this.ctx.audit.append(conn.sqlite, {
-          userId: envelope.userId,
-          action: 'auth.recovered_with_offline_key',
-          entityType: 'users',
-          entityId: envelope.userId,
-          summary: { method: 'offline_recovery_kit' },
-        });
+        this.commitDbAndEnvelope(
+          conn.sqlite,
+          cfg.vaultRootPath,
+          'auth.recovered_with_offline_key',
+          nextEnvelope,
+          () => {
+            conn.sqlite
+              .prepare(
+                `UPDATE users
+                 SET password_hash = ?, password_salt = ?, wrapped_dek = ?, updated_at = ?, last_login_at = ?
+                 WHERE id = ?`,
+              )
+              .run(hashHex, saltHex, JSON.stringify(nextWrappedDek), now, now, effectiveEnvelope.userId);
+
+            this.ctx.audit.append(conn.sqlite, {
+              userId: effectiveEnvelope.userId,
+              action: 'auth.recovered_with_offline_key',
+              entityType: 'users',
+              entityId: effectiveEnvelope.userId,
+              summary: { method: 'offline_recovery_kit' },
+            });
+          },
+        );
 
         this.ctx.getConnection()?.close();
         this.ctx.setConnection(conn);
         this.ctx.session.startSession(
           {
-            id: envelope.userId,
-            username: envelope.username,
-            fullName: envelope.fullName,
-            oabDisplay: envelope.oabDisplay,
-            roleCode: envelope.roleCode,
+            id: effectiveEnvelope.userId,
+            username: effectiveEnvelope.username,
+            fullName: effectiveEnvelope.fullName,
+            oabDisplay: effectiveEnvelope.oabDisplay,
+            roleCode: effectiveEnvelope.roleCode,
           },
           dek,
           cfg.inactivityMinutes,
@@ -636,45 +706,52 @@ export class AuthService {
       const nextWrappedDek = wrapDekWithSecret(dek, input.newPassword);
       const now = new Date().toISOString();
 
-      conn.sqlite
-        .prepare(
-          `UPDATE users
-           SET password_hash = ?, password_salt = ?, wrapped_dek = ?, updated_at = ?
-           WHERE id = ?`,
-        )
-        .run(hashHex, saltHex, JSON.stringify(nextWrappedDek), now, user.id);
+      const nextEnvelope: VaultEnvelopeFile = isPrimary
+        ? {
+            ...envelope,
+            passwordSalt: saltHex,
+            passwordHash: hashHex,
+            wrappedDek: nextWrappedDek,
+            updatedAt: now,
+          }
+        : {
+            ...envelope,
+            additionalUsers: (envelope.additionalUsers ?? []).map((u, idx) =>
+              idx === additionalIndex
+                ? {
+                    ...u,
+                    passwordSalt: saltHex,
+                    passwordHash: hashHex,
+                    wrappedDek: nextWrappedDek,
+                  }
+                : u,
+            ),
+            updatedAt: now,
+          };
 
-      if (isPrimary) {
-        this.ctx.configStore.saveVaultEnvelope(cfg.vaultRootPath, {
-          ...envelope,
-          passwordSalt: saltHex,
-          passwordHash: hashHex,
-          wrappedDek: nextWrappedDek,
-          updatedAt: now,
-        });
-      } else {
-        const nextAdditional = [...(envelope.additionalUsers ?? [])];
-        const prev = nextAdditional[additionalIndex]!;
-        nextAdditional[additionalIndex] = {
-          ...prev,
-          passwordSalt: saltHex,
-          passwordHash: hashHex,
-          wrappedDek: nextWrappedDek,
-        };
-        this.ctx.configStore.saveVaultEnvelope(cfg.vaultRootPath, {
-          ...envelope,
-          additionalUsers: nextAdditional,
-          updatedAt: now,
-        });
-      }
+      this.commitDbAndEnvelope(
+        conn.sqlite,
+        cfg.vaultRootPath,
+        'auth.password_changed',
+        nextEnvelope,
+        () => {
+          conn.sqlite
+            .prepare(
+              `UPDATE users
+               SET password_hash = ?, password_salt = ?, wrapped_dek = ?, updated_at = ?
+               WHERE id = ?`,
+            )
+            .run(hashHex, saltHex, JSON.stringify(nextWrappedDek), now, user.id);
 
-      this.ctx.audit.append(conn.sqlite, {
-        userId: user.id,
-        action: 'auth.password_changed',
-        entityType: 'users',
-        entityId: user.id,
-        summary: { changedByUser: true },
-      });
+          this.ctx.audit.append(conn.sqlite, {
+            userId: user.id,
+            action: 'auth.password_changed',
+            entityType: 'users',
+            entityId: user.id,
+            summary: { changedByUser: true },
+          });
+        },
+      );
     } finally {
       dek.fill(0);
     }
@@ -719,18 +796,37 @@ export class AuthService {
     }
 
     const now = new Date().toISOString();
-    conn.sqlite
-      .prepare(
-        `INSERT OR REPLACE INTO app_settings (key, value_json, is_sensitive, updated_by, updated_at)
-         VALUES ('inactivity_minutes', ?, 0, ?, ?)`,
-      )
-      .run(JSON.stringify(input.inactivityMinutes), user.id, now);
-
-    this.ctx.configStore.saveVaultEnvelope(cfg.vaultRootPath, {
+    const nextEnvelope: VaultEnvelopeFile = {
       ...envelope,
       dpapiWrappedDekBase64,
       updatedAt: now,
-    });
+    };
+
+    this.commitDbAndEnvelope(
+      conn.sqlite,
+      cfg.vaultRootPath,
+      'security.settings_updated',
+      nextEnvelope,
+      () => {
+        conn.sqlite
+          .prepare(
+            `INSERT OR REPLACE INTO app_settings (key, value_json, is_sensitive, updated_by, updated_at)
+             VALUES ('inactivity_minutes', ?, 0, ?, ?)`,
+          )
+          .run(JSON.stringify(input.inactivityMinutes), user.id, now);
+
+        this.ctx.audit.append(conn.sqlite, {
+          userId: user.id,
+          action: 'security.settings_updated',
+          entityType: 'app_settings',
+          entityId: 'security',
+          summary: {
+            inactivityMinutes: input.inactivityMinutes,
+            dpapiEnabled,
+          },
+        });
+      },
+    );
 
     this.ctx.configStore.saveConfig({
       ...cfg,
@@ -739,17 +835,6 @@ export class AuthService {
     });
 
     this.ctx.session.updateInactivityMinutes(input.inactivityMinutes);
-
-    this.ctx.audit.append(conn.sqlite, {
-      userId: user.id,
-      action: 'security.settings_updated',
-      entityType: 'app_settings',
-      entityId: 'security',
-      summary: {
-        inactivityMinutes: input.inactivityMinutes,
-        dpapiEnabled,
-      },
-    });
 
     return this.getStatus();
   }
@@ -855,7 +940,14 @@ export class AuthService {
       };
 
       const shouldDisableDpapi = cfg.dpapiEnabled || Boolean(envelope.dpapiWrappedDekBase64);
-      const createUserTx = conn.sqlite.transaction(() => {
+      const nextEnvelope: VaultEnvelopeFile = {
+        ...envelope,
+        dpapiWrappedDekBase64: shouldDisableDpapi ? null : envelope.dpapiWrappedDekBase64,
+        additionalUsers: [...(envelope.additionalUsers ?? []), newEntry],
+        updatedAt: now,
+      };
+
+      this.commitDbAndEnvelope(conn.sqlite, cfg.vaultRootPath!, 'users.created', nextEnvelope, () => {
         conn.sqlite
           .prepare(
             `INSERT INTO users (
@@ -880,20 +972,6 @@ export class AuthService {
             now,
           );
 
-        this.ctx.configStore.saveVaultEnvelope(cfg.vaultRootPath!, {
-          ...envelope,
-          dpapiWrappedDekBase64: shouldDisableDpapi ? null : envelope.dpapiWrappedDekBase64,
-          additionalUsers: [...(envelope.additionalUsers ?? []), newEntry],
-          updatedAt: now,
-        });
-
-        if (shouldDisableDpapi) {
-          this.ctx.configStore.saveConfig({
-            ...cfg,
-            dpapiEnabled: false,
-          });
-        }
-
         this.ctx.audit.append(conn.sqlite, {
           userId: actor.id,
           action: 'users.created',
@@ -907,7 +985,12 @@ export class AuthService {
         });
       });
 
-      createUserTx();
+      if (shouldDisableDpapi) {
+        this.ctx.configStore.saveConfig({
+          ...cfg,
+          dpapiEnabled: false,
+        });
+      }
 
       return {
         id: userId,
@@ -997,60 +1080,67 @@ export class AuthService {
     const nextOabDisplay = formatOabDisplay(nextOab.oabNumber, nextOab.oabUf);
     const now = new Date().toISOString();
 
-    conn.sqlite
-      .prepare(
-        `UPDATE users
-         SET role_id = ?, full_name = ?, oab_number = ?, oab_uf = ?, email = ?, is_active = ?, updated_at = ?
-         WHERE id = ?`,
-      )
-      .run(
-        roleRow.id,
-        nextFullName,
-        nextOab.oabNumber,
-        nextOab.oabUf,
-        nextEmail || null,
-        nextIsActive ? 1 : 0,
-        now,
-        input.userId,
-      );
+    const nextEnvelope: VaultEnvelopeFile = isPrimary
+      ? {
+          ...envelope,
+          fullName: nextFullName,
+          oabDisplay: nextOabDisplay,
+          updatedAt: now,
+        }
+      : {
+          ...envelope,
+          dpapiWrappedDekBase64: nextIsActive ? null : envelope.dpapiWrappedDekBase64,
+          additionalUsers: (envelope.additionalUsers ?? []).map((u) =>
+            u.userId === input.userId
+              ? {
+                  ...u,
+                  fullName: nextFullName,
+                  oabDisplay: nextOabDisplay,
+                  roleCode: nextRoleCode,
+                  isActive: nextIsActive,
+                }
+              : u,
+          ),
+          updatedAt: now,
+        };
 
-    if (isPrimary) {
-      this.ctx.configStore.saveVaultEnvelope(cfg.vaultRootPath, {
-        ...envelope,
-        fullName: nextFullName,
-        oabDisplay: nextOabDisplay,
-        updatedAt: now,
+    this.commitDbAndEnvelope(conn.sqlite, cfg.vaultRootPath, 'users.updated', nextEnvelope, () => {
+      conn.sqlite
+        .prepare(
+          `UPDATE users
+           SET role_id = ?, full_name = ?, oab_number = ?, oab_uf = ?, email = ?, is_active = ?, updated_at = ?
+           WHERE id = ?`,
+        )
+        .run(
+          roleRow.id,
+          nextFullName,
+          nextOab.oabNumber,
+          nextOab.oabUf,
+          nextEmail || null,
+          nextIsActive ? 1 : 0,
+          now,
+          input.userId,
+        );
+
+      this.ctx.audit.append(conn.sqlite, {
+        userId: actor.id,
+        action: 'users.updated',
+        entityType: 'users',
+        entityId: input.userId,
+        summary: {
+          username: currentRow.username,
+          roleCode: nextRoleCode,
+          isActive: nextIsActive,
+        },
       });
-    } else {
-      const nextAdditional = (envelope.additionalUsers ?? []).map((u) =>
-        u.userId === input.userId
-          ? {
-              ...u,
-              fullName: nextFullName,
-              oabDisplay: nextOabDisplay,
-              roleCode: nextRoleCode,
-              isActive: nextIsActive,
-            }
-          : u,
-      );
-      this.ctx.configStore.saveVaultEnvelope(cfg.vaultRootPath, {
-        ...envelope,
-        additionalUsers: nextAdditional,
-        updatedAt: now,
+    });
+
+    if (!isPrimary && nextIsActive && cfg.dpapiEnabled) {
+      this.ctx.configStore.saveConfig({
+        ...cfg,
+        dpapiEnabled: false,
       });
     }
-
-    this.ctx.audit.append(conn.sqlite, {
-      userId: actor.id,
-      action: 'users.updated',
-      entityType: 'users',
-      entityId: input.userId,
-      summary: {
-        username: currentRow.username,
-        roleCode: nextRoleCode,
-        isActive: nextIsActive,
-      },
-    });
 
     return {
       id: currentRow.id,
@@ -1097,47 +1187,53 @@ export class AuthService {
       const nextWrappedDek = wrapDekWithSecret(dek, input.newPassword);
       const now = new Date().toISOString();
 
-      conn.sqlite
-        .prepare(
-          `UPDATE users
-           SET password_hash = ?, password_salt = ?, wrapped_dek = ?, updated_at = ?
-           WHERE id = ?`,
-        )
-        .run(hashHex, saltHex, JSON.stringify(nextWrappedDek), now, input.userId);
+      const nextEnvelope: VaultEnvelopeFile =
+        input.userId === envelope.userId
+          ? {
+              ...envelope,
+              passwordSalt: saltHex,
+              passwordHash: hashHex,
+              wrappedDek: nextWrappedDek,
+              updatedAt: now,
+            }
+          : {
+              ...envelope,
+              additionalUsers: (envelope.additionalUsers ?? []).map((u) =>
+                u.userId === input.userId
+                  ? {
+                      ...u,
+                      passwordSalt: saltHex,
+                      passwordHash: hashHex,
+                      wrappedDek: nextWrappedDek,
+                    }
+                  : u,
+              ),
+              updatedAt: now,
+            };
 
-      if (input.userId === envelope.userId) {
-        this.ctx.configStore.saveVaultEnvelope(cfg.vaultRootPath, {
-          ...envelope,
-          passwordSalt: saltHex,
-          passwordHash: hashHex,
-          wrappedDek: nextWrappedDek,
-          updatedAt: now,
-        });
-      } else {
-        const nextAdditional = (envelope.additionalUsers ?? []).map((u) =>
-          u.userId === input.userId
-            ? {
-                ...u,
-                passwordSalt: saltHex,
-                passwordHash: hashHex,
-                wrappedDek: nextWrappedDek,
-              }
-            : u,
-        );
-        this.ctx.configStore.saveVaultEnvelope(cfg.vaultRootPath, {
-          ...envelope,
-          additionalUsers: nextAdditional,
-          updatedAt: now,
-        });
-      }
+      this.commitDbAndEnvelope(
+        conn.sqlite,
+        cfg.vaultRootPath,
+        'users.password_reset',
+        nextEnvelope,
+        () => {
+          conn.sqlite
+            .prepare(
+              `UPDATE users
+               SET password_hash = ?, password_salt = ?, wrapped_dek = ?, updated_at = ?
+               WHERE id = ?`,
+            )
+            .run(hashHex, saltHex, JSON.stringify(nextWrappedDek), now, input.userId);
 
-      this.ctx.audit.append(conn.sqlite, {
-        userId: actor.id,
-        action: 'users.password_reset',
-        entityType: 'users',
-        entityId: input.userId,
-        summary: { username: target.username },
-      });
+          this.ctx.audit.append(conn.sqlite, {
+            userId: actor.id,
+            action: 'users.password_reset',
+            entityType: 'users',
+            entityId: input.userId,
+            summary: { username: target.username },
+          });
+        },
+      );
     } finally {
       dek.fill(0);
     }
@@ -1167,6 +1263,143 @@ export class AuthService {
     return this.getStatus();
   }
 
+  private commitDbAndEnvelope(
+    sqlite: DatabaseConnection['sqlite'],
+    vaultRootPath: string,
+    operation: string,
+    nextEnvelope: VaultEnvelopeFile,
+    dbWork: () => void,
+  ): void {
+    this.ctx.configStore.saveVaultEnvelopeJournal(vaultRootPath, {
+      version: 1,
+      operation,
+      startedAt: nextEnvelope.updatedAt,
+      nextEnvelope,
+    });
+
+    try {
+      sqlite.transaction(() => {
+        dbWork();
+      })();
+    } catch (err) {
+      try {
+        this.ctx.configStore.clearVaultEnvelopeJournal(vaultRootPath);
+      } catch {
+        // preserva erro original da transação SQLite
+      }
+      throw err;
+    }
+
+    this.ctx.configStore.saveVaultEnvelope(vaultRootPath, nextEnvelope);
+    this.ctx.configStore.clearVaultEnvelopeJournal(vaultRootPath);
+  }
+
+  private doesSqliteMatchEnvelope(
+    sqlite: DatabaseConnection['sqlite'],
+    envelope: VaultEnvelopeFile,
+    operation: string,
+  ): boolean {
+    const rows = sqlite
+      .prepare(
+        `SELECT u.id, u.full_name, u.password_hash, u.password_salt, u.is_active, r.code AS role_code
+         FROM users u
+         JOIN roles r ON r.id = u.role_id
+         WHERE u.deleted_at IS NULL`,
+      )
+      .all() as Array<{
+      id: string;
+      full_name: string;
+      password_hash: string;
+      password_salt: string;
+      is_active: number;
+      role_code: RoleCode;
+    }>;
+
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const primary = byId.get(envelope.userId);
+    if (
+      !primary ||
+      primary.password_hash !== envelope.passwordHash ||
+      primary.password_salt !== envelope.passwordSalt ||
+      primary.full_name !== envelope.fullName ||
+      primary.role_code !== envelope.roleCode
+    ) {
+      return false;
+    }
+
+    const extraUsers = envelope.additionalUsers ?? [];
+    for (const extra of extraUsers) {
+      const row = byId.get(extra.userId);
+      if (
+        !row ||
+        row.password_hash !== extra.passwordHash ||
+        row.password_salt !== extra.passwordSalt ||
+        row.full_name !== extra.fullName ||
+        row.role_code !== extra.roleCode ||
+        (row.is_active === 1) !== extra.isActive
+      ) {
+        return false;
+      }
+    }
+
+    if (operation === 'security.settings_updated') {
+      const setting = sqlite
+        .prepare("SELECT updated_at FROM app_settings WHERE key = 'inactivity_minutes'")
+        .get() as { updated_at: string } | undefined;
+      if (!setting || setting.updated_at !== envelope.updatedAt) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private reconcileEnvelopeJournalIfPresent(
+    sqlite: DatabaseConnection['sqlite'],
+    vaultRootPath: string,
+    actorUserId: string,
+  ): { promoted: boolean; activeEnvelope: VaultEnvelopeFile | null } {
+    const journal = this.ctx.configStore.getVaultEnvelopeJournal(vaultRootPath);
+    if (!journal) {
+      return {
+        promoted: false,
+        activeEnvelope: this.ctx.configStore.getVaultEnvelope(vaultRootPath),
+      };
+    }
+
+    const matches = this.doesSqliteMatchEnvelope(sqlite, journal.nextEnvelope, journal.operation);
+    if (matches) {
+      this.ctx.configStore.saveVaultEnvelope(vaultRootPath, journal.nextEnvelope);
+      const cfg = this.ctx.configStore.getConfig();
+      const hasTeamUsers = (journal.nextEnvelope.additionalUsers ?? []).some((u) => u.isActive);
+      const dpapiEnabled = Boolean(journal.nextEnvelope.dpapiWrappedDekBase64) && !hasTeamUsers;
+      if (cfg.dpapiEnabled !== dpapiEnabled) {
+        this.ctx.configStore.saveConfig({ ...cfg, dpapiEnabled });
+      }
+      this.ctx.audit.append(sqlite, {
+        userId: actorUserId,
+        action: 'auth.envelope_reconciled',
+        entityType: 'users',
+        entityId: actorUserId,
+        summary: {
+          operation: journal.operation,
+          startedAt: journal.startedAt,
+        },
+      });
+      this.ctx.configStore.clearVaultEnvelopeJournal(vaultRootPath);
+      return {
+        promoted: true,
+        activeEnvelope: journal.nextEnvelope,
+      };
+    }
+
+    this.ctx.configStore.clearVaultEnvelopeJournal(vaultRootPath);
+    return {
+      promoted: false,
+      activeEnvelope: this.ctx.configStore.getVaultEnvelope(vaultRootPath),
+    };
+  }
+
   private openSessionWithDek(
     vaultRootPath: string,
     inactivityMinutes: number,
@@ -1179,6 +1412,10 @@ export class AuthService {
     },
     dek: Buffer,
     method: 'password' | 'dpapi',
+    options?: {
+      expectedPasswordHash?: string;
+      requireJournalPromotion?: boolean;
+    },
   ): SystemStatusDto {
     const dbFilePath = path.join(vaultRootPath, 'db', 'jurisflow.db');
     const conn = openEncryptedDatabase(dbFilePath, dek);
@@ -1188,10 +1425,19 @@ export class AuthService {
         runDatabaseSeeds(conn.sqlite);
       }
 
+      const reconciliation = this.reconcileEnvelopeJournalIfPresent(
+        conn.sqlite,
+        vaultRootPath,
+        identity.userId,
+      );
+      if (options?.requireJournalPromotion && !reconciliation.promoted) {
+        throw new AppError('UNAUTHORIZED', 'Senha incorreta.');
+      }
+
       const dbUser = conn.sqlite
         .prepare(
-          `SELECT u.id, u.username, u.full_name, u.oab_number, u.oab_uf, u.is_active, u.deleted_at,
-                  r.code AS role_code
+          `SELECT u.id, u.username, u.full_name, u.oab_number, u.oab_uf, u.password_hash,
+                  u.is_active, u.deleted_at, r.code AS role_code
            FROM users u
            JOIN roles r ON r.id = u.role_id
            WHERE u.id = ?`,
@@ -1203,6 +1449,7 @@ export class AuthService {
             full_name: string;
             oab_number: string | null;
             oab_uf: string | null;
+            password_hash: string;
             is_active: number;
             deleted_at: string | null;
             role_code: RoleCode;
@@ -1211,6 +1458,13 @@ export class AuthService {
 
       if (dbUser && (dbUser.is_active !== 1 || dbUser.deleted_at !== null)) {
         throw new AppError('UNAUTHORIZED', 'Esta conta de usuário foi desativada pelo administrador.');
+      }
+      if (
+        dbUser &&
+        options?.expectedPasswordHash &&
+        dbUser.password_hash !== options.expectedPasswordHash
+      ) {
+        throw new AppError('UNAUTHORIZED', 'Senha incorreta.');
       }
 
       const now = new Date().toISOString();

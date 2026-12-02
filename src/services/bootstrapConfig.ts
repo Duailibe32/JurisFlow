@@ -48,6 +48,13 @@ export interface VaultEnvelopeFile {
   additionalUsers?: VaultEnvelopeUserEntry[];
 }
 
+export interface VaultEnvelopeJournal {
+  version: 1;
+  operation: string;
+  startedAt: string;
+  nextEnvelope: VaultEnvelopeFile;
+}
+
 export function atomicWriteJson(filePath: string, data: unknown): void {
   const dir = path.dirname(filePath);
   fs.mkdirSync(dir, { recursive: true });
@@ -101,5 +108,24 @@ export class BootstrapConfigStore {
 
   public saveVaultEnvelope(vaultRootPath: string, envelope: VaultEnvelopeFile): void {
     atomicWriteJson(this.getVaultEnvelopePath(vaultRootPath), envelope);
+  }
+
+  public getVaultEnvelopeJournalPath(vaultRootPath: string): string {
+    return path.join(vaultRootPath, 'vault-envelope.journal.json');
+  }
+
+  public getVaultEnvelopeJournal(vaultRootPath: string): VaultEnvelopeJournal | null {
+    return readJsonSafe<VaultEnvelopeJournal>(this.getVaultEnvelopeJournalPath(vaultRootPath));
+  }
+
+  public saveVaultEnvelopeJournal(vaultRootPath: string, journal: VaultEnvelopeJournal): void {
+    atomicWriteJson(this.getVaultEnvelopeJournalPath(vaultRootPath), journal);
+  }
+
+  public clearVaultEnvelopeJournal(vaultRootPath: string): void {
+    const journalPath = this.getVaultEnvelopeJournalPath(vaultRootPath);
+    if (fs.existsSync(journalPath)) {
+      fs.unlinkSync(journalPath);
+    }
   }
 }

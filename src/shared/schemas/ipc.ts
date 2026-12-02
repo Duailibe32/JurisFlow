@@ -206,6 +206,7 @@ export const IPC_CHANNELS = {
   DEADLINES_CREATE: 'deadlines:create',
   DEADLINES_CONFIRM: 'deadlines:confirm',
   DEADLINES_COMPLETE: 'deadlines:complete',
+  DEADLINES_REOPEN: 'deadlines:reopen',
   DEADLINES_DELETE: 'deadlines:delete',
   CALENDARS_LIST: 'calendars:list',
   CALENDARS_CREATE: 'calendars:create',

@@ -156,6 +156,7 @@ import {
   calculateDeadlinePreviewSchema,
   completeDeadlineSchema,
   confirmDeadlineSchema,
+  reopenDeadlineSchema,
   createCalendarEventSchema,
   createCourtCalendarSchema,
   createDeadlineSchema,
@@ -1270,6 +1271,17 @@ export function createHandlersRegistry(services: MainIpcServices) {
       schema: completeDeadlineSchema,
       handler: ({ input, conn, userId }) =>
         services.deadlinesService.completeDeadline(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        ),
+    }),
+    [IPC_CHANNELS.DEADLINES_REOPEN]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'deadlines:write',
+      schema: reopenDeadlineSchema,
+      handler: ({ input, conn, userId }) =>
+        services.deadlinesService.reopenDeadline(
           requireConn(conn).sqlite,
           requireUserId(userId),
           input,

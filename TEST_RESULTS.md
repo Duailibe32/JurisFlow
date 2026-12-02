@@ -329,6 +329,20 @@ Testes automatizados do aplicativo, build e instalação ainda não foram execut
 
 ---
 
+## Homologação Final Uso Pessoal (`v1.3.0` Stable) — 02/12/2026
+
+| Verificação / Comando | Resultado Real Observado (`v1.3.0`) |
+|---|---|
+| `npm run typecheck` | Exit code `0` (`tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json`). |
+| `npm run lint` | Exit code `0` (`eslint .`, `0` erros e `0` warnings). |
+| `npm run test` (`node scripts/run-vitest.mjs run`) | Exit code `0` — **39/39 arquivos passaram, 93/93 testes passaram** (`13.62s`), incluindo `tests/integration/personal-release-homologation.test.ts` (homônimos, `N01`–`N11`, `REV-01` 6 perfis, `A01`–`A12`, `N09` pós-queda, `v2`/`v1` restore, corrupção) + stress `1.000+` registros (`dashboard=7ms`, `myDay=10ms`, `ftsSearch=3ms`). |
+| `npm run dist:win` (`release/v1.3.0/`) | Exit code `0` — `JurisFlow-Setup-1.3.0-x64.exe` (`195.139.199 bytes`, SHA-256 `3d1c0323dcd160196f1fac8f6fc3bdeb5a908519054b6fd434c1596bd9973374`) e `JurisFlow.exe` (`250.417.152 bytes`). |
+| Auditoria `app.asar` & Smoke Nativo | `12.710` entradas, `0` vazamentos de `src/`/`tests/`/demo; `<meta http-equiv="Content-Security-Policy">` em `out/personal/renderer/index.html`; `JurisFlow.exe` (`ELECTRON_RUN_AS_NODE=1`) validou SQLCipher (`wrongKeyRejected: true`, `rightKeyOk: true`) e `sharp` (`pngBytes: 96`). |
+| `npm run test:e2e` (`playwright test`) | Exit code `0` — **1/1 teste E2E Electron passou** (`7.5s` / `8.0s` total). |
+| `npm audit --omit=dev` | Exit code `0` — `found 0 vulnerabilities` (`24` dependências diretas). |
+
+---
+
 ## Template para Próximas Fases
 ```markdown
 ## Fase X — <Nome> (DD/MM/AAAA)

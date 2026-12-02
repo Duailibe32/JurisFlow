@@ -751,7 +751,15 @@ export class TemplatesService {
       ext = '.docx';
       mimeType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
       if (tpl.sourceFormat === 'docx' && tpl.sourceVaultPath && !input.overrideBodyText) {
-        const rawTemplateBuf = this.vault.readDecrypted(vaultRootPath, dek, tpl.sourceVaultPath);
+        const shaRow = sqlite
+          .prepare('SELECT source_sha256 FROM document_templates WHERE id = ?')
+          .get(tpl.id) as { source_sha256: string | null } | undefined;
+        const rawTemplateBuf = this.vault.readDecrypted(
+          vaultRootPath,
+          dek,
+          tpl.sourceVaultPath,
+          shaRow?.source_sha256 ?? undefined,
+        );
         const zip = new PizZip(rawTemplateBuf);
         const doc = new Docxtemplater(zip, {
           paragraphLoop: true,

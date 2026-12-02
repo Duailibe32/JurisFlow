@@ -601,6 +601,90 @@ export class DeadlinesService {
     return this.getDeadlineDetail(sqlite, input.deadlineId);
   }
 
+  public reopenDeadline(
+    sqlite: Database.Database,
+    userId: string,
+    input: { deadlineId: string; reason: string },
+  ): DeadlineDetailDto {
+    const reason = input.reason.trim();
+    if (reason.length < 3) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'Informe uma justificativa com pelo menos 3 caracteres para reabrir o prazo.',
+      );
+    }
+
+    const existing = sqlite
+      .prepare(
+        `SELECT id, notes, deleted_at, status, calculated_due_at, confirmed_due_at, due_instant
+         FROM deadlines WHERE id = ?`,
+      )
+      .get(input.deadlineId) as
+      | {
+          id: string;
+          notes: string;
+          deleted_at: string | null;
+          status: string;
+          calculated_due_at: string;
+          confirmed_due_at: string | null;
+          due_instant: string | null;
+        }
+      | undefined;
+
+    if (!existing || existing.deleted_at !== null) {
+      throw new AppError('NOT_FOUND', 'Prazo não encontrado.');
+    }
+    if (existing.status !== 'completed' && existing.status !== 'canceled') {
+      throw new AppError(
+        'CONFLICT',
+        'Apenas prazos concluídos ou cancelados podem ser reabertos explicitamente.',
+      );
+    }
+
+    const now = new Date().toISOString();
+    const effectiveDue = existing.confirmed_due_at ?? existing.calculated_due_at;
+    const dueInstant = existing.due_instant ?? civilToUtc(effectiveDue, officeClock(sqlite));
+    const reopenNote = `[Reaberto em ${now.slice(0, 10)}: ${reason}]`;
+    const nextNotes = existing.notes.trim() ? `${existing.notes.trim()}\n${reopenNote}` : reopenNote;
+
+    const tx = sqlite.transaction(() => {
+      sqlite
+        .prepare(
+          `UPDATE deadlines
+           SET status = 'pending_confirmation',
+               is_preliminary = 1,
+               confirmed_by_user_id = NULL,
+               confirmed_at = NULL,
+               fulfillment_document_id = NULL,
+               due_instant = ?,
+               notes = ?,
+               updated_at = ?
+           WHERE id = ?`,
+        )
+        .run(dueInstant, nextNotes, now, input.deadlineId);
+
+      sqlite
+        .prepare("DELETE FROM reminders WHERE target_type = 'deadline' AND target_id = ?")
+        .run(input.deadlineId);
+      this.scheduleDeadlineReminders(sqlite, input.deadlineId, effectiveDue, dueInstant, now);
+
+      this.audit.append(sqlite, {
+        userId,
+        action: 'deadlines.reopened',
+        entityType: 'deadlines',
+        entityId: input.deadlineId,
+        summary: {
+          previousStatus: existing.status,
+          reason,
+          requiresReconfirmation: true,
+        },
+      });
+    });
+
+    tx();
+    return this.getDeadlineDetail(sqlite, input.deadlineId);
+  }
+
   public deleteDeadline(sqlite: Database.Database, userId: string, deadlineId: string): void {
     const now = new Date().toISOString();
     const tx = sqlite.transaction(() => {

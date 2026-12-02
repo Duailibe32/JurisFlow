@@ -1,5 +1,11 @@
 # CHANGELOG.md — Histórico de Alterações do JurisFlow
 
+## [1.3.0] — Estável para Uso Pessoal (02/12/2026)
+
+- **Fechamento `N09` (Consistência SQLite ↔ Envelope):** diário transacional `vault-envelope.journal.json` gravado atomicamente antes de mutações de credencial/equipe/segurança e reconciliado automaticamente no próximo login ou recuperação (`auth.envelope_reconciled`).
+- **Fechamento `N05` & `A03`:** verificação obrigatória de `source_sha256` ao ler modelos DOCX no cofre (`templatesService.ts`) e reabertura explícita e auditada de prazos concluídos/cancelados (`DEADLINES_REOPEN` / `deadlines.reopened`) exigindo nova confirmação humana.
+- **Homologação & Empacotamento `1.3.0`:** nova suíte sintética [personal-release-homologation.test.ts](./tests/integration/personal-release-homologation.test.ts) cobrindo os 6 perfis RBAC, homônimos, restauração v2/v1, financeira e prazos (**39/39 arquivos, 93/93 testes Vitest**, Playwright E2E aprovado, `npm audit --omit=dev` = 0, instalador `release/v1.3.0/JurisFlow-Setup-1.3.0-x64.exe` verificado com `SHA256SUMS.txt`).
+
 ## [1.3.0-rc.1] — Candidato Windows para uso pessoal
 
 - Origem IPC vinculada ao renderer autorizado, respostas descartadas após mudança de sessão e filtragem dos resumos por perfil.
