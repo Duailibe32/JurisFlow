@@ -120,7 +120,7 @@ Detalhes técnicos de empacotamento e atualização: [INSTALLATION.md](./INSTALL
 
 ---
 
-## 🖼️ Galeria
+## 📸 Galeria
 
 *Capturas reais da versão 1.5.0, feitas pelos testes automatizados com dados 100% fictícios. Clique para ampliar.*
 
@@ -245,7 +245,7 @@ São **24 módulos** em cinco áreas. Clique para abrir cada uma.
 
 </details>
 
-### ⌨️ Atalhos
+### 🎹 Atalhos
 
 | Atalho | Ação |
 | --- | --- |
@@ -306,7 +306,7 @@ Resultados reais da versão 1.5.0, registrados em [TEST_RESULTS.md](./TEST_RESUL
 
 ---
 
-## 🛠️ Desenvolvimento
+## 🔧 Desenvolvimento
 
 <details>
 <summary><strong>Arquitetura e tecnologias</strong></summary>
