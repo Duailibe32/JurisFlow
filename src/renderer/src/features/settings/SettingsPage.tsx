@@ -22,9 +22,11 @@ import { unwrapIpc } from '../../lib/ipc';
 import { ImportsSettingsPanel } from './ImportsSettingsPanel';
 import { TeamUsersPanel } from './TeamUsersPanel';
 import { SystemOpsPanel } from './SystemOpsPanel';
+import { VisualIdentityPanel } from './VisualIdentityPanel';
 
 type SettingsTab =
   | 'office'
+  | 'identity'
   | 'appearance'
   | 'security'
   | 'team'
@@ -469,6 +471,7 @@ export function SettingsPage({
 
   const tabs: Array<{ id: SettingsTab; label: string }> = [
     { id: 'office', label: 'Escritório' },
+    { id: 'identity', label: 'Identidade Visual' },
     { id: 'appearance', label: 'Aparência & Atalhos' },
     { id: 'security', label: 'Segurança & Sessão' },
     { id: 'team', label: 'Equipe & Usuários' },
@@ -538,6 +541,10 @@ export function SettingsPage({
             )}
           </CardContent>
         </Card>
+      )}
+
+      {activeTab === 'identity' && (
+        <VisualIdentityPanel onFeedback={(fb) => setFeedback(fb)} />
       )}
 
       {activeTab === 'appearance' && (

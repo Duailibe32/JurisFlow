@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -7,14 +7,15 @@ import {
   CheckCircle2,
   Eye,
   FileDown,
-  FilePlus2,
   FileText,
   GitCompare,
   Heading,
   History,
   Italic,
+  Layers,
+  LayoutTemplate,
   ListOrdered,
-  Plus,
+  PenTool,
   Quote,
   Sparkles,
 } from 'lucide-react';
@@ -33,8 +34,12 @@ import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader } from '../../components/ui/Card';
 import { FieldLabel, Input, Select } from '../../components/ui/Input';
 import { unwrapIpc } from '../../lib/ipc';
+import { DocumentKitsPanel } from '../studio/DocumentKitsPanel';
+import { LetterheadCanvasEditor } from '../studio/LetterheadCanvasEditor';
+import { StudioWorkspace } from '../studio/StudioWorkspace';
+import { TemplateLibraryPanel } from '../studio/TemplateLibraryPanel';
 
-type PetitionsTab = 'generator' | 'library' | 'history' | 'diff';
+type PetitionsTab = 'studio' | 'letterhead' | 'library' | 'kits' | 'generator' | 'history' | 'diff';
 
 function renderInlineRunsJsx(runs: RichInlineRun[]) {
   return runs.map((run, idx) => {
@@ -57,7 +62,8 @@ function renderInlineRunsJsx(runs: RichInlineRun[]) {
 
 export function PetitionsPage() {
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState<PetitionsTab>('generator');
+  const [activeTab, setActiveTab] = useState<PetitionsTab>('studio');
+  const [studioInitialTpl, setStudioInitialTpl] = useState<DocumentTemplateDto | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'danger'; msg: string } | null>(null);
 
   // Estado do Gerador & Editor Rico WYSIWYG
@@ -79,14 +85,6 @@ export function PetitionsPage() {
   // Comparador de Versões (Diff Visual)
   const [diffLeftText, setDiffLeftText] = useState('');
   const [diffRightText, setDiffRightText] = useState('');
-
-  // Novo modelo/bloco
-  const [newTplName, setNewTplName] = useState('');
-  const [newTplCategory, setNewTplCategory] =
-    useState<DocumentTemplateDto['category']>('peticao');
-  const [newTplKind, setNewTplKind] = useState<'template' | 'snippet'>('template');
-  const [newTplDesc, setNewTplDesc] = useState('');
-  const [newTplBody, setNewTplBody] = useState('');
 
   const officeQuery = useQuery({
     queryKey: ['office-settings'],
@@ -304,76 +302,32 @@ export function PetitionsPage() {
     }
   };
 
-  const handleImportDocx = async () => {
-    setFeedback(null);
-    try {
-      const filePath = await unwrapIpc(window.jurisflow.system.selectProductivityFile('docx'));
-      if (!filePath) return;
-      const imported = await unwrapIpc(
-        window.jurisflow.templates.importDocx({
-          filePath,
-          category: 'peticao',
-        }),
-      );
-      setSelectedTemplateId(imported.id);
-      await queryClient.invalidateQueries({ queryKey: ['document-templates'] });
-      setFeedback({
-        type: 'success',
-        msg: `Modelo DOCX "${imported.name}" importado com ${imported.variables.length} variável(eis).`,
-      });
-    } catch (err) {
-      setFeedback({
-        type: 'danger',
-        msg: err instanceof Error ? err.message : 'Erro ao importar modelo DOCX.',
-      });
-    }
-  };
-
-  const handleCreateTemplate = async (e: FormEvent) => {
-    e.preventDefault();
-    setFeedback(null);
-    try {
-      await unwrapIpc(
-        window.jurisflow.templates.create({
-          name: newTplName,
-          category: newTplKind === 'snippet' ? 'snippet' : newTplCategory,
-          kind: newTplKind,
-          description: newTplDesc,
-          bodyTemplate: newTplBody,
-        }),
-      );
-      setNewTplName('');
-      setNewTplDesc('');
-      setNewTplBody('');
-      await queryClient.invalidateQueries({ queryKey: ['document-templates'] });
-      setFeedback({ type: 'success', msg: 'Modelo salvo na biblioteca.' });
-    } catch (err) {
-      setFeedback({
-        type: 'danger',
-        msg: err instanceof Error ? err.message : 'Erro ao salvar modelo.',
-      });
-    }
-  };
-
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-lg font-semibold">Petições e Modelos</h1>
+          <h1 className="text-lg font-semibold">Estúdio de Documentos & Petições</h1>
           <p className="text-xs text-[var(--text-secondary)]">
-            Biblioteca com 14 modelos jurídicos e blocos reutilizáveis, geração DOCX/PDF com sinalização
-            de campos ausentes e verificação pré-protocolo.
+            Editor visual A4 com papel timbrado, identidade visual, biblioteca jurídica (42+ modelos), kits em lote e exportação DOCX/PDF.
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Button
             size="sm"
-            variant={activeTab === 'generator' ? 'primary' : 'outline'}
-            onClick={() => setActiveTab('generator')}
+            variant={activeTab === 'studio' ? 'primary' : 'outline'}
+            onClick={() => setActiveTab('studio')}
           >
-            <Sparkles className="h-3.5 w-3.5" />
-            Gerador e Revisão
+            <PenTool className="h-3.5 w-3.5" />
+            Editor Visual
+          </Button>
+          <Button
+            size="sm"
+            variant={activeTab === 'letterhead' ? 'primary' : 'outline'}
+            onClick={() => setActiveTab('letterhead')}
+          >
+            <LayoutTemplate className="h-3.5 w-3.5" />
+            Papel Timbrado
           </Button>
           <Button
             size="sm"
@@ -382,6 +336,22 @@ export function PetitionsPage() {
           >
             <FileText className="h-3.5 w-3.5" />
             Biblioteca ({templatesQuery.data?.length ?? 0})
+          </Button>
+          <Button
+            size="sm"
+            variant={activeTab === 'kits' ? 'primary' : 'outline'}
+            onClick={() => setActiveTab('kits')}
+          >
+            <Layers className="h-3.5 w-3.5" />
+            Kits & Lote
+          </Button>
+          <Button
+            size="sm"
+            variant={activeTab === 'generator' ? 'primary' : 'outline'}
+            onClick={() => setActiveTab('generator')}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            Gerador Rápido
           </Button>
           <Button
             size="sm"
@@ -404,6 +374,22 @@ export function PetitionsPage() {
 
       {feedback && (
         <Alert variant={feedback.type === 'success' ? 'success' : 'danger'}>{feedback.msg}</Alert>
+      )}
+
+      {activeTab === 'studio' && (
+        <StudioWorkspace
+          key={studioInitialTpl ? `${studioInitialTpl.id}-${studioInitialTpl.updatedAt}` : 'blank'}
+          initialTemplate={studioInitialTpl}
+          onFeedback={(fb) => setFeedback(fb)}
+        />
+      )}
+
+      {activeTab === 'letterhead' && (
+        <LetterheadCanvasEditor onFeedback={(fb) => setFeedback(fb)} />
+      )}
+
+      {activeTab === 'kits' && (
+        <DocumentKitsPanel onFeedback={(fb) => setFeedback(fb)} />
       )}
 
       {activeTab === 'generator' && (
@@ -779,115 +765,14 @@ export function PetitionsPage() {
       )}
 
       {activeTab === 'library' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <Card className="lg:col-span-7">
-            <CardHeader className="flex items-center justify-between">
-              <span className="text-sm font-semibold">Modelos e Blocos Disponíveis</span>
-              <Button size="sm" variant="outline" onClick={() => void handleImportDocx()}>
-                <FilePlus2 className="h-3.5 w-3.5" />
-                Importar .docx
-              </Button>
-            </CardHeader>
-            <CardContent className="space-y-2 max-h-[34rem] overflow-y-auto">
-              {[...(templatesQuery.data ?? []), ...(snippetsQuery.data ?? [])].map((tpl) => (
-                <div
-                  key={tpl.id}
-                  className="p-2.5 rounded-md border border-[var(--border-subtle)] flex items-start justify-between gap-3 text-xs"
-                >
-                  <div className="space-y-0.5">
-                    <div className="font-semibold flex items-center gap-2">
-                      <span>{tpl.name}</span>
-                      <Badge variant={tpl.kind === 'snippet' ? 'neutral' : 'accent'}>
-                        {tpl.kind === 'snippet' ? 'Bloco' : tpl.category}
-                      </Badge>
-                      {tpl.sourceFormat === 'docx' && <Badge variant="success">DOCX</Badge>}
-                    </div>
-                    <div className="text-[11px] text-[var(--text-secondary)]">{tpl.description}</div>
-                    <div className="text-[10px] text-[var(--text-secondary)]">
-                      Variáveis ({tpl.variables.length}): {tpl.variables.slice(0, 6).join(', ')}
-                      {tpl.variables.length > 6 ? '...' : ''}
-                    </div>
-                  </div>
-                  {tpl.kind === 'template' && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setSelectedTemplateId(tpl.id);
-                        setActiveTab('generator');
-                      }}
-                    >
-                      Usar
-                    </Button>
-                  )}
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-
-          <Card className="lg:col-span-5">
-            <CardHeader>
-              <span className="text-sm font-semibold">Criar Novo Modelo ou Bloco</span>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={(e) => void handleCreateTemplate(e)} className="space-y-2.5">
-                <div>
-                  <FieldLabel required>Nome</FieldLabel>
-                  <Input
-                    value={newTplName}
-                    onChange={(e) => setNewTplName(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <FieldLabel>Tipo</FieldLabel>
-                    <Select
-                      value={newTplKind}
-                      onChange={(e) => setNewTplKind(e.target.value as 'template' | 'snippet')}
-                    >
-                      <option value="template">Modelo completo</option>
-                      <option value="snippet">Bloco reutilizável</option>
-                    </Select>
-                  </div>
-                  <div>
-                    <FieldLabel>Categoria</FieldLabel>
-                    <Select
-                      value={newTplCategory}
-                      onChange={(e) =>
-                        setNewTplCategory(e.target.value as DocumentTemplateDto['category'])
-                      }
-                    >
-                      <option value="peticao">Petição</option>
-                      <option value="procuracao">Procuração</option>
-                      <option value="declaracao">Declaração</option>
-                      <option value="contrato">Contrato</option>
-                      <option value="requerimento">Requerimento</option>
-                      <option value="notificar">Notificação</option>
-                    </Select>
-                  </div>
-                </div>
-                <div>
-                  <FieldLabel>Descrição</FieldLabel>
-                  <Input value={newTplDesc} onChange={(e) => setNewTplDesc(e.target.value)} />
-                </div>
-                <div>
-                  <FieldLabel required>Texto com variáveis {'{{client_name}}'}</FieldLabel>
-                  <textarea
-                    rows={8}
-                    value={newTplBody}
-                    onChange={(e) => setNewTplBody(e.target.value)}
-                    required
-                    className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 font-mono text-xs"
-                  />
-                </div>
-                <Button type="submit" className="w-full">
-                  <Plus className="h-3.5 w-3.5" />
-                  Salvar Modelo
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
+        <div className="space-y-4">
+          <TemplateLibraryPanel
+            onOpenInEditor={(tpl) => {
+              setStudioInitialTpl(tpl);
+              setActiveTab('studio');
+            }}
+            onFeedback={(fb) => setFeedback(fb)}
+          />
         </div>
       )}
 
