@@ -38,7 +38,7 @@ flowchart LR
 | **Fase 8** | IA Avançada (Opcional) | Ollama, Gemini, OpenAI, Claude, RAG citado, Defesa Prompt Injection | **Concluída** (01/12/2026) |
 | **Fase 9** | Auditoria e Entrega | Auditoria completa, Otimização, Instalador NSIS final, Manual e Release v1.0 | **Concluída** (01/12/2026) |
 | **v1.4.0-rc.1** | Document Studio | Identidade visual, 12 papéis timbrados, biblioteca, kits, exportação DOCX/PDF | **Candidato** (02/12/2026) — absorvido pela 1.5.0 |
-| **v1.5.0** | Explorador & Visualizador PDF | Correção do modal de revisão, nova revisão pré-geração, visualizador PDF profissional, Explorador com pastas virtuais (`0013`) | **Implementada e validada localmente** (02/12/2026) — aguardando aprovação visual; sem merge/tag/push |
+| **v1.5.0** | Explorador & Visualizador PDF | Correção do modal de revisão, nova revisão pré-geração, visualizador PDF profissional, Explorador com pastas virtuais (`0013`) | **Estável** (02/12/2026) — inclui busca pelo conteúdo, miniaturas persistidas, sugestão por hábito, memória de campos, desfazer múltiplo, novo padrão visual e comparação de telas (`0014`); instalador final aguardando conferência do usuário antes do merge, da tag e da GitHub Release privada |
 
 ---
 

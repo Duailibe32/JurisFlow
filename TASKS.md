@@ -12,7 +12,9 @@ Cada tarefa abaixo possui escopo pequeno e critério objetivo de verificação.
 - [x] Corrigir os 4 testes herdados do Studio e o itálico indevido em variáveis com sublinhado.
 - [x] E2E `electron-document-studio.spec.ts` e `electron-document-explorer.spec.ts`.
 - [x] Versão 1.5.0, instalador, SHA-256, auditoria do asar e smoke test nativo (ver `TEST_RESULTS.md`).
-- [ ] **Aguardando aprovação visual do usuário** para merge na `main`, tag `v1.5.0` e publicação.
+- [x] Melhorias incorporadas a pedido do usuário: busca pelo conteúdo (FTS5, migração `0014`), miniaturas persistidas, sugestão de pasta por hábito, memória de campos (sem CPF/CNPJ/RG/datas), desfazer em vários níveis, mensagem duplicada corrigida, versão no rodapé corrigida, novo padrão visual e comparação automática de telas (`explorer-content-and-memory.test.ts`, `electron-visual-regression.spec.ts`).
+- [x] Memória de campos isolada por cliente + processo (correção pré-congelamento) e verificação de backup/restauração da `0014`, RBAC, bloqueio de sessão e criptografia.
+- [ ] Após a aprovação do usuário: merge na `main`, tag `v1.5.0`, push sem force e GitHub Release privada com instalador e `SHA256SUMS.txt`.
 
 ## Operação de release definitiva — Fase 00
 

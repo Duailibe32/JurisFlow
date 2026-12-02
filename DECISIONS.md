@@ -1,5 +1,20 @@
 # DECISIONS.md — Registro de Decisões Arquiteturais (ADRs)
 
+### ADR-025 — Busca pelo conteúdo, cache persistente, memória de campos e padrão visual (JurisFlow 1.5.0 final)
+
+**Decidido em 02/12/2026.**
+
+- **Contexto:** o usuário pediu busca no texto dos documentos, miniaturas persistentes, sugestão de pasta aprendida, memória de campos na revisão, desfazer múltiplo, comparação automática de telas e um padrão visual mais consistente — tudo dentro da 1.5.0.
+- **Decisão:**
+  1. Índice FTS5 dedicado (`document_content_fts`, migração aditiva `0014`) mantido por **gatilhos** em `ocr_results` — sem reconstrução manual nem dependência do índice global. Consulta sanitizada pela mesma função da busca global (`sanitizeFtsQuery`), exclui documentos na Lixeira.
+  2. Miniaturas persistidas no **banco cifrado** (não em arquivos soltos), chaveadas por documento e invalidadas pelo SHA-256 do original; o canal IPC só aceita data URL de imagem validada por Zod.
+  3. Sugestão de pasta por hábito calculada a partir das próprias pastas (documentos do **mesmo cliente** e do mesmo tipo); sem tabela nova e sem cruzar clientes. Continua exigindo clique (ADR-024).
+  4. Memória de campos (`review_field_memory`) com escopo exato **cliente + processo** (chave `client_id, process_id, token`; sem fallback entre escopos, para não reutilizar dados entre processos distintos) e **lista de exclusão LGPD** compartilhada (`isRememberableReviewToken`: CPF/CNPJ/RG/datas nunca são guardados); os valores são só sugestões no modal.
+  5. Desfazer como pilha de ações inversas no renderer (até 20), sem novo estado no banco; cada ação inversa passa pelos mesmos canais IPC validados e auditados.
+  6. Padrão visual via componentes `PageHeader`/`EmptyState` e tokens CSS; regressão visual por `toHaveScreenshot` só na área de conteúdo (cabeçalho/rodapé têm conteúdo dinâmico).
+  7. A versão do app é injetada no build do Main (`__JURISFLOW_VERSION__`), porque `app.getVersion()` devolve a versão do Electron fora do pacote.
+- **Consequências:** busca e miniaturas não dependem de rede nem saem do cofre; backup `.jfbackup` inclui as novas tabelas por ser cópia integral do banco; o ADR-024 item 4 (miniaturas só em memória) fica substituído pelo item 2 acima.
+
 ### ADR-024 — Pastas virtuais no banco, visualizador com geometria por viewport e revisão com lista estável (JurisFlow 1.5.0)
 
 **Decidido em 02/12/2026.**

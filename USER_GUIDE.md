@@ -54,7 +54,11 @@ O **JurisFlow** funciona **100% offline / local-first** no Windows 10/11 (x64) e
 ### Explorador de Documentos (`Documentos → Explorador de Documentos`)
 - **Navegação:** à esquerda, Todos, Recentes, Favoritos, Clientes (com as subpastas 01–10), Pastas personalizadas, Arquivadas, Documentos do escritório e Lixeira. Os painéis laterais podem ser redimensionados (arraste a borda) ou recolhidos.
 - **Pastas personalizadas:** "Nova pasta" cria pastas e subpastas. Pastas são apenas organização: o arquivo continua único e protegido no cofre. Uma pasta criada dentro de um cliente só aceita documentos desse cliente.
-- **Organizar:** selecione (Ctrl/Shift + clique, Ctrl+A) e use "Adicionar à pasta", "Mover" ou arraste para uma pasta da árvore (segure Ctrl para copiar). "Desfazer" aparece na barra inferior.
+- **Organizar:** selecione (Ctrl/Shift + clique, Ctrl+A) e use "Adicionar à pasta", "Mover" ou arraste para uma pasta da árvore (segure Ctrl para copiar).
+- **Desfazer várias ações:** o botão de desfazer (com contador) e `Ctrl+Z` revertem, uma a uma, as últimas 20 ações: adicionar, mover ou retirar documentos, renomear, mover, arquivar ou excluir pastas e enviar documentos à Lixeira.
+- **Busca pelo conteúdo:** com "No conteúdo" marcado, a busca também procura no **texto** dos documentos (camada de texto ou OCR), ignorando acentos — ex.: "cláusula rescisória". O trecho encontrado aparece abaixo do nome, com os termos destacados.
+- **Sugestões de pasta:** no painel de detalhes, o Explorador sugere pastas com base no tipo do documento e em **onde você costuma guardar** documentos do mesmo cliente e tipo. Nunca sugere pasta de outro cliente; nada é movido sem o seu clique.
+- **Miniaturas:** ficam guardadas no banco criptografado; reabrir pastas grandes é mais rápido.
 - **Atalhos:** Enter abre, F2 renomeia, Delete envia à Lixeira (com confirmação), Ctrl+F busca, Esc limpa a seleção.
 - **Importar:** "Importar arquivos", "Importar pasta (recursiva)" ou arraste arquivos do Windows — tudo passa pela Triagem para revisão humana.
 - **Exportar:** documento ou pasta inteira para uma pasta do Windows; nada é sobrescrito. A cópia exportada deixa de estar protegida pelo cofre.
@@ -67,6 +71,10 @@ O **JurisFlow** funciona **100% offline / local-first** no Windows 10/11 (x64) e
 - Campos agrupados por categoria com máscaras e validação. Campos obrigatórios (*) bloqueiam a geração; opcionais em branco exigem confirmação.
 - Valores do cadastro aparecem preenchidos; digitar substitui **apenas neste documento**, a menos que você escolha "atualizar o cadastro" (com confirmação).
 - Escolha PDF Digital, PDF para impressão ou Word DOCX e o destino. O aviso de sucesso só aparece após o arquivo ser realmente gerado.
+- **Memória de campos:** o que você digita em campos que não vêm do cadastro (parte contrária, vara, comarca, cidade…) é lembrado separadamente para cada cliente e cada processo — o que você digitou no processo A não aparece no processo B, nem para outro cliente. No próximo documento do mesmo cliente e processo aparece "Usar o último valor" em cada campo e "Usar valores lembrados" no topo. CPF/CNPJ, RG e datas nunca são lembrados.
+
+### Processos por cliente
+- Todo processo pertence a um cliente (por meio do caso jurídico). Em **Processos judiciais/administrativos** a lista é agrupada por cliente e pode ser filtrada por cliente.
 
 ## 4. Backup e Recuperação Segura
 
