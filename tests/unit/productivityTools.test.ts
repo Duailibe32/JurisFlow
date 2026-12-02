@@ -70,3 +70,13 @@ describe('Editor Rico Jurídico & Comparador Diff (Core)', () => {
     );
   });
 });
+
+describe('parseInlineRuns — variáveis com sublinhado (regressão 1.5.0)', () => {
+  it('não converte trechos entre underscores de variáveis em itálico', () => {
+    const runs = parseInlineRuns('Estado {{cliente.estado_civil}} e valor {{caso.valor_causa}} e _ênfase_.');
+    const text = runs.map((r) => r.text).join('');
+    expect(text).toContain('{{cliente.estado_civil}}');
+    expect(text).toContain('{{caso.valor_causa}}');
+    expect(runs.filter((r) => r.italic).map((r) => r.text)).toEqual(['ênfase']);
+  });
+});

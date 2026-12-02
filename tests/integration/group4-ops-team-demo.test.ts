@@ -241,6 +241,7 @@ describe('Grupo 4 — Integração: Backup Agendado/Rotação, Modo Demonstraç�
       selectImportFiles: async () => [],
       selectBackupFile: async () => null,
       openFolderInExplorer: async () => undefined,
+      openExportedDocument: async () => undefined,
       getWatchedFolder: () => null,
       setWatchedFolder: () => null,
       applyNativeTheme: () => undefined,

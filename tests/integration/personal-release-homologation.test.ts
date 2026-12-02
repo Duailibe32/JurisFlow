@@ -773,6 +773,7 @@ describe('Homologação Final Uso Pessoal (v1.3.0) — Fluxos Jurídicos, Segura
         selectImportFiles: async () => [],
         selectBackupFile: async () => null,
         openFolderInExplorer: async () => undefined,
+        openExportedDocument: async () => undefined,
         getWatchedFolder: () => null,
         setWatchedFolder: () => null,
         applyNativeTheme: () => undefined,

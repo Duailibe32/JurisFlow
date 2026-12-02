@@ -154,6 +154,7 @@ describe('Segurança Operacional Fase 5: RBAC em IPC, Adulteração de Auditoria
       selectImportFiles: async () => [],
       selectBackupFile: async () => null,
       openFolderInExplorer: async () => undefined,
+      openExportedDocument: async () => undefined,
       getWatchedFolder: () => null,
       setWatchedFolder: () => null,
       applyNativeTheme: () => undefined,
