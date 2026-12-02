@@ -61,7 +61,7 @@ test('E2E Electron: onboarding, segurança IPC, cadastro de Antônio Duailibe, b
 
       // Cadastrar Antônio Duailibe no módulo Clientes
       await win1.getByRole('button', { name: 'Clientes' }).first().click();
-      await win1.getByRole('button', { name: 'Novo Cliente' }).click();
+      await win1.getByRole('button', { name: 'Novo Cliente' }).first().click(); // cabeçalho (o estado vazio também oferece o atalho)
       await win1.getByPlaceholder('Ex.: Antônio Duailibe').fill('Antônio Duailibe');
       await win1.getByPlaceholder('000.000.000-00').fill('11144477735');
       await win1.getByRole('button', { name: 'Cadastrar Cliente' }).click();

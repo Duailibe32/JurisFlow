@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -17,6 +17,7 @@ import {
   Search,
   Settings2,
   ShieldCheck,
+  UserRound,
   X,
 } from 'lucide-react';
 import { formatCentsToBrl, formatCnj, onlyDigits, parseBrlToCents } from '@core/validators';
@@ -29,10 +30,21 @@ import type {
   ProcessMovementDto,
 } from '@shared/schemas/legal';
 import { Button } from '../../components/ui/Button';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { Card, CardContent, CardHeader } from '../../components/ui/Card';
 import { FieldLabel, Input, Select } from '../../components/ui/Input';
 import { Alert, Badge, Switch } from '../../components/ui/Badge';
 import { unwrapIpc } from '../../lib/ipc';
+
+const PROCESS_STATUS_LABEL: Record<string, string> = {
+  awaiting_filing: 'Aguard. protocolo',
+  active: 'Ativo',
+  suspended: 'Suspenso',
+  appeal: 'Em recurso',
+  finished: 'Encerrado',
+  archived: 'Arquivado',
+};
 
 function inferRegimeFromCnj(cnjNumber: string): CountingRegime {
   const digits = onlyDigits(cnjNumber);
@@ -51,6 +63,7 @@ export function ProcessesPage({
 }) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
+  const [clientFilter, setClientFilter] = useState('all');
   const [selectedProcess, setSelectedProcess] = useState<ProcessDto | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
@@ -122,6 +135,23 @@ export function ProcessesPage({
         }),
       ),
   });
+
+  // Processos sempre pertencem a um cliente: a lista é agrupada por cliente (ordem alfabética).
+  const processGroups = useMemo(() => {
+    const groups = new Map<string, { clientId: string; clientName: string; items: ProcessDto[] }>();
+    for (const p of processesQuery.data ?? []) {
+      if (clientFilter !== 'all' && p.clientId !== clientFilter) continue;
+      const g = groups.get(p.clientId) ?? { clientId: p.clientId, clientName: p.clientName, items: [] };
+      g.items.push(p);
+      groups.set(p.clientId, g);
+    }
+    return [...groups.values()].sort((a, b) => a.clientName.localeCompare(b.clientName, 'pt-BR'));
+  }, [processesQuery.data, clientFilter]);
+  const processClients = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const p of processesQuery.data ?? []) m.set(p.clientId, p.clientName);
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
+  }, [processesQuery.data]);
 
   const casesQuery = useQuery({
     queryKey: ['cases', 'all'],
@@ -434,48 +464,85 @@ export function ProcessesPage({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          {kind === 'judicial' ? (
-            <Gavel className="h-5 w-5 text-[#14263D] dark:text-[#D6B47A]" />
-          ) : (
-            <Landmark className="h-5 w-5 text-[#168B76]" />
-          )}
-          <div>
-            <h2 className="text-lg font-semibold">
-              {kind === 'judicial' ? 'Processos Judiciais' : 'Processos Administrativos'}
-            </h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Controle manual de protocolo, movimentações e dados do órgão julgador.
-            </p>
-          </div>
-        </div>
-        <Button size="sm" onClick={openCreate}>
-          <Plus className="h-3.5 w-3.5" />
-          Novo Processo
-        </Button>
-      </div>
+    <div className="jf-page-enter space-y-4">
+      <PageHeader
+        icon={kind === 'judicial' ? Gavel : Landmark}
+        title={kind === 'judicial' ? 'Processos Judiciais' : 'Processos Administrativos'}
+        description="Cada processo pertence a um cliente (via caso jurídico). Controle de protocolo, movimentações e dados do órgão julgador."
+        meta={
+          (processesQuery.data ?? []).length > 0 && (
+            <>
+              <Badge variant="neutral">{(processesQuery.data ?? []).length} processo(s)</Badge>
+              <Badge variant="accent">{processClients.length} cliente(s)</Badge>
+            </>
+          )
+        }
+        actions={
+          <Button size="sm" onClick={openCreate}>
+            <Plus className="h-3.5 w-3.5" />
+            Novo Processo
+          </Button>
+        }
+      />
 
-      <div className="relative max-w-md">
-        <Search className="h-3.5 w-3.5 absolute left-3 top-2.5 text-[var(--text-secondary)]" />
-        <Input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Pesquisar por número CNJ/Adm, cliente ou tribunal/órgão..."
-          className="pl-8"
-        />
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-60 max-w-md flex-1">
+          <Search className="h-3.5 w-3.5 absolute left-3 top-2.5 text-[var(--text-secondary)]" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Pesquisar por número CNJ/Adm, cliente ou tribunal/órgão..."
+            className="pl-8"
+          />
+        </div>
+        <select
+          aria-label="Filtrar processos por cliente"
+          data-testid="processes-client-filter"
+          value={clientFilter}
+          onChange={(e) => setClientFilter(e.target.value)}
+          className="h-9 max-w-xs rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs"
+        >
+          <option value="all">Todos os clientes</option>
+          {processClients.map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
         <Card className="lg:col-span-2">
-          <CardContent className="divide-y divide-[var(--border-subtle)] p-0">
-            {(processesQuery.data ?? []).length === 0 ? (
-              <div className="p-6 text-center text-xs text-[var(--text-secondary)]">
-                Nenhum processo cadastrado nesta categoria.
-              </div>
+          <CardContent className="overflow-hidden rounded-xl p-0">
+            {processGroups.length === 0 ? (
+              <EmptyState
+                compact
+                icon={kind === 'judicial' ? Gavel : Landmark}
+                title={search.trim() || clientFilter !== 'all' ? 'Nenhum processo encontrado' : 'Nenhum processo cadastrado'}
+                description={
+                  search.trim() || clientFilter !== 'all'
+                    ? 'Revise a busca ou o filtro de cliente.'
+                    : 'Cadastre um processo a partir de um caso jurídico do cliente.'
+                }
+                action={
+                  !search.trim() &&
+                  clientFilter === 'all' && (
+                    <Button size="sm" variant="outline" onClick={openCreate}>
+                      <Plus className="h-3.5 w-3.5" /> Novo Processo
+                    </Button>
+                  )
+                }
+              />
             ) : (
-              (processesQuery.data ?? []).map((p) => (
+              processGroups.map((g) => (
+                <section key={g.clientId} aria-label={`Processos de ${g.clientName}`} data-testid="process-client-group">
+                  <div className="jf-group-label">
+                    <UserRound className="h-3 w-3" />
+                    <span className="truncate normal-case tracking-normal text-[11px]">{g.clientName}</span>
+                    <span className="ml-auto tabular-nums">{g.items.length}</span>
+                  </div>
+                  <div className="divide-y divide-[var(--border-subtle)]">
+              {g.items.map((p) => (
                   <button
                     key={p.id}
                     type="button"
@@ -492,15 +559,18 @@ export function ProcessesPage({
                     <span className="font-mono text-xs font-semibold">
                       {p.cnjNumber || p.adminNumber || 'Aguardando número'}
                     </span>
-                    <Badge variant={p.status === 'awaiting_filing' ? 'warning' : 'success'}>
-                      {p.status === 'awaiting_filing' ? 'Aguard. protocolo' : p.status}
+                    <Badge variant={p.status === 'awaiting_filing' ? 'warning' : p.status === 'active' ? 'success' : 'neutral'}>
+                      {PROCESS_STATUS_LABEL[p.status] ?? p.status}
                     </Badge>
                   </div>
                   <div className="text-xs font-medium mt-1">{p.caseTitle}</div>
                   <div className="text-[11px] text-[var(--text-secondary)]">
-                    {p.clientName} • {p.courtOrOrgan || 'Órgão não informado'}
+                    {p.courtOrOrgan || 'Órgão não informado'}
                   </div>
                 </button>
+              ))}
+                  </div>
+                </section>
               ))
             )}
           </CardContent>
@@ -509,9 +579,11 @@ export function ProcessesPage({
         <div className="lg:col-span-3 space-y-4">
           {!selectedProcess ? (
             <Card>
-              <CardContent className="p-8 text-center text-xs text-[var(--text-secondary)]">
-                Selecione um processo à esquerda para registrar protocolo ou acompanhar movimentações.
-              </CardContent>
+              <EmptyState
+                icon={FileText}
+                title="Selecione um processo"
+                description="Escolha um processo na lista para registrar protocolo, acompanhar movimentações e prazos."
+              />
             </Card>
           ) : (
             <>

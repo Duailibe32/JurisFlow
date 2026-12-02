@@ -15,7 +15,9 @@
     --brand-secondary: #263d57;
     --brand-accent: #d6b47a;
     --text-primary: #0f172a;
-    --text-secondary: #475569;
+    --text-secondary: #4b5a70;
+    --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.06);
+    --shadow-pop: 0 10px 30px -12px rgb(15 23 42 / 0.25);
     --text-on-sidebar: #e5e7eb;
     --border-subtle: #e2e8f0;
     --status-success: #168b76;
@@ -25,8 +27,8 @@
   }
 
   .dark {
-    --bg-app: #0b1220;
-    --bg-surface: #131e31;
+    --bg-app: #0a1120;
+    --bg-surface: #121d30;
     --bg-elevated: #1b2a42;
     --bg-sidebar: #09101c;
     --bg-sidebar-hover: #1a2a42;
@@ -34,9 +36,11 @@
     --brand-secondary: #2b4463;
     --brand-accent: #d6b47a;
     --text-primary: #f1f5f9;
-    --text-secondary: #94a3b8;
+    --text-secondary: #a3b2c7;
     --text-on-sidebar: #e2e8f0;
-    --border-subtle: #24354e;
+    --border-subtle: #2a3b56;
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), 0 0 0 1px rgb(255 255 255 / 0.02);
+    --shadow-pop: 0 14px 34px -12px rgb(0 0 0 / 0.6);
     --status-success: #22a88f;
     --status-warning: #f59e0b;
     --status-danger: #ef4444;
@@ -207,3 +211,79 @@
 .jf-text-layer span.jf-hit { background: rgb(250 204 21 / 0.45); border-radius: 2px; }
 .jf-text-layer span.jf-hit-active { background: rgb(234 88 12 / 0.45); }
 .jf-pdf-viewer:fullscreen { border-radius: 0; height: 100vh; }
+
+/* ===== Design System 1.5.0 — cabeçalhos, estados vazios, superfícies e foco ===== */
+@layer components {
+  .jf-page-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.625rem;
+    color: #8a6a35;
+    background: linear-gradient(135deg, rgb(214 180 122 / 0.28), rgb(214 180 122 / 0.12));
+    border: 1px solid rgb(214 180 122 / 0.45);
+  }
+  .dark .jf-page-icon {
+    color: #e5c993;
+    background: linear-gradient(135deg, rgb(214 180 122 / 0.2), rgb(214 180 122 / 0.06));
+    border-color: rgb(214 180 122 / 0.3);
+  }
+
+  .jf-empty-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 9999px;
+    color: var(--text-secondary);
+    background: var(--bg-elevated);
+    border: 1px dashed color-mix(in srgb, var(--text-secondary) 35%, transparent);
+  }
+
+  .jf-group-label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.375rem 0.75rem;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    background: color-mix(in srgb, var(--bg-elevated) 70%, transparent);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .jf-page-enter {
+    animation: jf-page-in 180ms ease-out;
+  }
+}
+
+@keyframes jf-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jf-page-enter,
+  .jf-dialog-backdrop,
+  .jf-dialog-panel {
+    animation: none !important;
+  }
+}
+
+/* Foco visível consistente para teclado em botões, links e controles nativos. */
+:where(button, a, select, [role='button'], [tabindex]):focus-visible {
+  outline: 2px solid #d6b47a;
+  outline-offset: 2px;
+}

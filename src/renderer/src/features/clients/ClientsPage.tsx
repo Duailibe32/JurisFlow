@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, Eye, MapPin, Plus, Search, ShieldAlert, UserPlus, X } from 'lucide-react';
+import { Building2, Eye, MapPin, Plus, Search, ShieldAlert, UserPlus, Users, X } from 'lucide-react';
 import { formatCep, formatCpfOrCnpj } from '@core/validators';
 import type { ModuleId } from '@shared/navigation';
 import type { ClientDetailDto, ConflictAlertDto } from '@shared/schemas/legal';
 import { Button } from '../../components/ui/Button';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { Card, CardContent } from '../../components/ui/Card';
 import { FieldLabel, Input } from '../../components/ui/Input';
 import { Alert, Badge } from '../../components/ui/Badge';
@@ -245,19 +247,18 @@ export function ClientsPage({ onNavigate }: { onNavigate: (moduleId: ModuleId) =
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">Clientes</h2>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Cadastro único PF/PJ com validação CPF/CNPJ, detecção de duplicidade e conflito de interesses.
-          </p>
-        </div>
-        <Button size="sm" onClick={openCreateModal}>
-          <UserPlus className="h-3.5 w-3.5" />
-          Novo Cliente
-        </Button>
-      </div>
+    <div className="jf-page-enter space-y-4">
+      <PageHeader
+        icon={Users}
+        title="Clientes"
+        description="Cadastro único PF/PJ com validação CPF/CNPJ, detecção de duplicidade e conflito de interesses. Casos, processos e documentos ficam vinculados a cada cliente."
+        actions={
+          <Button size="sm" onClick={openCreateModal}>
+            <UserPlus className="h-3.5 w-3.5" />
+            Novo Cliente
+          </Button>
+        }
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-60 max-w-md">
@@ -297,8 +298,23 @@ export function ClientsPage({ onNavigate }: { onNavigate: (moduleId: ModuleId) =
             <tbody className="divide-y divide-[var(--border-subtle)]">
               {(clientsQuery.data ?? []).length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-[var(--text-secondary)]">
-                    Nenhum cliente encontrado. Clique em <strong>Novo Cliente</strong> para cadastrar.
+                  <td colSpan={6}>
+                    <EmptyState
+                      icon={Users}
+                      title={search.trim() ? 'Nenhum cliente encontrado' : 'Nenhum cliente cadastrado'}
+                      description={
+                        search.trim()
+                          ? 'Revise o termo da busca ou o filtro de situação.'
+                          : 'Cadastre o primeiro cliente para vincular casos, processos e documentos.'
+                      }
+                      action={
+                        !search.trim() && (
+                          <Button size="sm" onClick={openCreateModal}>
+                            <UserPlus className="h-3.5 w-3.5" /> Novo Cliente
+                          </Button>
+                        )
+                      }
+                    />
                   </td>
                 </tr>
               ) : (
@@ -309,7 +325,22 @@ export function ClientsPage({ onNavigate }: { onNavigate: (moduleId: ModuleId) =
                     onClick={() => setSelectedClientId(c.id)}
                   >
                     <td className="px-4 py-2.5 font-mono text-[11px]">{c.internalCode}</td>
-                    <td className="px-4 py-2.5 font-medium">{c.fullName}</td>
+                    <td className="px-4 py-2.5">
+                      <span className="flex items-center gap-2 font-medium">
+                        <span
+                          aria-hidden="true"
+                          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#D6B47A]/20 text-[10px] font-semibold text-[#8A6A35] dark:text-[#E5C993]"
+                        >
+                          {c.fullName
+                            .split(/s+/)
+                            .filter(Boolean)
+                            .slice(0, 2)
+                            .map((p) => p.charAt(0).toUpperCase())
+                            .join('')}
+                        </span>
+                        <span className="truncate">{c.fullName}</span>
+                      </span>
+                    </td>
                     <td className="px-4 py-2.5 font-mono text-[11px]">
                       {c.cpfCnpjFormatted || '—'}
                     </td>

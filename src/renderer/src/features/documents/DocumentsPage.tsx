@@ -126,14 +126,19 @@ export function DocumentsPage({ onNavigate }: { onNavigate?: (moduleId: ModuleId
   };
 
   return (
-    <div className="space-y-4">
+    <div className="jf-page-enter space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">Documentos, Dossiês PDF e Checklists</h2>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Explorador com pastas virtuais, visualizador PDF profissional, dossiês e checklists —
-            tudo dentro do cofre criptografado.
-          </p>
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="jf-page-icon" aria-hidden="true">
+            <FileStack className="h-[18px] w-[18px]" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold leading-tight tracking-[-0.01em]">Documentos, Dossiês PDF e Checklists</h2>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+              Explorador com pastas virtuais, busca pelo conteúdo, visualizador PDF profissional, dossiês e
+              checklists — tudo dentro do cofre criptografado.
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-2">

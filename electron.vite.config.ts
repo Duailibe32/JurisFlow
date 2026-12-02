@@ -2,6 +2,9 @@ import { resolve } from 'path';
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { readFileSync } from 'fs';
+
+const appVersion = (JSON.parse(readFileSync(resolve('package.json'), 'utf8')) as { version: string }).version;
 
 const sharedAliases = {
   '@shared': resolve('src/shared'),
@@ -17,6 +20,8 @@ const sharedAliases = {
 export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin()],
+    // Versão real do JurisFlow também fora do pacote (dev/E2E), onde app.getVersion() devolve a do Electron.
+    define: { __JURISFLOW_VERSION__: JSON.stringify(appVersion) },
     resolve: {
       alias: sharedAliases,
     },

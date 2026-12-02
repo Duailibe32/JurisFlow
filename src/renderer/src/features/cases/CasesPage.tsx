@@ -4,6 +4,8 @@ import { Briefcase, Clock, Plus, Search, ShieldAlert, Trash2, X } from 'lucide-r
 import { formatCentsToBrl, parseBrlToCents } from '@core/validators';
 import type { CaseTimelineEventKind, ConflictAlertDto } from '@shared/schemas/legal';
 import { Button } from '../../components/ui/Button';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { Card, CardContent } from '../../components/ui/Card';
 import { FieldLabel, Input } from '../../components/ui/Input';
 import { Alert, Badge } from '../../components/ui/Badge';
@@ -156,19 +158,18 @@ export function CasesPage() {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">Casos Jurídicos</h2>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Demandas jurídicas desacopladas do cliente e conectadas a processos, partes adversas e cartões Kanban.
-          </p>
-        </div>
-        <Button size="sm" onClick={openModal}>
-          <Briefcase className="h-3.5 w-3.5" />
-          Novo Caso Jurídico
-        </Button>
-      </div>
+    <div className="jf-page-enter space-y-4">
+      <PageHeader
+        icon={Briefcase}
+        title="Casos Jurídicos"
+        description="Cada caso pertence a um cliente e se conecta a processos, partes adversas e cartões Kanban."
+        actions={
+          <Button size="sm" onClick={openModal}>
+            <Briefcase className="h-3.5 w-3.5" />
+            Novo Caso Jurídico
+          </Button>
+        }
+      />
 
       <div className="flex flex-wrap gap-2">
         <div className="relative flex-1 min-w-60 max-w-md">
@@ -197,9 +198,22 @@ export function CasesPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {(casesQuery.data ?? []).length === 0 ? (
           <Card className="md:col-span-2">
-            <CardContent className="p-8 text-center text-xs text-[var(--text-secondary)]">
-              Nenhum caso jurídico cadastrado ainda.
-            </CardContent>
+            <EmptyState
+              icon={Briefcase}
+              title={search.trim() ? 'Nenhum caso encontrado' : 'Nenhum caso jurídico cadastrado'}
+              description={
+                search.trim()
+                  ? 'Revise o termo da busca ou os filtros.'
+                  : 'Abra um caso para um cliente e acompanhe processos, partes adversas e prazos em um só lugar.'
+              }
+              action={
+                !search.trim() && (
+                  <Button size="sm" onClick={openModal}>
+                    <Briefcase className="h-3.5 w-3.5" /> Novo Caso Jurídico
+                  </Button>
+                )
+              }
+            />
           </Card>
         ) : (
           (casesQuery.data ?? []).map((c) => (

@@ -69,7 +69,8 @@ const sessionManager = new SessionManager();
 const auditService = new AuditService();
 const resolvedAppVersion = (() => {
   try {
-    return app.getVersion() || '1.2.0';
+    if (app.isPackaged) return app.getVersion() || __JURISFLOW_VERSION__;
+    return typeof __JURISFLOW_VERSION__ === 'string' ? __JURISFLOW_VERSION__ : app.getVersion();
   } catch {
     return '1.2.0';
   }

@@ -18,6 +18,7 @@ import {
   PenTool,
   Quote,
   Sparkles,
+  PenLine,
 } from 'lucide-react';
 import {
   LEGAL_TEMPLATE_VARIABLES,
@@ -303,13 +304,18 @@ export function PetitionsPage() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="jf-page-enter space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-lg font-semibold">Estúdio de Documentos & Petições</h1>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Editor visual A4 com papel timbrado, identidade visual, biblioteca jurídica (56+ modelos), kits em lote e exportação DOCX/PDF.
-          </p>
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="jf-page-icon" aria-hidden="true">
+            <PenLine className="h-[18px] w-[18px]" />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-lg font-semibold leading-tight tracking-[-0.01em]">Estúdio de Documentos & Petições</h1>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+              Editor visual A4 com papel timbrado, identidade visual, biblioteca jurídica (56+ modelos), kits em lote e exportação DOCX/PDF.
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
