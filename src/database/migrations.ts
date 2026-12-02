@@ -1174,14 +1174,16 @@ export const PHASE1_MIGRATIONS: readonly MigrationDefinition[] = [
         created_at TEXT NOT NULL
       );
 
-      -- Memória de campos do modal de revisão (por cliente; '' = geral). Valores ficam no banco cifrado.
+      -- Memória de campos do modal de revisão, isolada por escopo exato (cliente + processo; '' = sem vínculo).
+      -- Valores ficam no banco cifrado e nunca são herdados entre clientes ou processos.
       CREATE TABLE IF NOT EXISTS review_field_memory (
         client_id TEXT NOT NULL DEFAULT '',
+        process_id TEXT NOT NULL DEFAULT '',
         token TEXT NOT NULL,
         value TEXT NOT NULL,
         use_count INTEGER NOT NULL DEFAULT 1,
         updated_at TEXT NOT NULL,
-        PRIMARY KEY (client_id, token)
+        PRIMARY KEY (client_id, process_id, token)
       );
     `,
   },

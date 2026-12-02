@@ -1267,10 +1267,14 @@ const api = {
       ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_THUMBS_GET, { documentIds, width }),
     saveThumbnail: (documentId: string, width: number, dataUrl: string): Promise<IpcResponse<boolean>> =>
       ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_THUMB_SAVE, { documentId, width, dataUrl }),
-    getReviewMemory: (clientId: string | null): Promise<IpcResponse<Record<string, string>>> =>
-      ipcRenderer.invoke(IPC_CHANNELS.REVIEW_MEMORY_GET, { clientId }),
-    rememberReviewValues: (clientId: string | null, values: Record<string, string>): Promise<IpcResponse<number>> =>
-      ipcRenderer.invoke(IPC_CHANNELS.REVIEW_MEMORY_REMEMBER, { clientId, values }),
+    getReviewMemory: (clientId: string | null, processId: string | null): Promise<IpcResponse<Record<string, string>>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REVIEW_MEMORY_GET, { clientId, processId }),
+    rememberReviewValues: (
+      clientId: string | null,
+      processId: string | null,
+      values: Record<string, string>,
+    ): Promise<IpcResponse<number>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REVIEW_MEMORY_REMEMBER, { clientId, processId, values }),
     suggestFolders: (documentId: string): Promise<IpcResponse<ExplorerFolderSuggestionDto[]>> =>
       ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_SUGGEST, { documentId }),
     exportFolder: (folderId: string, targetDir: string): Promise<IpcResponse<{ rootPath: string; exportedCount: number }>> =>

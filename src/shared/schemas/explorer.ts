@@ -110,8 +110,9 @@ export const explorerThumbnailSaveSchema = z.object({
 });
 
 /** Memória de campos do modal de revisão. */
-export const reviewMemoryGetSchema = z.object({ clientId: id.nullable() });
+export const reviewMemoryGetSchema = z.object({ clientId: id.nullable(), processId: id.nullable() });
 export const reviewMemoryRememberSchema = z.object({
   clientId: id.nullable(),
+  processId: id.nullable(),
   values: z.record(z.string().trim().min(1).max(120), z.string().max(500)),
 });

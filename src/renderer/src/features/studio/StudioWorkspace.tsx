@@ -246,8 +246,8 @@ export function StudioWorkspace({
   });
   // Memória de campos (por cliente): valores digitados em documentos anteriores, oferecidos como sugestão.
   const reviewMemoryQuery = useQuery({
-    queryKey: ['review-memory', clientId || ''],
-    queryFn: () => unwrapIpc(window.jurisflow.explorer.getReviewMemory(clientId || null)),
+    queryKey: ['review-memory', clientId || '', processId || ''],
+    queryFn: () => unwrapIpc(window.jurisflow.explorer.getReviewMemory(clientId || null, processId || null)),
     staleTime: 60_000,
   });
   const resolvedVarsQuery = useQuery({
@@ -566,7 +566,7 @@ export function StudioWorkspace({
     );
     if (Object.keys(toRemember).length > 0) {
       try {
-        await unwrapIpc(window.jurisflow.explorer.rememberReviewValues(clientId || null, toRemember));
+        await unwrapIpc(window.jurisflow.explorer.rememberReviewValues(clientId || null, processId || null, toRemember));
         await queryClient.invalidateQueries({ queryKey: ['review-memory'] });
       } catch {
         /* a memória é apenas conveniência: nunca bloqueia a geração já concluída */

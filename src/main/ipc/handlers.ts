@@ -3601,13 +3601,13 @@ export function createHandlersRegistry(services: MainIpcServices) {
       requireAuth: true,
       permission: 'documents:write',
       schema: reviewMemoryGetSchema,
-      handler: ({ input, conn }) => reviewMemory.get(requireConn(conn).sqlite, input.clientId),
+      handler: ({ input, conn }) => reviewMemory.get(requireConn(conn).sqlite, input.clientId, input.processId),
     }),
     [IPC_CHANNELS.REVIEW_MEMORY_REMEMBER]: defineSecureHandler({
       requireAuth: true,
       permission: 'documents:write',
       schema: reviewMemoryRememberSchema,
-      handler: ({ input, conn }) => reviewMemory.remember(requireConn(conn).sqlite, input.clientId, input.values),
+      handler: ({ input, conn }) => reviewMemory.remember(requireConn(conn).sqlite, input.clientId, input.processId, input.values),
     }),
     [IPC_CHANNELS.EXPLORER_DOC_EXPORT]: defineSecureHandler({
       requireAuth: true,

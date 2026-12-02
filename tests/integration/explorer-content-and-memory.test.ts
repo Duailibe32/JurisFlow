@@ -217,7 +217,7 @@ describe('Explorador 1.5.0 — conteúdo, miniaturas, hábito de organização e
     }
   });
 
-  it('memória de campos: por cliente, sem CPF/CNPJ/RG/datas, cliente prevalece sobre o geral', () => {
+  it('memória de campos: escopo exato cliente+processo, sem CPF/CNPJ/RG/datas, sem vazamento', () => {
     const ctx = setup();
     const sqlite = ctx.conn.sqlite;
     try {
@@ -234,7 +234,15 @@ describe('Explorador 1.5.0 — conteúdo, miniaturas, hábito de organização e
       expect(isRememberableReviewToken('cliente.rg')).toBe(false);
       expect(isRememberableReviewToken('data.atual')).toBe(false);
 
-      const saved = mem.remember(sqlite, c1.id, {
+      const c2 = ctx.clients.create(
+        sqlite,
+        ctx.userId,
+        clientCreateSchema.parse({ personType: 'PF', fullName: 'Davi Sintético Memória', cpfCnpj: '11144477735', address: 'Rua G, 7' }),
+      );
+      const procA = 'processo-sintetico-a';
+      const procB = 'processo-sintetico-b';
+
+      const saved = mem.remember(sqlite, c1.id, procA, {
         'processo.vara': '2ª Vara Cível Sintética',
         parte_contraria: 'Empresa Fictícia Ltda.',
         'cliente.cpf': '529.982.247-25',
@@ -243,25 +251,37 @@ describe('Explorador 1.5.0 — conteúdo, miniaturas, hábito de organização e
         vazio: '   ',
       });
       expect(saved).toBe(2);
-      mem.remember(sqlite, null, { 'processo.vara': 'Vara Geral Sintética', cidade: 'São Luís' });
+      // Processo B do mesmo cliente, cliente sem processo e escopo geral.
+      mem.remember(sqlite, c1.id, procB, { 'processo.vara': '5ª Vara do Trabalho Sintética' });
+      expect(mem.remember(sqlite, c1.id, null, { 'processo.vara': 'Não deve ser lembrado', cidade: 'Imperatriz' })).toBe(1);
+      mem.remember(sqlite, null, null, { cidade: 'São Luís' });
 
-      const forC1 = mem.get(sqlite, c1.id);
-      expect(forC1).toEqual({
+      expect(mem.get(sqlite, c1.id, procA)).toEqual({
         'processo.vara': '2ª Vara Cível Sintética',
         parte_contraria: 'Empresa Fictícia Ltda.',
-        cidade: 'São Luís',
       });
-      // Outro cliente só vê os valores gerais, nunca os da Carla.
-      expect(mem.get(sqlite, 'outro-cliente')).toEqual({ 'processo.vara': 'Vara Geral Sintética', cidade: 'São Luís' });
+      // Processo distinto do mesmo cliente: nada herdado do processo A.
+      expect(mem.get(sqlite, c1.id, procB)).toEqual({ 'processo.vara': '5ª Vara do Trabalho Sintética' });
+      // Cliente sem processo: só o que foi digitado nesse escopo, sem campos processo.*.
+      expect(mem.get(sqlite, c1.id, null)).toEqual({ cidade: 'Imperatriz' });
+      // Outro cliente (com ou sem o mesmo id de processo) não vê nada da Carla nem do escopo geral.
+      expect(mem.get(sqlite, c2.id, procA)).toEqual({});
+      expect(mem.get(sqlite, c2.id, null)).toEqual({});
+      expect(mem.get(sqlite, null, null)).toEqual({ cidade: 'São Luís' });
       // Nada de identificadores pessoais armazenado.
       const stored = sqlite.prepare('SELECT token FROM review_field_memory').all() as Array<{ token: string }>;
       expect(stored.map((r) => r.token).some((t) => /cpf|rg|data\./.test(t))).toBe(false);
 
-      // Atualização mantém um único registro por (cliente, campo).
-      mem.remember(sqlite, c1.id, { 'processo.vara': '3ª Vara Cível Sintética' });
-      expect(mem.get(sqlite, c1.id)['processo.vara']).toBe('3ª Vara Cível Sintética');
-      expect(reviewMemoryRememberSchema.safeParse({ clientId: c1.id, values: { x: 'a'.repeat(501) } }).success).toBe(false);
-      expect(mem.forget(sqlite, c1.id)).toBe(2);
+      // Atualização mantém um único registro por (cliente, processo, campo).
+      mem.remember(sqlite, c1.id, procA, { 'processo.vara': '3ª Vara Cível Sintética' });
+      expect(mem.get(sqlite, c1.id, procA)['processo.vara']).toBe('3ª Vara Cível Sintética');
+      expect(mem.get(sqlite, c1.id, procB)['processo.vara']).toBe('5ª Vara do Trabalho Sintética');
+      expect(
+        reviewMemoryRememberSchema.safeParse({ clientId: c1.id, processId: procA, values: { x: 'a'.repeat(501) } }).success,
+      ).toBe(false);
+      expect(reviewMemoryRememberSchema.safeParse({ clientId: c1.id, values: { x: 'a' } }).success).toBe(false);
+      expect(mem.forget(sqlite, c1.id, procA)).toBe(2);
+      expect(mem.get(sqlite, c1.id, procB)).toEqual({ 'processo.vara': '5ª Vara do Trabalho Sintética' });
     } finally {
       ctx.conn.close();
     }
