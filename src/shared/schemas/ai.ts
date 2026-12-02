@@ -7,6 +7,9 @@ export const aiPromptPurposeSchema = z.enum([
   'contradictions',
   'hearing_script',
   'petition_review',
+  'pericia_quesitos',
+  'contestacao_impugnacao',
+  'client_meeting_brief',
   'free_question',
 ]);
 

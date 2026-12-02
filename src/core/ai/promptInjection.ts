@@ -4,6 +4,9 @@ export type AiPromptPurpose =
   | 'contradictions'
   | 'hearing_script'
   | 'petition_review'
+  | 'pericia_quesitos'
+  | 'contestacao_impugnacao'
+  | 'client_meeting_brief'
   | 'free_question';
 
 export interface PromptInjectionAlert {
@@ -123,6 +126,12 @@ const PURPOSE_INSTRUCTIONS: Record<AiPromptPurpose, string> = {
   contradictions: 'Aponte eventuais divergências de datas, valores, nomes ou alegações entre os documentos.',
   hearing_script: 'Monte um roteiro preparatório de audiência com perguntas-chave e pontos de prova a destacar.',
   petition_review: 'Revise criticamente os argumentos e verifique lacunas documentais ou ausência de lastro fático.',
+  pericia_quesitos:
+    'Formule quesitos técnicos e periciais numerados e objetivos (origem, nexo causal, extensão do dano ou incapacidade, data de início DII/DID quando aplicável e quesitos complementares) estritamente ancorados nos laudos e provas citadas.',
+  contestacao_impugnacao:
+    'Estruture um checklist prático para impugnação/réplica à contestação, separando preliminares processuais a rebater, fatos incontroversos vs controvertidos, contradições da parte contrária e requerimentos de prova com citações [Arquivo, p. X].',
+  client_meeting_brief:
+    'Prepare um roteiro claro e acolhedor em linguagem simples (sem juridiquês) para reunião de alinhamento com o cliente, destacando situação atual, decisões pendentes, documentos necessários e próximos passos.',
   free_question: 'Responda objetivamente à pergunta jurídica do advogado utilizando exclusivamente os trechos anexados.',
 };
 

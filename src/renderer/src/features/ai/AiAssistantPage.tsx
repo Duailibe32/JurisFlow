@@ -49,8 +49,40 @@ const PURPOSE_LABELS: Record<AiRequestRecordDto['promptPurpose'], string> = {
   contradictions: 'Análise de Contradições e Riscos',
   hearing_script: 'Roteiro de Audiência',
   petition_review: 'Revisão Crítica de Peça',
+  pericia_quesitos: 'Gerar Quesitos de Perícia',
+  contestacao_impugnacao: 'Checklist de Impugnação à Contestação',
+  client_meeting_brief: 'Resumo para Reunião com Cliente',
   free_question: 'Pergunta Jurídica Livre',
 };
+
+const QUICK_AI_PRESETS: Array<{
+  purpose: AiRequestRecordDto['promptPurpose'];
+  title: string;
+  subtitle: string;
+  prompt: string;
+}> = [
+  {
+    purpose: 'pericia_quesitos',
+    title: 'Gerar Quesitos de Perícia',
+    subtitle: 'Quesitos médicos/técnicos ancorados nos laudos citados [Arquivo, p. X]',
+    prompt:
+      'Com base exclusiva nos documentos anexados, elabore de 8 a 12 quesitos objetivos para a perícia técnica/médica (nexo causal, início da incapacidade/dano, limitações funcionais e quesitos complementares), indicando sempre a fonte [Arquivo, p. X].',
+  },
+  {
+    purpose: 'contestacao_impugnacao',
+    title: 'Checklist de Impugnação à Contestação',
+    subtitle: 'Preliminares a rebater, fatos controvertidos e provas faltantes',
+    prompt:
+      'Analise os documentos do caso e estruture um checklist prático para a réplica/impugnação à contestação: (1) preliminares a rebater, (2) fatos admitidos vs controvertidos, (3) pontos fracos ou contradições e (4) provas/diligências requeridas com citação [Arquivo, p. X].',
+  },
+  {
+    purpose: 'client_meeting_brief',
+    title: 'Resumo para Reunião com Cliente',
+    subtitle: 'Roteiro claro e sem juridiquês para alinhamento presencial ou chamada',
+    prompt:
+      'Monte um roteiro estruturado e em linguagem acessível (sem juridiquês) para reunião com o cliente: resumo do que já foi provado, documentos ainda pendentes, decisões que o cliente precisa tomar e próximos prazos/etapas, sempre citando [Arquivo, p. X].',
+  },
+];
 
 function AiConfigPanel({
   initial,
@@ -313,6 +345,23 @@ export function AiAssistantPage() {
     );
   };
 
+  const applyQuickPreset = (preset: (typeof QUICK_AI_PRESETS)[number]) => {
+    setPurpose(preset.purpose);
+    setUserPrompt(preset.prompt);
+    if (selectedDocIds.length === 0 && (docsQuery.data ?? []).length > 0) {
+      setSelectedDocIds(
+        (docsQuery.data ?? [])
+          .filter((d) => d.hasText)
+          .slice(0, 12)
+          .map((d) => d.documentId),
+      );
+    }
+    setFeedback({
+      type: 'success',
+      msg: `Preset "${preset.title}" aplicado. Confira os documentos autorizados e clique em Executar Análise.`,
+    });
+  };
+
   const handleRun = async (e: FormEvent) => {
     e.preventDefault();
     setFeedback(null);
@@ -409,7 +458,39 @@ export function AiAssistantPage() {
       )}
 
       {activeTab === 'analyze' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="space-y-4">
+          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold flex items-center gap-1.5">
+                <Sparkles className="h-3.5 w-3.5 text-[#D6B47A]" />
+                Presets Jurídicos Prontos (RAG Citado + Anti-Prompt Injection)
+              </span>
+              <span className="text-[11px] text-[var(--text-secondary)]">
+                Preenche finalidade, roteiro e documentos do caso em 1 clique
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+              {QUICK_AI_PRESETS.map((preset) => (
+                <button
+                  key={preset.purpose}
+                  type="button"
+                  onClick={() => applyQuickPreset(preset)}
+                  className={`text-left p-2.5 rounded-md border transition-colors cursor-pointer ${
+                    purpose === preset.purpose
+                      ? 'border-[#14263D] bg-[#14263D]/5 dark:border-[#D6B47A] dark:bg-[#D6B47A]/10'
+                      : 'border-[var(--border-subtle)] hover:bg-[var(--bg-elevated)]'
+                  }`}
+                >
+                  <div className="text-xs font-semibold">{preset.title}</div>
+                  <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+                    {preset.subtitle}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <Card className="lg:col-span-5">
             <CardHeader>
               <span className="text-sm font-semibold">Consulta Assistida Contextual</span>
@@ -564,6 +645,7 @@ export function AiAssistantPage() {
               )}
             </CardContent>
           </Card>
+          </div>
         </div>
       )}
 

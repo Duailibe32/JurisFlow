@@ -1,17 +1,26 @@
-import { useEffect, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   CheckCircle2,
+  Copy,
   FileSearch,
   FolderInput,
   FolderUp,
   RefreshCw,
   ShieldAlert,
+  Table2,
   Upload,
+  UserCheck,
+  X,
   XCircle,
 } from 'lucide-react';
 import { DOCUMENT_TYPES, LOGICAL_SUBFOLDERS } from '@core/triage/documentTypes';
+import {
+  extractClientRegistrationDraft,
+  extractCnisEmploymentLinks,
+  formatCnisSummaryNotes,
+} from '@shared/triage/structuredExtractor';
 import type { ImportBatchSummaryDto, ReviewDetailDto } from '@shared/schemas/documents';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader } from '../../components/ui/Card';
@@ -27,6 +36,7 @@ function ReviewEditor({
   detail: ReviewDetailDto;
   onDone: () => Promise<void>;
 }) {
+  const queryClient = useQueryClient();
   const [docTypeCode, setDocTypeCode] = useState(detail.suggestedDocType);
   const [clientId, setClientId] = useState(detail.suggestedClientId ?? '');
   const [caseId, setCaseId] = useState(detail.suggestedCaseId ?? '');
@@ -35,6 +45,25 @@ function ReviewEditor({
   const [standardizedName, setStandardizedName] = useState(detail.suggestedFilename);
   const [saving, setSaving] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [prefillInfoMsg, setPrefillInfoMsg] = useState<string | null>(null);
+
+  // Revisão humana para pré-cadastro estruturado (RG/CNH/Comprovante/CNIS)
+  const registrationDraft = useMemo(
+    () => extractClientRegistrationDraft(detail.ocrText, detail.suggestedDocType),
+    [detail.ocrText, detail.suggestedDocType],
+  );
+  const cnisData = useMemo(() => extractCnisEmploymentLinks(detail.ocrText), [detail.ocrText]);
+
+  const [prefillOpen, setPrefillOpen] = useState(false);
+  const [draftFullName, setDraftFullName] = useState(registrationDraft.fullName);
+  const [draftCpfCnpj, setDraftCpfCnpj] = useState(registrationDraft.cpfCnpj);
+  const [draftRg, setDraftRg] = useState(registrationDraft.rg);
+  const [draftRgIssuer, setDraftRgIssuer] = useState(registrationDraft.rgIssuer);
+  const [draftBirthDate, setDraftBirthDate] = useState(registrationDraft.birthDate);
+  const [draftCep, setDraftCep] = useState(registrationDraft.cep);
+  const [draftAddress, setDraftAddress] = useState(registrationDraft.address);
+  const [includeCnisNotes, setIncludeCnisNotes] = useState(cnisData.links.length > 0);
+  const [savingClientDraft, setSavingClientDraft] = useState(false);
 
   const previewQuery = useQuery({
     queryKey: ['doc-preview', detail.documentId],
@@ -104,6 +133,94 @@ function ReviewEditor({
     }
   };
 
+  const handleSaveClientFromDraft = async (mode: 'create' | 'merge') => {
+    setErrMsg(null);
+    setPrefillInfoMsg(null);
+    setSavingClientDraft(true);
+    try {
+      const cnisNotes = includeCnisNotes && cnisData.links.length > 0
+        ? formatCnisSummaryNotes(cnisData)
+        : '';
+
+      if (mode === 'create') {
+        if (draftFullName.trim().length < 2) {
+          throw new Error('Informe ao menos o nome completo do cliente antes de cadastrar.');
+        }
+        const created = await unwrapIpc(
+          window.jurisflow.clients.create({
+            personType: 'PF',
+            fullName: draftFullName.trim(),
+            socialName: '',
+            cpfCnpj: draftCpfCnpj.trim(),
+            rg: draftRg.trim(),
+            rgIssuer: draftRgIssuer.trim(),
+            birthDate: draftBirthDate.trim() || null,
+            nationality: 'Brasileira',
+            maritalStatus: '',
+            profession: '',
+            address: draftAddress.trim(),
+            cep: draftCep.trim(),
+            legalRepresentative: '',
+            leadSource: 'Triagem Documental',
+            firstAttendanceAt: null,
+            status: 'active',
+            notes: cnisNotes,
+            contacts: [],
+          }),
+        );
+        await queryClient.invalidateQueries({ queryKey: ['clients'] });
+        setClientId(created.id);
+        setCaseId('');
+        setPrefillOpen(false);
+        setPrefillInfoMsg(
+          `Cliente "${created.fullName}" cadastrado e vinculado automaticamente ao documento.`,
+        );
+      } else {
+        if (!clientId) throw new Error('Selecione o cliente para atualizar os dados.');
+        const current = await unwrapIpc(window.jurisflow.clients.get(clientId));
+        const mergedNotes = cnisNotes
+          ? [current.notes, cnisNotes].filter(Boolean).join('\n\n')
+          : current.notes;
+        const updated = await unwrapIpc(
+          window.jurisflow.clients.update({
+            id: current.id,
+            personType: current.personType,
+            fullName: current.fullName || draftFullName.trim(),
+            socialName: current.socialName,
+            cpfCnpj: current.cpfCnpjFormatted || draftCpfCnpj.trim(),
+            rg: draftRg.trim() || current.rg,
+            rgIssuer: draftRgIssuer.trim() || current.rgIssuer,
+            birthDate: draftBirthDate.trim() || current.birthDate,
+            nationality: current.nationality || 'Brasileira',
+            maritalStatus: current.maritalStatus,
+            profession: current.profession,
+            address: draftAddress.trim() || current.address,
+            cep: draftCep.trim() || current.cep,
+            legalRepresentative: current.legalRepresentative,
+            leadSource: current.leadSource,
+            firstAttendanceAt: current.firstAttendanceAt,
+            status: current.status as 'active' | 'inactive' | 'archived',
+            notes: mergedNotes,
+            contacts: current.contacts.map((c) => ({
+              contactType: c.contactType,
+              value: c.value,
+              label: c.label,
+              isPrimary: c.isPrimary,
+            })),
+          }),
+        );
+        await queryClient.invalidateQueries({ queryKey: ['clients'] });
+        await queryClient.invalidateQueries({ queryKey: ['client', updated.id] });
+        setPrefillOpen(false);
+        setPrefillInfoMsg(`Ficha de "${updated.fullName}" atualizada após revisão humana.`);
+      }
+    } catch (err) {
+      setErrMsg(err instanceof Error ? err.message : 'Erro ao aplicar dados na ficha do cliente.');
+    } finally {
+      setSavingClientDraft(false);
+    }
+  };
+
   return (
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
       <Card>
@@ -142,6 +259,111 @@ function ReviewEditor({
               </div>
             </div>
           )}
+
+          {registrationDraft.filledFieldsCount > 0 && (
+            <div className="border-t border-[var(--border-subtle)] pt-2.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] font-semibold flex items-center gap-1.5">
+                  <UserCheck className="h-3.5 w-3.5 text-[#168B76]" />
+                  Pré-Cadastro Estruturado ({registrationDraft.filledFieldsCount} campo(s) detectado(s))
+                </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setPrefillOpen(true)}
+                >
+                  <UserCheck className="h-3.5 w-3.5" />
+                  Preencher Ficha do Cliente com os Dados Extraídos
+                </Button>
+              </div>
+              <div className="grid grid-cols-2 gap-1 text-[11px] text-[var(--text-secondary)]">
+                {registrationDraft.fullName && (
+                  <div className="col-span-2 truncate">
+                    <strong>Nome:</strong> {registrationDraft.fullName}
+                  </div>
+                )}
+                {registrationDraft.cpfCnpj && (
+                  <div>
+                    <strong>CPF/CNPJ:</strong> {registrationDraft.cpfCnpj}
+                  </div>
+                )}
+                {registrationDraft.rg && (
+                  <div>
+                    <strong>RG:</strong> {registrationDraft.rg} {registrationDraft.rgIssuer}
+                  </div>
+                )}
+                {registrationDraft.birthDate && (
+                  <div>
+                    <strong>Nascimento:</strong> {registrationDraft.birthDate}
+                  </div>
+                )}
+                {registrationDraft.cep && (
+                  <div>
+                    <strong>CEP:</strong> {registrationDraft.cep}
+                  </div>
+                )}
+                {registrationDraft.address && (
+                  <div className="col-span-2 truncate">
+                    <strong>Endereço:</strong> {registrationDraft.address}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {cnisData.links.length > 0 && (
+            <div className="border-t border-[var(--border-subtle)] pt-2.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] font-semibold flex items-center gap-1.5">
+                  <Table2 className="h-3.5 w-3.5 text-[#D6B47A]" />
+                  CNIS Previdenciário: {cnisData.links.length} vínculo(s) • Tempo apurado:{' '}
+                  {cnisData.formattedTotalTime}
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(formatCnisSummaryNotes(cnisData));
+                    setPrefillInfoMsg('Resumo estruturado de vínculos CNIS copiado.');
+                  }}
+                >
+                  <Copy className="h-3 w-3" />
+                  Copiar Resumo CNIS
+                </Button>
+              </div>
+              <div className="max-h-40 overflow-y-auto rounded border border-[var(--border-subtle)]">
+                <table className="w-full text-[10px] text-left">
+                  <thead className="bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
+                    <tr>
+                      <th className="px-2 py-1">Empregador / Origem</th>
+                      <th className="px-2 py-1">Período</th>
+                      <th className="px-2 py-1">Indicadores</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-subtle)]">
+                    {cnisData.links.map((lk) => (
+                      <tr key={lk.seq}>
+                        <td className="px-2 py-1">
+                          <div className="font-medium truncate max-w-[180px]">{lk.employerName}</div>
+                          {lk.employerCnpj && (
+                            <div className="font-mono text-[9px] text-[var(--text-secondary)]">
+                              {lk.employerCnpj}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-2 py-1 font-mono">
+                          {lk.startDate} — {lk.endDate}
+                        </td>
+                        <td className="px-2 py-1">
+                          {lk.indicators.length > 0 ? lk.indicators.join(', ') : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -155,6 +377,7 @@ function ReviewEditor({
         </CardHeader>
         <CardContent className="space-y-3">
           {errMsg && <Alert variant="danger">{errMsg}</Alert>}
+          {prefillInfoMsg && <Alert variant="success">{prefillInfoMsg}</Alert>}
 
           {detail.warnings.length > 0 && (
             <Alert variant="warning" title="Alertas da Triagem (Revisão Obrigatória)">
@@ -285,6 +508,101 @@ function ReviewEditor({
           </div>
         </CardContent>
       </Card>
+
+      {prefillOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          onClick={() => setPrefillOpen(false)}
+        >
+          <div
+            className="w-full max-w-xl rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-xl space-y-3 text-xs"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
+              <span className="text-sm font-semibold">
+                Revisão Humana — Preencher Ficha do Cliente
+              </span>
+              <button
+                type="button"
+                onClick={() => setPrefillOpen(false)}
+                className="text-[var(--text-secondary)] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              Confira e corrija os dados extraídos do OCR antes de criar ou atualizar a ficha:
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              <div className="md:col-span-2">
+                <FieldLabel required>Nome Completo</FieldLabel>
+                <Input value={draftFullName} onChange={(e) => setDraftFullName(e.target.value)} />
+              </div>
+              <div>
+                <FieldLabel>CPF / CNPJ</FieldLabel>
+                <Input value={draftCpfCnpj} onChange={(e) => setDraftCpfCnpj(e.target.value)} />
+              </div>
+              <div>
+                <FieldLabel>Data de Nascimento</FieldLabel>
+                <Input
+                  type="date"
+                  value={draftBirthDate}
+                  onChange={(e) => setDraftBirthDate(e.target.value)}
+                />
+              </div>
+              <div>
+                <FieldLabel>RG</FieldLabel>
+                <Input value={draftRg} onChange={(e) => setDraftRg(e.target.value)} />
+              </div>
+              <div>
+                <FieldLabel>Órgão Emissor</FieldLabel>
+                <Input value={draftRgIssuer} onChange={(e) => setDraftRgIssuer(e.target.value)} />
+              </div>
+              <div>
+                <FieldLabel>CEP</FieldLabel>
+                <Input value={draftCep} onChange={(e) => setDraftCep(e.target.value)} />
+              </div>
+              <div className="md:col-span-2">
+                <FieldLabel>Endereço Completo</FieldLabel>
+                <Input value={draftAddress} onChange={(e) => setDraftAddress(e.target.value)} />
+              </div>
+            </div>
+            {cnisData.links.length > 0 && (
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeCnisNotes}
+                  onChange={(e) => setIncludeCnisNotes(e.target.checked)}
+                />
+                Incluir resumo dos {cnisData.links.length} vínculo(s) CNIS nas observações do cliente
+              </label>
+            )}
+            <div className="flex flex-wrap justify-end gap-2 pt-3 border-t border-[var(--border-subtle)]">
+              <Button variant="outline" size="sm" onClick={() => setPrefillOpen(false)}>
+                Cancelar
+              </Button>
+              {clientId && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={savingClientDraft}
+                  onClick={() => void handleSaveClientFromDraft('merge')}
+                >
+                  Atualizar Cliente Selecionado
+                </Button>
+              )}
+              <Button
+                size="sm"
+                disabled={savingClientDraft}
+                onClick={() => void handleSaveClientFromDraft('create')}
+              >
+                <UserCheck className="h-3.5 w-3.5" />
+                {savingClientDraft ? 'Salvando...' : 'Criar Novo Cliente'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

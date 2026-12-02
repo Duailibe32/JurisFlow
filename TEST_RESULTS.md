@@ -262,6 +262,19 @@
 
 ---
 
+## Lote 2 / Grupo 3 (`v1.2.0-dev`) — Inteligência Documental e IA Mais Prática (02/12/2026)
+
+| Verificação / Comando | Resultado Real Observado |
+|---|---|
+| `npm run typecheck` | Exit code `0` (`tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json`). |
+| `npm run lint` | Exit code `0` (`eslint .`, 0 erros e 0 warnings). |
+| `npm run test` (`node scripts/run-vitest.mjs run`) | Exit code `0` — **35/35 arquivos passaram, 78/78 testes passaram** (`23.72s`), incluindo `tests/unit/structuredExtractor.test.ts` (3 testes: RG/CNH, comprovante de residência e vínculos/indicadores CNIS) e `tests/integration/group3-ai-and-extraction.test.ts` (3 presets jurídicos de IA com RAG citado e neutralização anti-Prompt Injection em SQLCipher). |
+| `npm run build` (`electron-vite build`) | Exit code `0` — Main (`out/main/index.js` `849.79 kB`), Preload (`out/preload/index.cjs` `29.94 kB`), Renderer (`TriagePage` `49.31 kB`, `AiAssistantPage` `45.54 kB`). |
+| `npm run test:e2e` (`playwright test`) | Exit code `0` — **1/1 teste E2E Electron passou** (`12.6s` / `13.9s` total). |
+| `npm audit --omit=dev` | Exit code `0` — `found 0 vulnerabilities`. |
+
+---
+
 ## Template para Próximas Fases
 ```markdown
 ## Fase X — <Nome> (DD/MM/AAAA)
