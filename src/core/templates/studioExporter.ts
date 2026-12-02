@@ -295,10 +295,20 @@ export async function exportStudioPdf(
   const effectiveMargins = options.pageConfig.marginsMm ??
     lhMargins ?? { top: 28, right: 22, bottom: 24, left: 25 };
 
+  const hasAnyHeader = Boolean(
+    options.pageConfig.headerText ||
+      (options.letterhead && (options.letterhead.elements.length > 0 || options.letterhead.continuationElements.length > 0)),
+  );
+  const hasAnyFooter = Boolean(
+    options.pageConfig.footerText ||
+      options.pageConfig.showPageNumbers ||
+      (options.letterhead && (options.letterhead.footerElements.length > 0 || options.letterhead.showPageNumbers)),
+  );
+
   const marginLeft = mmToPt(effectiveMargins.left);
   const marginRight = mmToPt(effectiveMargins.right);
-  const marginTop = mmToPt(effectiveMargins.top);
-  const marginBottom = mmToPt(effectiveMargins.bottom);
+  const marginTop = Math.max(mmToPt(effectiveMargins.top), hasAnyHeader ? 42 : 20);
+  const marginBottom = Math.max(mmToPt(effectiveMargins.bottom), hasAnyFooter ? 36 : 20);
   const contentWidth = Math.max(140, A4_W_PT - marginLeft - marginRight);
   const topStartY = A4_H_PT - marginTop;
   const bottomLimitY = marginBottom;

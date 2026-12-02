@@ -308,7 +308,7 @@ export function PetitionsPage() {
         <div>
           <h1 className="text-lg font-semibold">Estúdio de Documentos & Petições</h1>
           <p className="text-xs text-[var(--text-secondary)]">
-            Editor visual A4 com papel timbrado, identidade visual, biblioteca jurídica (42+ modelos), kits em lote e exportação DOCX/PDF.
+            Editor visual A4 com papel timbrado, identidade visual, biblioteca jurídica (56+ modelos), kits em lote e exportação DOCX/PDF.
           </p>
         </div>
 

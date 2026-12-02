@@ -84,3 +84,126 @@
 ::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--text-secondary) 50%, transparent);
 }
+
+/* ===== Design System 1.5.0 — componentes compartilhados (Studio, Explorador, Visualizador) ===== */
+@layer components {
+  .jf-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    border-radius: 9999px;
+    padding: 0.0625rem 0.5rem;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+    border: 1px solid transparent;
+  }
+  .jf-chip-success { color: #0f7a67; background: rgb(22 139 118 / 0.12); border-color: rgb(22 139 118 / 0.3); }
+  .jf-chip-accent { color: #7a5b22; background: rgb(214 180 122 / 0.2); border-color: rgb(214 180 122 / 0.45); }
+  .jf-chip-danger { color: #b91c1c; background: rgb(185 28 28 / 0.1); border-color: rgb(185 28 28 / 0.3); }
+  .jf-chip-neutral { color: var(--text-secondary); background: var(--bg-elevated); border-color: var(--border-subtle); }
+  .dark .jf-chip-success { color: #34d3b4; }
+  .dark .jf-chip-accent { color: #e5c993; }
+  .dark .jf-chip-danger { color: #f87171; }
+
+  .jf-stat {
+    border-radius: 0.5rem;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-surface);
+    padding: 0.5rem 0.625rem;
+  }
+  .jf-stat-success { border-color: rgb(22 139 118 / 0.35); color: #0f7a67; }
+  .jf-stat-warning { border-color: rgb(180 83 9 / 0.35); color: #b45309; }
+  .jf-stat-danger { border-color: rgb(185 28 28 / 0.35); color: #b91c1c; }
+  .jf-stat-neutral { color: var(--text-primary); }
+  .dark .jf-stat-success { color: #34d3b4; }
+  .dark .jf-stat-warning { color: #f59e0b; }
+  .dark .jf-stat-danger { color: #f87171; }
+
+  .jf-input {
+    color: var(--text-primary);
+    transition: border-color 120ms ease, box-shadow 120ms ease;
+  }
+  .jf-input:focus-visible {
+    outline: none;
+    border-color: #d6b47a;
+    box-shadow: 0 0 0 3px rgb(214 180 122 / 0.35);
+  }
+
+  .jf-dialog-backdrop { animation: jf-fade-in 120ms ease-out; }
+  .jf-dialog-panel { animation: jf-pop-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+  .jf-toolbar-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-surface);
+    padding: 0.125rem;
+  }
+  .jf-icon-btn {
+    display: inline-flex;
+    height: 1.875rem;
+    min-width: 1.875rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    border-radius: 0.375rem;
+    padding: 0 0.375rem;
+    font-size: 12px;
+    color: var(--text-secondary);
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  .jf-icon-btn:hover:not(:disabled) { background: var(--bg-elevated); color: var(--text-primary); }
+  .jf-icon-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px #d6b47a; }
+  .jf-icon-btn[aria-pressed='true'] { background: rgb(214 180 122 / 0.22); color: var(--text-primary); }
+  .jf-icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+}
+
+@keyframes jf-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes jf-pop-in { from { opacity: 0; transform: translateY(6px) scale(0.985); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .jf-dialog-backdrop, .jf-dialog-panel { animation: none; }
+}
+
+/* ===== Visualizador PDF — camada de texto (seleção, cópia e destaque de pesquisa) ===== */
+.jf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  transform-origin: 0 0;
+  z-index: 1;
+  forced-color-adjust: none;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.jf-text-layer span,
+.jf-text-layer br {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+}
+.jf-text-layer > :not(.markedContent),
+.jf-text-layer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.jf-text-layer .markedContent { display: contents; }
+.jf-text-layer ::selection { background: rgb(29 78 216 / 0.3); color: transparent; }
+.jf-text-layer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; }
+.jf-text-layer span.jf-hit { background: rgb(250 204 21 / 0.45); border-radius: 2px; }
+.jf-text-layer span.jf-hit-active { background: rgb(234 88 12 / 0.45); }
+.jf-pdf-viewer:fullscreen { border-radius: 0; height: 100vh; }

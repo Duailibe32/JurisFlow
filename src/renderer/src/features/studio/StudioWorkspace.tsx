@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AlertTriangle,
   AlignCenter,
   AlignJustify,
   AlignLeft,
@@ -9,8 +8,7 @@ import {
   ArrowDown,
   ArrowUp,
   Bold,
-  Braces,
-  CheckCircle2,
+  Eye,
   FileDown,
   Heading1,
   Heading2,
@@ -64,11 +62,11 @@ import type {
 } from '@shared/schemas/studio';
 import { Alert, Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
-import { Card, CardContent, CardHeader } from '../../components/ui/Card';
 import { FieldLabel, Input, Select } from '../../components/ui/Input';
 import { unwrapIpc } from '../../lib/ipc';
 import { LetterheadPreviewOverlay } from './LetterheadPreviewOverlay';
 import { useStudioAssetUrl } from './useAssetPreview';
+import { ReviewGenerateDialog, type ReviewSaveScope } from './ReviewGenerateDialog';
 
 function VaultInlineImage({
   assetId,
@@ -118,7 +116,9 @@ export function StudioWorkspace({
   const [showFindReplace, setShowFindReplace] = useState(false);
   const [findText, setFindText] = useState('');
   const [replaceText, setReplaceText] = useState('');
+  const [previewFilled, setPreviewFilled] = useState(false);
   const [showReviewModal, setShowReviewModal] = useState(false);
+  const [confirmMissingFields, setConfirmMissingFields] = useState(false);
 
   // Documento atual (inicializado diretamente a partir de initialTemplate quando montado com key)
   const [draftId, setDraftId] = useState<string | undefined>(undefined);
@@ -136,6 +136,9 @@ export function StudioWorkspace({
   const [letterheadId, setLetterheadId] = useState(() => initialTemplate?.defaultLetterheadId ?? '');
   const [outputFormat, setOutputFormat] = useState<'pdf' | 'pdf_print' | 'docx'>('pdf');
   const [exportExternal, setExportExternal] = useState(false);
+  const [openAfterGenerate, setOpenAfterGenerate] = useState(false);
+  const [openFolderAfterGenerate, setOpenFolderAfterGenerate] = useState(false);
+  const [reviewSaveScopes, setReviewSaveScopes] = useState<Record<string, ReviewSaveScope>>({});
   const [authorizeSignature, setAuthorizeSignature] = useState(false);
   const [customVars, setCustomVars] = useState<Record<string, string>>({});
   const [autosaveStatus, setAutosaveStatus] = useState(() =>
@@ -242,7 +245,10 @@ export function StudioWorkspace({
     queryFn: () => unwrapIpc(window.jurisflow.processes.list({ search: '', status: 'all' })),
   });
   const resolvedVarsQuery = useQuery({
-    queryKey: ['studio-vars', clientId, caseId, processId, visualIdentityId, customVars],
+    // Causa raiz do bug da revisão (rc.1): a chave incluía customVars, então cada tecla trocava
+    // a consulta e recalculava a lista de pendências, desmontando o input em edição.
+    // Agora o cadastro é resolvido sem os valores digitados, que são mesclados localmente.
+    queryKey: ['studio-vars', clientId, caseId, processId, visualIdentityId],
     queryFn: () =>
       unwrapIpc(
         window.jurisflow.studio.resolveVariables({
@@ -250,9 +256,9 @@ export function StudioWorkspace({
           caseId: caseId || null,
           processId: processId || null,
           visualIdentityId: visualIdentityId || null,
-          customVariables: customVars,
         }),
       ),
+    placeholderData: keepPreviousData,
   });
 
   const activeIdentity: VisualIdentityDto | null =
@@ -268,7 +274,14 @@ export function StudioWorkspace({
     (letterheadsQuery.data ?? []).find((l) => l.isDefault) ??
     null;
 
-  const resolvedVars = useMemo(() => resolvedVarsQuery.data?.variables ?? {}, [resolvedVarsQuery.data]);
+  const baseVars = useMemo(() => resolvedVarsQuery.data?.variables ?? {}, [resolvedVarsQuery.data]);
+  const resolvedVars = useMemo(() => {
+    const merged: Record<string, string> = { ...baseVars };
+    for (const [k, v] of Object.entries(customVars)) {
+      if (v.trim()) merged[k] = v.trim();
+    }
+    return merged;
+  }, [baseVars, customVars]);
   const previewApplied = useMemo(() => applyVariablesToStudioAst(ast, resolvedVars), [ast, resolvedVars]);
   const usedVars = useMemo(() => extractVariablesFromStudioAst(ast), [ast]);
 
@@ -510,45 +523,61 @@ export function StudioWorkspace({
     }
   };
 
+  /** Geração definitiva. Lança erro para o diálogo exibir; sucesso só após retorno real do Main. */
   const handleConfirmGenerate = async () => {
-    try {
-      let exportToPath: string | undefined;
-      if (exportExternal) {
-        const ext = outputFormat === 'docx' ? 'docx' : 'pdf';
-        const picked = await unwrapIpc(window.jurisflow.system.selectSaveFile(docTitle || 'documento', ext));
-        if (!picked) return;
-        exportToPath = picked;
-      }
-
-      const generated = await unwrapIpc(
-        window.jurisflow.studio.generateDocument({
-          templateId,
-          title: docTitle || 'Documento Jurídico',
-          clientId: clientId || null,
-          caseId: caseId || null,
-          processId: processId || null,
-          visualIdentityId: visualIdentityId || null,
-          letterheadId: activeLetterhead?.id ?? null,
-          outputFormat,
-          ast,
-          pageConfig,
-          customVariables: customVars,
-          authorizeVisualSignature: authorizeSignature,
-          exportToPath,
-        }),
-      );
-
-      setShowReviewModal(false);
-      await queryClient.invalidateQueries({ queryKey: ['generated-documents'] });
-      onFeedback?.({
-        type: 'success',
-        msg: `Documento "${generated.title}" (${generated.outputFormat.toUpperCase()}) salvo no cofre${
-          generated.exportedPath ? ` e exportado em ${generated.exportedPath}` : ''
-        }.`,
-      });
-    } catch (err) {
-      onFeedback?.({ type: 'danger', msg: err instanceof Error ? err.message : 'Erro ao gerar documento.' });
+    let exportToPath: string | undefined;
+    if (exportExternal) {
+      const ext = outputFormat === 'docx' ? 'docx' : 'pdf';
+      const picked = await unwrapIpc(window.jurisflow.system.selectSaveFile(docTitle || 'documento', ext));
+      if (!picked) return null;
+      exportToPath = picked;
     }
+
+    const generated = await unwrapIpc(
+      window.jurisflow.studio.generateDocument({
+        templateId,
+        title: docTitle || 'Documento Jurídico',
+        clientId: clientId || null,
+        caseId: caseId || null,
+        processId: processId || null,
+        visualIdentityId: visualIdentityId || null,
+        letterheadId: activeLetterhead?.id ?? null,
+        outputFormat,
+        ast,
+        pageConfig,
+        customVariables: Object.fromEntries(Object.entries(customVars).filter(([, v]) => v.trim().length > 0)),
+        authorizeVisualSignature: authorizeSignature,
+        allowMissingFields: confirmMissingFields,
+        exportToPath,
+      }),
+    );
+
+    setAuthorizeSignature(false);
+    setConfirmMissingFields(false);
+    await queryClient.invalidateQueries({ queryKey: ['generated-documents'] });
+    await queryClient.invalidateQueries({ queryKey: ['documents'] });
+    onFeedback?.({
+      type: 'success',
+      msg: `Documento "${generated.title}" (${generated.outputFormat.toUpperCase()}) salvo no cofre${
+        generated.exportedPath ? ` e exportado em ${generated.exportedPath}` : ''
+      }.`,
+    });
+    return { title: generated.title, outputFormat: generated.outputFormat, exportedPath: generated.exportedPath ?? null };
+  };
+
+  const handleApplyRecordUpdate = async (token: string, value: string) => {
+    await unwrapIpc(
+      window.jurisflow.studio.updateRecordFromReview({
+        token,
+        value,
+        clientId: clientId || null,
+        processId: processId || null,
+      }),
+    );
+    // O valor passa a vir do cadastro; o valor manual é mantido até a próxima resolução.
+    await queryClient.invalidateQueries({ queryKey: ['studio-vars'] });
+    await queryClient.invalidateQueries({ queryKey: ['clients-mini'] });
+    await queryClient.invalidateQueries({ queryKey: ['processes-mini'] });
   };
 
   const mmToPx = 2.85 * (zoomPct / 100);
@@ -580,11 +609,50 @@ export function StudioWorkspace({
     }
   };
 
+  const reviewSuggestions = useMemo(() => {
+    const procs = (processesQuery.data ?? []).filter((p) => !clientId || p.clientId === clientId);
+    const cnjs = [...new Set(procs.map((p) => p.cnjNumber).filter((v): v is string => Boolean(v)))].slice(0, 20);
+    const out: Record<string, string[]> = {};
+    if (cnjs.length) {
+      out['processo.numero'] = cnjs;
+      out['processo.cnj'] = cnjs;
+    }
+    const comarcas = [...new Set(procs.map((p) => p.comarca).filter((v): v is string => Boolean(v)))].slice(0, 20);
+    if (comarcas.length) out['processo.comarca'] = comarcas;
+    return out;
+  }, [processesQuery.data, clientId]);
+
   const filteredCases = (casesQuery.data ?? []).filter((c) => !clientId || c.clientId === clientId);
   const filteredProcesses = (processesQuery.data ?? []).filter((p) => !caseId || p.caseId === caseId);
 
+  const visibleAst = previewFilled ? previewApplied.ast : ast;
+
   return (
     <div className="flex flex-col border border-[var(--border-subtle)] rounded-lg overflow-hidden bg-[var(--bg-surface)]">
+      {/* Barra Guiada Intuitiva de 3 Passos */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px]">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={clientId ? 'success' : 'accent'}>
+            1. {clientId ? 'Cliente vinculado' : 'Escolha modelo e cliente (painel direito)'}
+          </Badge>
+          <span className="text-[var(--text-secondary)]">→</span>
+          <Badge variant="neutral">2. Edite diretamente na folha A4</Badge>
+          <span className="text-[var(--text-secondary)]">→</span>
+          <Badge variant={previewApplied.missingFields.length === 0 ? 'success' : 'warning'}>
+            3. Revise e gere DOCX/PDF
+          </Badge>
+        </div>
+        <Button
+          size="sm"
+          variant={previewFilled ? 'primary' : 'outline'}
+          onClick={() => setPreviewFilled((v) => !v)}
+          title="Alterna entre edição das variáveis {{campo}} e visualização preenchida com dados do cliente"
+        >
+          <Eye className="h-3.5 w-3.5" />
+          {previewFilled ? 'Voltar ao Modo Edição' : 'Prévia Preenchida'}
+        </Button>
+      </div>
+
       {/* ZONA 1: Barra Superior de Formatação */}
       <div className="flex flex-wrap items-center gap-1 p-2 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
         <Button
@@ -821,7 +889,7 @@ export function StudioWorkspace({
           <Button size="sm" variant="outline" onClick={() => void handleSaveAsModel()}>
             Salvar Modelo
           </Button>
-          <Button size="sm" onClick={() => setShowReviewModal(true)}>
+          <Button size="sm" onClick={() => { setConfirmMissingFields(false); setShowReviewModal(true); }}>
             <FileDown className="h-3.5 w-3.5" />
             Revisar e Gerar
           </Button>
@@ -864,11 +932,11 @@ export function StudioWorkspace({
             <div className="grid grid-cols-5 border-b border-[var(--border-subtle)] text-[10px] font-medium">
               {(
                 [
-                  ['variables', 'Vars'],
+                  ['variables', 'Variáveis'],
                   ['templates', 'Modelos'],
                   ['blocks', 'Blocos'],
                   ['assets', 'Ativos'],
-                  ['drafts', 'Rasc.'],
+                  ['drafts', 'Rascunhos'],
                 ] as const
               ).map(([tabKey, label]) => (
                 <button
@@ -1164,8 +1232,8 @@ export function StudioWorkspace({
                 }}
                 className="relative z-20 space-y-2"
               >
-                {ast.blocks.map((blk) => {
-                  const isSelected = selectedBlock?.id === blk.id;
+                {visibleAst.blocks.map((blk) => {
+                  const isSelected = !previewFilled && selectedBlock?.id === blk.id;
                   return (
                     <div
                       key={blk.id}
@@ -1199,7 +1267,9 @@ export function StudioWorkspace({
                             Math.ceil(blk.runs.map((r) => r.text).join('').length / (blk.type === 'quote_4cm' ? 52 : 76)),
                           )}
                           value={blk.runs.map((r) => r.text).join('')}
+                          readOnly={previewFilled}
                           onChange={(e) => {
+                            if (previewFilled) return;
                             const txt = e.target.value;
                             updateBlock(blk.id, (b) => {
                               if (!('runs' in b)) return b;
@@ -1616,98 +1686,52 @@ export function StudioWorkspace({
         </div>
       </div>
 
-      {/* Modal Obrigatório de Revisão Pré-Geração */}
-      {showReviewModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <Card className="max-w-xl w-full max-h-[85vh] flex flex-col">
-            <CardHeader className="flex items-center justify-between">
-              <div className="text-sm font-semibold">Revisão Obrigatória Antes da Geração</div>
-              <Button size="sm" variant="outline" onClick={() => setShowReviewModal(false)}>
-                Fechar
-              </Button>
-            </CardHeader>
-            <CardContent className="overflow-y-auto space-y-3 text-xs">
-              {previewApplied.missingFields.length > 0 ? (
-                <Alert variant="warning">
-                  <AlertTriangle className="h-3.5 w-3.5 inline mr-1" />
-                  Há {previewApplied.missingFields.length} campo(s) sem valor preenchido. Preencha manualmente ou confirme explicitamente que deseja gerar mesmo assim:
-                </Alert>
-              ) : (
-                <Alert variant="success">
-                  <CheckCircle2 className="h-3.5 w-3.5 inline mr-1" />
-                  Todas as {usedVars.length} variáveis detectadas possuem dados preenchidos.
-                </Alert>
-              )}
-
-              {previewApplied.missingFields.length > 0 && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                  {previewApplied.missingFields.map((f) => (
-                    <div key={f}>
-                      <FieldLabel>{f}</FieldLabel>
-                      <Input
-                        value={customVars[f] ?? ''}
-                        onChange={(e) =>
-                          setCustomVars((prev) => ({ ...prev, [f]: e.target.value }))
-                        }
-                        placeholder={`Informar ${f}...`}
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                <div>
-                  <FieldLabel>Formato de Exportação</FieldLabel>
-                  <Select
-                    value={outputFormat}
-                    onChange={(e) => setOutputFormat(e.target.value as 'pdf' | 'pdf_print' | 'docx')}
-                  >
-                    <option value="pdf">PDF Digital</option>
-                    <option value="pdf_print">PDF para Impressão</option>
-                    <option value="docx">Word Editável (.docx)</option>
-                  </Select>
-                </div>
-                <div className="flex items-end pb-2">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={exportExternal}
-                      onChange={(e) => setExportExternal(e.target.checked)}
-                    />
-                    <span>Também exportar para arquivo externo</span>
-                  </label>
-                </div>
-              </div>
-
-              {needsSignatureAuth && (
-                <label className="flex items-center gap-2 cursor-pointer p-2 rounded bg-amber-50/70 dark:bg-amber-950/30 border border-amber-300">
-                  <input
-                    type="checkbox"
-                    checked={authorizeSignature}
-                    onChange={(e) => setAuthorizeSignature(e.target.checked)}
-                  />
-                  <span>Confirmo e autorizo a inclusão da assinatura visual (não substitui ICP-Brasil)</span>
-                </label>
-              )}
-
-              <div className="flex justify-end gap-2 pt-2">
-                <Button size="sm" variant="outline" onClick={() => setShowReviewModal(false)}>
-                  Voltar ao Editor
-                </Button>
-                <Button
-                  size="sm"
-                  disabled={needsSignatureAuth && !authorizeSignature}
-                  onClick={() => void handleConfirmGenerate()}
-                >
-                  <Braces className="h-3.5 w-3.5" />
-                  Confirmar e Gerar ({outputFormat.toUpperCase()})
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+      {/* Revisão Pré-Geração (portal + foco preso; nunca fecha por clique ou digitação) */}
+      <ReviewGenerateDialog
+        open={showReviewModal}
+        onClose={() => setShowReviewModal(false)}
+        docTitle={docTitle}
+        templateName={(templatesQuery.data ?? []).find((t) => t.id === templateId)?.name ?? 'Documento personalizado'}
+        clientName={(clientsQuery.data ?? []).find((c) => c.id === clientId)?.fullName ?? null}
+        processLabel={(() => {
+          const p = (processesQuery.data ?? []).find((x) => x.id === processId);
+          return p ? p.cnjNumber || p.adminNumber || 'Processo vinculado' : null;
+        })()}
+        clientId={clientId}
+        processId={processId}
+        usedTokens={usedVars}
+        baseVariables={baseVars}
+        manualValues={customVars}
+        onManualValueChange={(token, value) => {
+          setCustomVars((prev) => ({ ...prev, [token]: value }));
+          dirtyRef.current = true;
+        }}
+        saveScopes={reviewSaveScopes}
+        onSaveScopeChange={(token, scope) => setReviewSaveScopes((prev) => ({ ...prev, [token]: scope }))}
+        suggestions={reviewSuggestions}
+        outputFormat={outputFormat}
+        onOutputFormatChange={setOutputFormat}
+        exportExternal={exportExternal}
+        onExportExternalChange={setExportExternal}
+        openAfter={openAfterGenerate}
+        onOpenAfterChange={setOpenAfterGenerate}
+        openFolderAfter={openFolderAfterGenerate}
+        onOpenFolderAfterChange={setOpenFolderAfterGenerate}
+        needsSignatureAuth={needsSignatureAuth}
+        authorizeSignature={authorizeSignature}
+        onAuthorizeSignatureChange={setAuthorizeSignature}
+        confirmOptional={confirmMissingFields}
+        onConfirmOptionalChange={setConfirmMissingFields}
+        previewText={previewApplied.plainText}
+        onApplyRecordUpdate={handleApplyRecordUpdate}
+        onGenerate={handleConfirmGenerate}
+        onOpenExported={async (p) => {
+          await unwrapIpc(window.jurisflow.system.openExportedDocument(p));
+        }}
+        onOpenFolder={async (p) => {
+          await unwrapIpc(window.jurisflow.system.openFolder(p));
+        }}
+      />
     </div>
   );
 }

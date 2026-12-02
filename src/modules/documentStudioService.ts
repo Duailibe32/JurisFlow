@@ -6,14 +6,18 @@ import mammoth from 'mammoth';
 import { PDFDocument } from 'pdf-lib';
 import { AppError } from '@shared/errors';
 import { extractTemplateVariables } from '@core/templates/engine';
+import { formatCnj } from '@core/validators';
 import {
   exportStudioDocx,
   exportStudioPdf,
   type StudioExportAssetBinary,
 } from '@core/templates/studioExporter';
 import { sha256Hex } from '@security/crypto';
-import { assertSafeExportPath, sanitizeWindowsFilename } from '@security/pathGuard';
+import { assertSafeExportPath, publishNewFile, sanitizeWindowsFilename } from '@security/pathGuard';
 import {
+  MAX_STUDIO_DOC_BYTES,
+  MAX_STUDIO_IMAGE_BYTES,
+  readBoundedFile,
   sanitizeImageOrSvgBuffer,
   validateSafeDocxBuffer,
   validateSafePdfBuffer,
@@ -28,6 +32,12 @@ import {
   type StudioDocumentAst,
   type StudioPageConfig,
 } from '@shared/templates/studioDocument';
+import {
+  getReviewFieldDef,
+  isRequiredReviewField,
+  validateReviewValue,
+  type ReviewRecordTarget,
+} from '@shared/templates/reviewFields';
 import type { DocumentTemplateDto, TemplateCategory } from '@shared/schemas/productivity';
 import type {
   DocumentDraftDto,
@@ -54,13 +64,31 @@ function parseJsonObject<T>(raw: string | null | undefined, fallback: T): T {
   }
 }
 
-function safeWriteAtomic(targetPath: string, data: Buffer): string {
-  const safePath = assertSafeExportPath(targetPath);
-  fs.mkdirSync(path.dirname(safePath), { recursive: true });
-  const tmp = `${safePath}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmp, data);
-  fs.renameSync(tmp, safePath);
-  return safePath;
+function safePublishNewExport(targetPath: string, data: Buffer, vaultRootPath: string): string {
+  const safePath = assertSafeExportPath(targetPath, [vaultRootPath]);
+  try {
+    publishNewFile(safePath, data, [vaultRootPath]);
+    return safePath;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === 'EEXIST') {
+      throw new AppError(
+        'CONFLICT',
+        'Já existe um arquivo no caminho de exportação escolhido. Escolha outro nome para evitar sobrescrita.',
+      );
+    }
+    throw err;
+  }
+}
+
+function precheckExportDestination(targetPath: string | undefined, vaultRootPath: string): void {
+  if (!targetPath) return;
+  const safePath = assertSafeExportPath(targetPath, [vaultRootPath]);
+  if (fs.existsSync(safePath)) {
+    throw new AppError(
+      'CONFLICT',
+      'Já existe um arquivo no caminho de exportação escolhido. Escolha outro nome para evitar sobrescrita.',
+    );
+  }
 }
 
 function mapAssetRow(row: Record<string, unknown>): StudioAssetDto {
@@ -523,11 +551,9 @@ export class DocumentStudioService {
       replaceAssetId?: string;
     },
   ): Promise<StudioAssetDto> {
-    if (!fs.existsSync(input.filePath)) {
-      throw new AppError('NOT_FOUND', 'Arquivo de ativo visual não encontrado.');
-    }
-    const rawBuffer = fs.readFileSync(input.filePath);
     const ext = path.extname(input.filePath).toLowerCase();
+    const maxBytes = ext === '.pdf' || ext === '.docx' ? MAX_STUDIO_DOC_BYTES : MAX_STUDIO_IMAGE_BYTES;
+    const rawBuffer = readBoundedFile(input.filePath, maxBytes, 'Arquivo de ativo visual');
     const baseName = path.basename(input.filePath);
     const assetName = (input.name?.trim() || path.basename(input.filePath, ext)).slice(0, 160);
     const now = new Date().toISOString();
@@ -921,7 +947,7 @@ export class DocumentStudioService {
     const now = new Date().toISOString();
 
     if (ext === '.docx') {
-      const rawBuf = fs.readFileSync(input.filePath);
+      const rawBuf = readBoundedFile(input.filePath, MAX_STUDIO_DOC_BYTES, 'Papel timbrado DOCX');
       validateSafeDocxBuffer(rawBuf, path.basename(input.filePath));
       const asset = await this.importStudioAsset(sqlite, vaultRootPath, dek, userId, {
         filePath: input.filePath,
@@ -1365,11 +1391,8 @@ export class DocumentStudioService {
     userId: string,
     input: { filePath: string; name?: string; category: TemplateCategory },
   ): Promise<DocumentTemplateDto> {
-    if (!fs.existsSync(input.filePath)) {
-      throw new AppError('NOT_FOUND', 'Arquivo de modelo não encontrado.');
-    }
     const ext = path.extname(input.filePath).toLowerCase();
-    const raw = fs.readFileSync(input.filePath);
+    const raw = readBoundedFile(input.filePath, MAX_STUDIO_DOC_BYTES, 'Arquivo de modelo');
     const title = input.name?.trim() || path.basename(input.filePath, ext);
     let bodyText: string;
 
@@ -1452,7 +1475,7 @@ export class DocumentStudioService {
           input.richContentJson ?? null,
           input.pageConfigJson ?? null,
           JSON.stringify(input.customVariables ?? {}),
-          input.signatureAuthorized ? 1 : 0,
+          0,
           userId,
           now,
           id,
@@ -1479,7 +1502,7 @@ export class DocumentStudioService {
           input.richContentJson ?? null,
           input.pageConfigJson ?? null,
           JSON.stringify(input.customVariables ?? {}),
-          input.signatureAuthorized ? 1 : 0,
+          0,
           userId,
           now,
         );
@@ -1548,6 +1571,93 @@ export class DocumentStudioService {
         );
       }
     }
+  }
+
+  /**
+   * Atualização cadastral explicitamente autorizada a partir da Revisão Pré-Geração.
+   * Nunca é chamada automaticamente: o renderer exige escolha + confirmação do usuário.
+   * Valida o vínculo cliente↔processo (isolamento), o formato do valor e registra auditoria.
+   */
+  public applyReviewRecordUpdate(
+    sqlite: Database.Database,
+    userId: string,
+    input: { token: string; value: string; clientId?: string | null; processId?: string | null },
+  ): { entity: 'client' | 'process'; entityId: string; column: string; previousWasEmpty: boolean } {
+    const def = getReviewFieldDef(input.token);
+    const target: ReviewRecordTarget | undefined = def.recordTarget;
+    if (!target) {
+      throw new AppError('VALIDATION_ERROR', `O campo "${def.label}" não pode ser gravado no cadastro por este fluxo.`);
+    }
+    const value = input.value.trim();
+    if (!value) throw new AppError('VALIDATION_ERROR', 'Informe um valor antes de atualizar o cadastro.');
+    const err = validateReviewValue(input.token, value);
+    if (err) throw new AppError('VALIDATION_ERROR', `${def.label}: ${err}`);
+
+    this.assertClientEntityIntegrity(sqlite, input.clientId ?? null, null, input.processId ?? null);
+    const now = new Date().toISOString();
+
+    if (target.entity === 'client') {
+      if (!input.clientId) throw new AppError('VALIDATION_ERROR', 'Vincule um cliente ao documento antes de atualizar o cadastro.');
+      const row = sqlite
+        .prepare('SELECT id, cpf_cnpj_normalized, rg, nationality, marital_status, profession FROM clients WHERE id = ? AND deleted_at IS NULL')
+        .get(input.clientId) as Record<string, string | null> | undefined;
+      if (!row) throw new AppError('NOT_FOUND', 'Cliente não encontrado.');
+      let stored = value;
+      let column: string = target.column;
+      if (target.column === 'cpf_cnpj') {
+        column = 'cpf_cnpj_normalized';
+        stored = value.replace(/\D/g, '');
+        const dup = sqlite
+          .prepare('SELECT id FROM clients WHERE cpf_cnpj_normalized = ? AND id != ? AND deleted_at IS NULL')
+          .get(stored, input.clientId) as { id: string } | undefined;
+        if (dup) {
+          throw new AppError('CONFLICT', 'Este CPF/CNPJ já pertence a outro cliente cadastrado. Nenhuma alteração foi feita.');
+        }
+      }
+      const previous = row[column];
+      sqlite.transaction(() => {
+        sqlite.prepare(`UPDATE clients SET ${column} = ?, updated_at = ? WHERE id = ?`).run(stored, now, input.clientId);
+        this.audit.append(sqlite, {
+          userId,
+          action: 'studio.review.update_client_record',
+          entityType: 'client',
+          entityId: input.clientId,
+          summary: { field: def.label, column, previousWasEmpty: !previous },
+        });
+      })();
+      return { entity: 'client', entityId: input.clientId, column, previousWasEmpty: !previous };
+    }
+
+    if (!input.processId) throw new AppError('VALIDATION_ERROR', 'Vincule um processo ao documento antes de atualizar o cadastro processual.');
+    const proc = sqlite
+      .prepare('SELECT id, cnj_number, comarca, vara_or_unit, court_or_organ, process_kind FROM processes WHERE id = ? AND deleted_at IS NULL')
+      .get(input.processId) as Record<string, string | null> | undefined;
+    if (!proc) throw new AppError('NOT_FOUND', 'Processo não encontrado.');
+    let stored = value;
+    if (target.column === 'cnj_number') {
+      if (proc.process_kind && proc.process_kind !== 'judicial') {
+        throw new AppError('VALIDATION_ERROR', 'Processos administrativos não utilizam número CNJ.');
+      }
+      stored = formatCnj(value);
+      const dup = sqlite
+        .prepare('SELECT id FROM processes WHERE cnj_number = ? AND id != ? AND deleted_at IS NULL')
+        .get(stored, input.processId) as { id: string } | undefined;
+      if (dup) throw new AppError('CONFLICT', 'Este número CNJ já está cadastrado em outro processo. Nenhuma alteração foi feita.');
+    }
+    const previous = proc[target.column];
+    sqlite.transaction(() => {
+      sqlite
+        .prepare(`UPDATE processes SET ${target.column} = ?, updated_at = ? WHERE id = ?`)
+        .run(stored, now, input.processId);
+      this.audit.append(sqlite, {
+        userId,
+        action: 'studio.review.update_process_record',
+        entityType: 'process',
+        entityId: input.processId,
+        summary: { field: def.label, column: target.column, previousWasEmpty: !previous },
+      });
+    })();
+    return { entity: 'process', entityId: input.processId, column: target.column, previousWasEmpty: !previous };
   }
 
   public buildStudioVariables(
@@ -1752,6 +1862,7 @@ export class DocumentStudioService {
       missingFields: string[];
       resolvedVariables: Record<string, string>;
       renderedPreview: string;
+      visualSignatureAuthorized?: boolean;
       exportToPath?: string;
     },
   ): {
@@ -1760,6 +1871,7 @@ export class DocumentStudioService {
     exportedPath: string | null;
     warnings: Array<{ code: string; severity: 'error' | 'warning'; message: string }>;
   } {
+    precheckExportDestination(params.exportToPath, vaultRootPath);
     const ext = params.outputFormat === 'docx' ? '.docx' : '.pdf';
     const mimeType =
       params.outputFormat === 'docx'
@@ -1899,13 +2011,13 @@ export class DocumentStudioService {
         entityType: 'generated_document',
         entityId: generatedId,
         summary: {
-          message: `Documento ${params.outputFormat.toUpperCase()} gerado no Estúdio: ${params.title}`,
+          message: `Documento ${params.outputFormat.toUpperCase()} gerado no Estúdio: ${params.title}${params.visualSignatureAuthorized ? ' [assinatura visual autorizada]' : ''}`,
         },
       });
     })();
 
     const exportedPath = params.exportToPath
-      ? safeWriteAtomic(params.exportToPath, params.outputBuffer)
+      ? safePublishNewExport(params.exportToPath, params.outputBuffer, vaultRootPath)
       : null;
 
     return { generatedId, documentId, exportedPath, warnings };
@@ -1930,9 +2042,11 @@ export class DocumentStudioService {
       pageConfig?: StudioPageConfig;
       customVariables?: Record<string, string>;
       authorizeVisualSignature?: boolean;
+      allowMissingFields?: boolean;
       exportToPath?: string;
     },
   ) {
+    precheckExportDestination(input.exportToPath, vaultRootPath);
     const tpl = input.templateId
       ? this.listStudioTemplates(sqlite, { includeArchived: true }).find(
           (t) => t.id === input.templateId,
@@ -1985,7 +2099,32 @@ export class DocumentStudioService {
       );
     }
 
+    // Valores digitados na revisão passam pela mesma validação do renderer (CPF/CNPJ, CNJ, CEP, telefone, data).
+    for (const [token, value] of Object.entries(input.customVariables ?? {})) {
+      const err = validateReviewValue(token, value);
+      if (err) {
+        throw new AppError('VALIDATION_ERROR', `${getReviewFieldDef(token).label}: ${err}`);
+      }
+    }
+
     const applied = applyVariablesToStudioAst(baseAst, variables);
+    // Campos obrigatórios nunca podem ser gerados em branco, mesmo com confirmação de lacunas.
+    const requiredMissing = applied.missingFields.filter((f) => isRequiredReviewField(f));
+    if (requiredMissing.length > 0) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `Campos obrigatórios sem preenchimento: ${requiredMissing
+          .slice(0, 5)
+          .map((f) => getReviewFieldDef(f).label)
+          .join(', ')}. Preencha-os antes de gerar o documento definitivo.`,
+      );
+    }
+    if (applied.missingFields.length > 0 && !input.allowMissingFields) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `Existem ${applied.missingFields.length} lacunas sem preenchimento (${applied.missingFields.slice(0, 5).map((f) => getReviewFieldDef(f).label).join(", ")}). Preencha-as ou confirme explicitamente antes de gerar.`,
+      );
+    }
     const assetsById = this.loadAssetBinaryMap(
       sqlite,
       vaultRootPath,
@@ -2024,6 +2163,7 @@ export class DocumentStudioService {
         missingFields: applied.missingFields,
         resolvedVariables: variables,
         renderedPreview: applied.plainText || studioAstToPlainText(applied.ast),
+        visualSignatureAuthorized: Boolean(hasSignatureRequested && input.authorizeVisualSignature),
         exportToPath: input.exportToPath,
       });
 
@@ -2228,10 +2368,12 @@ export class DocumentStudioService {
       mergedTitle?: string;
       customVariables?: Record<string, string>;
       authorizeVisualSignature?: boolean;
+      allowMissingFields?: boolean;
       exportMergedPath?: string;
       exportDirPath?: string;
     },
   ): Promise<StudioBatchGenerateResultDto> {
+    precheckExportDestination(input.exportMergedPath, vaultRootPath);
     this.assertClientEntityIntegrity(sqlite, input.clientId, input.caseId, input.processId);
 
     const clientRow = sqlite
@@ -2284,6 +2426,7 @@ export class DocumentStudioService {
         outputFormat: format,
         customVariables: input.customVariables,
         authorizeVisualSignature: input.authorizeVisualSignature,
+        allowMissingFields: input.allowMissingFields,
         exportToPath: exportTarget,
       });
 

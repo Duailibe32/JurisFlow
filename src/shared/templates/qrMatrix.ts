@@ -298,14 +298,16 @@ export function generateQrMatrix(text: string): boolean[][] {
     );
 
     const fmt = computeFormatBits(mask);
-    for (let i = 0; i <= 5; i += 1) candidate[8]![i] = ((fmt >> i) & 1) === 1;
-    candidate[8]![7] = ((fmt >> 6) & 1) === 1;
+    // Cópia 1 (ao redor do finder superior esquerdo): bit 14 -> (8,0) ... bit 0 -> (0,8)
+    for (let i = 0; i <= 5; i += 1) candidate[8]![i] = ((fmt >> (14 - i)) & 1) === 1;
+    candidate[8]![7] = ((fmt >> 8) & 1) === 1;
     candidate[8]![8] = ((fmt >> 7) & 1) === 1;
-    candidate[7]![8] = ((fmt >> 8) & 1) === 1;
-    for (let i = 9; i < 15; i += 1) candidate[14 - i]![8] = ((fmt >> i) & 1) === 1;
+    candidate[7]![8] = ((fmt >> 6) & 1) === 1;
+    for (let r = 0; r <= 5; r += 1) candidate[r]![8] = ((fmt >> r) & 1) === 1;
 
-    for (let i = 0; i < 8; i += 1) candidate[8]![size - 1 - i] = ((fmt >> i) & 1) === 1;
-    for (let i = 8; i < 15; i += 1) candidate[size - 15 + i]![8] = ((fmt >> i) & 1) === 1;
+    // Cópia 2 (inferior esquerdo + superior direito): bits 14..8 na coluna 8 inferior; bits 7..0 na linha 8 direita
+    for (let i = 0; i <= 6; i += 1) candidate[size - 1 - i]![8] = ((fmt >> (14 - i)) & 1) === 1;
+    for (let i = 0; i <= 7; i += 1) candidate[8]![size - 8 + i] = ((fmt >> (7 - i)) & 1) === 1;
     candidate[size - 8]![8] = true;
 
     const pen = scorePenalty(candidate);

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import type Database from 'better-sqlite3-multiple-ciphers';
 import { AppError } from '@shared/errors';
 import {
   onboardingInputSchema,
@@ -30,9 +31,10 @@ import {
 import { detectCloudSyncPath } from '@security/pathGuard';
 import type { SessionManager } from '@security/session';
 import { openEncryptedDatabase, type DatabaseConnection } from '@database/connection';
-import { runDatabaseMigrations } from '@database/migrations';
+import { hasPendingMigrations, runDatabaseMigrations } from '@database/migrations';
 import { runDatabaseSeeds } from '@database/seed';
 import type { AuditService } from './auditService';
+import { BackupService } from './backupService';
 import type {
   BootstrapConfigStore,
   VaultEnvelopeFile,
@@ -597,6 +599,12 @@ export class AuthService {
       const dbFilePath = path.join(cfg.vaultRootPath, 'db', 'jurisflow.db');
       const conn = openEncryptedDatabase(dbFilePath, dek);
       try {
+        this.createFullPreMigrationBackupIfNeeded(
+          conn.sqlite,
+          cfg.vaultRootPath,
+          dek,
+          envelope.userId,
+        );
         runDatabaseMigrations(conn.sqlite, dbFilePath);
 
         const rec = this.reconcileEnvelopeJournalIfPresent(
@@ -1420,6 +1428,12 @@ export class AuthService {
     const dbFilePath = path.join(vaultRootPath, 'db', 'jurisflow.db');
     const conn = openEncryptedDatabase(dbFilePath, dek);
     try {
+      this.createFullPreMigrationBackupIfNeeded(
+        conn.sqlite,
+        vaultRootPath,
+        dek,
+        identity.userId,
+      );
       const migrationResult = runDatabaseMigrations(conn.sqlite, dbFilePath);
       if (migrationResult.appliedVersions.length > 0) {
         runDatabaseSeeds(conn.sqlite);
@@ -1506,5 +1520,39 @@ export class AuthService {
       conn.close();
       throw err;
     }
+  }
+
+  private createFullPreMigrationBackupIfNeeded(
+    sqlite: Database.Database,
+    vaultRootPath: string,
+    dek: Buffer,
+    userId: string,
+  ): void {
+    const { pending, alreadyInitialized } = hasPendingMigrations(sqlite);
+    if (!alreadyInitialized || pending.length === 0) return;
+
+    const hasBackupsTable = sqlite
+      .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='backups'")
+      .get();
+    const envelope = this.ctx.configStore.getVaultEnvelope(vaultRootPath);
+    if (!hasBackupsTable || !envelope) return;
+
+    const officeRow = sqlite
+      .prepare("SELECT backup_root_path FROM office_settings WHERE id = 'default-office'")
+      .get() as { backup_root_path?: string } | undefined;
+    const baseBackupRoot =
+      officeRow?.backup_root_path ||
+      this.ctx.configStore.getConfig().backupRootPath ||
+      path.join(path.dirname(vaultRootPath), 'backups');
+
+    const backupService = new BackupService(this.ctx.audit);
+    backupService.createBackup(sqlite, dek, {
+      vaultRootPath,
+      targetDir: path.join(baseBackupRoot, 'pre-migration'),
+      userId,
+      appVersion: this.ctx.appVersion,
+      envelope,
+      backupKind: 'pre_migration',
+    });
   }
 }

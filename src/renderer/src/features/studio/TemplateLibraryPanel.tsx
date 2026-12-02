@@ -236,7 +236,7 @@ export function TemplateLibraryPanel({
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
         {templates.map((tpl) => (
-          <Card key={tpl.id} className="flex flex-col">
+          <Card key={tpl.id} className="flex flex-col" data-testid="template-card">
             <CardHeader className="pb-2">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">

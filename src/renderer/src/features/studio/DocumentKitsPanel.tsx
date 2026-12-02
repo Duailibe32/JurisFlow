@@ -35,6 +35,7 @@ export function DocumentKitsPanel({
 
   const [preview, setPreview] = useState<StudioBatchPreviewDto | null>(null);
   const [manualFields, setManualFields] = useState<Record<string, string>>({});
+  const [confirmMissingFields, setConfirmMissingFields] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
 
   // Criar novo kit
@@ -152,6 +153,7 @@ export function DocumentKitsPanel({
           mergeIntoSinglePdf: outputFormat !== 'docx' && mergeIntoSinglePdf,
           customVariables: manualFields,
           authorizeVisualSignature: authorizeSignature,
+          allowMissingFields: confirmMissingFields,
           exportMergedPath,
         }),
       );
@@ -163,6 +165,8 @@ export function DocumentKitsPanel({
         }${res.mergedExportedPath ? ` (exportado em ${res.mergedExportedPath})` : ''}.`,
       });
       setPreview(null);
+      setAuthorizeSignature(false);
+      setConfirmMissingFields(false);
     } catch (err) {
       onFeedback?.({ type: 'danger', msg: err instanceof Error ? err.message : 'Erro ao gerar lote.' });
     } finally {
@@ -270,6 +274,7 @@ export function DocumentKitsPanel({
               {kits.map((kit) => (
                 <div
                   key={kit.id}
+                  data-testid="kit-card"
                   onClick={() => handleSelectKit(kit.id)}
                   className={`p-2 rounded border cursor-pointer flex items-center justify-between gap-2 ${
                     selectedKitId === kit.id
@@ -482,20 +487,30 @@ export function DocumentKitsPanel({
                 )}
 
                 {preview.allMissingFields.length > 0 && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                    {preview.allMissingFields.map((field) => (
-                      <div key={field}>
-                        <FieldLabel>{field}</FieldLabel>
-                        <Input
-                          value={manualFields[field] ?? ''}
-                          onChange={(e) =>
-                            setManualFields((prev) => ({ ...prev, [field]: e.target.value }))
-                          }
-                          placeholder={`Informar ${field}...`}
-                        />
-                      </div>
-                    ))}
-                  </div>
+                  <>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                      {preview.allMissingFields.map((field) => (
+                        <div key={field}>
+                          <FieldLabel>{field}</FieldLabel>
+                          <Input
+                            value={manualFields[field] ?? ''}
+                            onChange={(e) =>
+                              setManualFields((prev) => ({ ...prev, [field]: e.target.value }))
+                            }
+                            placeholder={`Informar ${field}...`}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                    <label className="flex items-center gap-2 cursor-pointer p-2 rounded bg-amber-50/70 dark:bg-amber-950/30 border border-amber-300">
+                      <input
+                        type="checkbox"
+                        checked={confirmMissingFields}
+                        onChange={(e) => setConfirmMissingFields(e.target.checked)}
+                      />
+                      <span>Confirmo que revisei os campos pendentes do lote e autorizo gerar assim mesmo.</span>
+                    </label>
+                  </>
                 )}
 
                 <div className="space-y-1">
@@ -518,7 +533,10 @@ export function DocumentKitsPanel({
                 <div className="flex justify-end gap-2">
                   <Button
                     size="sm"
-                    disabled={isGenerating}
+                    disabled={
+                      isGenerating ||
+                      (preview.allMissingFields.length > 0 && !confirmMissingFields)
+                    }
                     onClick={() => void handleGenerateBatch()}
                   >
                     {isGenerating

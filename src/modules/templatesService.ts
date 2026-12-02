@@ -25,7 +25,7 @@ import {
 import { parseRichLegalDocument } from '@core/templates/richDocument';
 import { formatCpfOrCnpj } from '@core/validators';
 import { sha256Hex } from '@security/crypto';
-import { assertSafeExportPath, sanitizeWindowsFilename } from '@security/pathGuard';
+import { assertSafeExportPath, publishNewFile, sanitizeWindowsFilename } from '@security/pathGuard';
 import type {
   ConsistencyWarningDto,
   DocumentTemplateDto,
@@ -1136,11 +1136,18 @@ export class TemplatesService {
 
     let exportedPath: string | null = null;
     if (input.exportToPath) {
-      const resolvedTarget = assertSafeExportPath(input.exportToPath);
-      fs.mkdirSync(path.dirname(resolvedTarget), { recursive: true });
-      const tmp = `${resolvedTarget}.${process.pid}.${Date.now()}.tmp`;
-      fs.writeFileSync(tmp, outputBuffer);
-      fs.renameSync(tmp, resolvedTarget);
+      const resolvedTarget = assertSafeExportPath(input.exportToPath, [vaultRootPath]);
+      try {
+        publishNewFile(resolvedTarget, outputBuffer, [vaultRootPath]);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException)?.code === 'EEXIST') {
+          throw new AppError(
+            'CONFLICT',
+            'Já existe um arquivo no destino selecionado. Escolha outro nome para evitar sobrescrita.',
+          );
+        }
+        throw err;
+      }
       exportedPath = resolvedTarget;
     }
 

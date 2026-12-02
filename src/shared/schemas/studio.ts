@@ -310,6 +310,7 @@ export const studioGenerateSchema = z.object({
   pageConfig: z.custom<StudioPageConfig>((v) => typeof v === 'object' && v !== null).optional(),
   customVariables: z.record(z.string(), z.string()).optional().default({}),
   authorizeVisualSignature: z.boolean().optional().default(false),
+  allowMissingFields: z.boolean().optional().default(false),
   exportToPath: z.string().trim().min(1).optional(),
 });
 
@@ -350,6 +351,7 @@ export const studioBatchGenerateSchema = z.object({
   mergedTitle: z.string().trim().max(200).optional(),
   customVariables: z.record(z.string(), z.string()).optional().default({}),
   authorizeVisualSignature: z.boolean().optional().default(false),
+  allowMissingFields: z.boolean().optional().default(false),
   exportMergedPath: z.string().trim().min(1).optional(),
   exportDirPath: z.string().trim().min(1).optional(),
 });

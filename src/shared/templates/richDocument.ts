@@ -44,7 +44,9 @@ export type RichBlock =
  */
 export function parseInlineRuns(line: string): RichInlineRun[] {
   const runs: RichInlineRun[] = [];
-  const tokenRegex = /(\*\*[^*]+\*\*|_[^_]+_)/g;
+  // Variáveis {{...}} são capturadas primeiro e preservadas como texto literal: sem isso,
+  // `{{cliente.estado_civil}} ... {{caso.valor_causa}}` virava itálico e quebrava as variáveis.
+  const tokenRegex = /(\{\{[^{}]*\}\}|\*\*[^*]+\*\*|_[^_]+_)/g;
   let lastIndex = 0;
   let match = tokenRegex.exec(line);
 
@@ -53,7 +55,9 @@ export function parseInlineRuns(line: string): RichInlineRun[] {
       runs.push({ text: line.slice(lastIndex, match.index), bold: false, italic: false });
     }
     const token = match[0];
-    if (token.startsWith('**') && token.endsWith('**') && token.length > 4) {
+    if (token.startsWith('{{')) {
+      runs.push({ text: token, bold: false, italic: false });
+    } else if (token.startsWith('**') && token.endsWith('**') && token.length > 4) {
       runs.push({ text: token.slice(2, -2), bold: true, italic: false });
     } else if (token.startsWith('_') && token.endsWith('_') && token.length > 2) {
       runs.push({ text: token.slice(1, -1), bold: false, italic: true });

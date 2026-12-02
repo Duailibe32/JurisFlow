@@ -487,10 +487,17 @@ export function LetterheadCanvasEditor({
       <div className="flex gap-2 overflow-x-auto pb-2">
         {letterheads.map((lh) => {
           const active = activeLh?.id === lh.id;
+          const accentPrimary =
+            lh.elements.find((el) => el.fillColor && el.fillColor !== 'transparent')?.fillColor ||
+            lh.elements.find((el) => el.color)?.color ||
+            '#14263D';
+          const accentSecondary =
+            lh.elements.find((el) => el.strokeColor)?.strokeColor || '#D7B57A';
           return (
             <button
               key={lh.id}
               type="button"
+              data-testid="letterhead-card"
               onClick={() => handleSelectLetterhead(lh)}
               className={`shrink-0 text-left px-3 py-2 rounded-md border w-48 cursor-pointer transition-colors ${
                 active
@@ -498,6 +505,10 @@ export function LetterheadCanvasEditor({
                   : 'border-[var(--border-subtle)] hover:bg-[var(--bg-elevated)]'
               }`}
             >
+              <div className="flex h-1.5 w-full rounded-full overflow-hidden mb-1.5">
+                <span className="flex-1" style={{ backgroundColor: accentPrimary }} />
+                <span className="w-8" style={{ backgroundColor: accentSecondary }} />
+              </div>
               <div className="flex items-center justify-between gap-1">
                 <span className="text-xs font-semibold truncate">{lh.name}</span>
                 {lh.isDefault && <Badge variant="success">Padrão</Badge>}
@@ -873,7 +884,28 @@ export function LetterheadCanvasEditor({
 
               {selectedElement ? (
                 <div className="border-t border-[var(--border-subtle)] pt-3 space-y-2">
-                  <div className="font-semibold">Elemento: {selectedElement.label}</div>
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-semibold truncate">Elemento: {selectedElement.label}</span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const copy: LetterheadElement = {
+                          ...selectedElement,
+                          id: `el-${crypto.randomUUID().slice(0, 8)}`,
+                          label: `${selectedElement.label} (Cópia)`,
+                          xMm: Math.min(A4_WIDTH_MM - 5, selectedElement.xMm + 4),
+                          yMm: Math.min(A4_HEIGHT_MM - 5, selectedElement.yMm + 4),
+                          zIndex: selectedElement.zIndex + 1,
+                        };
+                        setZoneElements([...zoneElements, copy]);
+                        setSelectedElId(copy.id);
+                      }}
+                    >
+                      <Copy className="h-3 w-3" />
+                      Duplicar
+                    </Button>
+                  </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <FieldLabel>X (mm)</FieldLabel>
