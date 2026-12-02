@@ -44,6 +44,7 @@ import { AutomationsService } from '@modules/automationsService';
 import { AiAssistantService } from '@modules/aiAssistantService';
 import { AiRuntimeService } from '@services/aiRuntimeService';
 import { DatajudService } from '@modules/datajudService';
+import { IntimationReaderService } from '@modules/intimationReaderService';
 import { TrayManager } from './trayManager';
 import { registerAllIpcHandlers } from './ipc/handlers';
 
@@ -123,6 +124,7 @@ function createServices() {
   const aiAssistantService = new AiAssistantService(auditService, dpapiProvider);
   const aiRuntimeService = new AiRuntimeService();
   const datajudService = new DatajudService(processesService, auditService);
+  const intimationReaderService = new IntimationReaderService(auditService);
 
   let reminderTicker: NodeJS.Timeout | null = null;
   const trayManager = new TrayManager({
@@ -216,6 +218,7 @@ function createServices() {
     aiAssistantService,
     aiRuntimeService,
     datajudService,
+    intimationReaderService,
     trayManager,
     dispatchNativeToast,
     onSessionUnlocked: () => {
@@ -445,6 +448,7 @@ if (!gotSingleInstanceLock) {
       aiAssistantService,
       aiRuntimeService,
       datajudService,
+      intimationReaderService,
       trayManager,
       dispatchNativeToast,
       onSessionUnlocked,
@@ -488,6 +492,7 @@ if (!gotSingleInstanceLock) {
         aiAssistantService,
         aiRuntimeService,
         datajudService,
+        intimationReaderService,
         emitAiProgress: (evt) => {
           if (mainWindow && !mainWindow.isDestroyed()) {
             mainWindow.webContents.send(IPC_CHANNELS.AI_EVENT_PROGRESS, evt);

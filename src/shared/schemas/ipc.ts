@@ -282,8 +282,10 @@ export const IPC_CHANNELS = {
   AI_PULL_MODEL: 'ai:env:pullModel',
   AI_DELETE_MODEL: 'ai:env:deleteModel',
   AI_EVENT_PROGRESS: 'ai:event:progress',
-  // v1.2.0 — Consulta Oficial ao DataJud (CNJ — Opt-in)
+  // v1.2.0 — Consulta Oficial ao DataJud (CNJ — Opt-in) e Leitor de Intimações
   DATAJUD_CONFIG_GET: 'datajud:config:get',
   DATAJUD_CONFIG_SAVE: 'datajud:config:save',
   DATAJUD_SYNC_PROCESS: 'datajud:syncProcess',
+  INTIMATION_PARSE_TEXT: 'intimation:parseText',
+  INTIMATION_PARSE_FILE: 'intimation:parseFile',
 } as const;

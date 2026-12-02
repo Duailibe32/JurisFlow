@@ -76,6 +76,7 @@ import type { TriageService } from '@modules/triageService';
 import type { DocumentsService } from '@modules/documentsService';
 import type { ChecklistsService } from '@modules/checklistsService';
 import type { DeadlinesService } from '@modules/deadlinesService';
+import { IntimationReaderService } from '@modules/intimationReaderService';
 import type { AgendaService } from '@modules/agendaService';
 import type { NotificationService } from '@services/notificationService';
 import type { BackupService } from '@services/backupService';
@@ -143,6 +144,8 @@ import {
   createHearingSchema,
   createHolidaySchema,
   notificationPrefsSchema,
+  parseIntimationFileSchema,
+  parseIntimationTextSchema,
   snoozeNotificationSchema,
   updateHearingSchema,
   verifyCourtCalendarSchema,
@@ -187,6 +190,7 @@ export interface MainIpcServices {
   aiAssistantService?: AiAssistantService;
   aiRuntimeService?: AiRuntimeService;
   datajudService?: DatajudService;
+  intimationReaderService?: IntimationReaderService;
   emitAiProgress?: (event: AiProgressEventDto) => void;
   onSessionUnlocked?: () => void;
   onSessionLocked?: () => void;
@@ -2477,6 +2481,36 @@ export function createHandlersRegistry(services: MainIpcServices) {
           services.datajudService ??
           new DatajudService(services.processesService, services.auditService);
         return svc.syncProcess(requireConn(conn).sqlite, requireUserId(userId), input);
+      },
+    }),
+    [IPC_CHANNELS.INTIMATION_PARSE_TEXT]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'deadlines:write',
+      schema: parseIntimationTextSchema,
+      handler: ({ conn, userId, input }) => {
+        const svc =
+          services.intimationReaderService ??
+          new IntimationReaderService(services.auditService);
+        return svc.parseTextAndMatch(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.rawText,
+        );
+      },
+    }),
+    [IPC_CHANNELS.INTIMATION_PARSE_FILE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'deadlines:write',
+      schema: parseIntimationFileSchema,
+      handler: async ({ conn, userId, input }) => {
+        const svc =
+          services.intimationReaderService ??
+          new IntimationReaderService(services.auditService);
+        return svc.parseFileAndMatch(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.filePath,
+        );
       },
     }),
   };

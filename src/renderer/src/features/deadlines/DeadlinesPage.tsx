@@ -5,19 +5,23 @@ import {
   CalendarPlus,
   CheckCircle2,
   Clock,
+  FileSearch,
+  FileText,
   Plus,
   ShieldAlert,
   ShieldCheck,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import type { CountingRegime, HolidayScope } from '@core/deadlines/calculator';
+import type { IntimationParseResultDto } from '@shared/schemas/deadlines';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader } from '../../components/ui/Card';
 import { FieldLabel, Input, Select } from '../../components/ui/Input';
 import { Alert, Badge } from '../../components/ui/Badge';
 import { unwrapIpc } from '../../lib/ipc';
 
-type DeadlinesTab = 'list' | 'calculator' | 'calendars';
+type DeadlinesTab = 'list' | 'intimation_reader' | 'calculator' | 'calendars';
 
 const REGIME_LABELS: Record<CountingRegime, string> = {
   cpc_dias_uteis: 'CPC — Dias Úteis (Art. 219 / Recesso Art. 220)',
@@ -60,9 +64,17 @@ export function DeadlinesPage() {
   const [courtCalendarId, setCourtCalendarId] = useState('cal-br-nacional-base');
   const [clientId, setClientId] = useState('');
   const [caseId, setCaseId] = useState('');
+  const [processId, setProcessId] = useState('');
+  const [publicationDate, setPublicationDate] = useState<string | null>(null);
+  const [serviceDate, setServiceDate] = useState<string | null>(null);
   const [priority, setPriority] = useState<'low' | 'medium' | 'high' | 'urgent'>('high');
   const [infoSource, setInfoSource] = useState('Diário da Justiça / Intimação');
   const [notes, setNotes] = useState('');
+
+  // Leitor de Intimações / Recortes (DJEN / PJe / e-Proc)
+  const [intimationRawText, setIntimationRawText] = useState('');
+  const [intimationParsing, setIntimationParsing] = useState(false);
+  const [parsedIntimation, setParsedIntimation] = useState<IntimationParseResultDto | null>(null);
 
   // Calendários e Feriados
   const [calCode, setCalCode] = useState('');
@@ -156,8 +168,11 @@ export function DeadlinesPage() {
           amount,
           unit: countingRegime === 'horas' ? 'hours' : 'days',
           courtCalendarId: courtCalendarId || null,
+          processId: processId || null,
           clientId: clientId || null,
           caseId: caseId || null,
+          publicationDate,
+          serviceDate,
           priority,
           infoSource,
           notes,
@@ -165,6 +180,9 @@ export function DeadlinesPage() {
       );
       setTitle('');
       setNotes('');
+      setProcessId('');
+      setPublicationDate(null);
+      setServiceDate(null);
       setSelectedId(created.id);
       setConfirmDateInput(created.calculatedDueAt);
       setActiveTab('list');
@@ -288,6 +306,80 @@ export function DeadlinesPage() {
     }
   };
 
+  const handleAnalyzeIntimationText = async () => {
+    if (!intimationRawText.trim()) return;
+    setFeedback(null);
+    setIntimationParsing(true);
+    try {
+      const parsed = await unwrapIpc(
+        window.jurisflow.deadlines.parseIntimationText(intimationRawText),
+      );
+      setParsedIntimation(parsed);
+    } catch (err) {
+      setFeedback({
+        type: 'danger',
+        msg: err instanceof Error ? err.message : 'Erro ao analisar recorte de intimação.',
+      });
+    } finally {
+      setIntimationParsing(false);
+    }
+  };
+
+  const handleAnalyzeIntimationFile = async (filePath: string) => {
+    setFeedback(null);
+    setIntimationParsing(true);
+    try {
+      const parsed = await unwrapIpc(window.jurisflow.deadlines.parseIntimationFile(filePath));
+      setParsedIntimation(parsed);
+      if (parsed.extractedTextPreview) {
+        setIntimationRawText(parsed.extractedTextPreview);
+      }
+    } catch (err) {
+      setFeedback({
+        type: 'danger',
+        msg: err instanceof Error ? err.message : 'Erro ao ler arquivo da intimação.',
+      });
+    } finally {
+      setIntimationParsing(false);
+    }
+  };
+
+  const handleSelectIntimationFile = async () => {
+    const files = await unwrapIpc(window.jurisflow.system.selectImportFiles());
+    const first = files[0];
+    if (first) {
+      await handleAnalyzeIntimationFile(first);
+    }
+  };
+
+  const handleApplyParsedIntimationToCalculator = () => {
+    if (!parsedIntimation) return;
+    setTitle(parsedIntimation.suggestedTitle);
+    setDeadlineType(parsedIntimation.suggestedDeadlineType);
+    setCountingRegime(parsedIntimation.suggestedRegime);
+    setAmount(parsedIntimation.suggestedAmount);
+    if (parsedIntimation.suggestedInitialEventDate) {
+      setInitialEventDate(parsedIntimation.suggestedInitialEventDate);
+    }
+    setPublicationDate(parsedIntimation.publicationDate);
+    setServiceDate(parsedIntimation.serviceDate);
+    setInfoSource(
+      `${parsedIntimation.sourceSystem}${parsedIntimation.sourceFileName ? ` (${parsedIntimation.sourceFileName})` : ''}`,
+    );
+    setNotes(parsedIntimation.excerpt);
+    setPriority('high');
+    if (parsedIntimation.matchedProcess) {
+      setProcessId(parsedIntimation.matchedProcess.processId);
+      setCaseId(parsedIntimation.matchedProcess.caseId);
+      setClientId(parsedIntimation.matchedProcess.clientId);
+    }
+    setActiveTab('calculator');
+    setFeedback({
+      type: 'success',
+      msg: 'Dados da intimação aplicados na Calculadora. Confira a data inicial e o vencimento antes de salvar.',
+    });
+  };
+
   const detail = detailQuery.data;
 
   return (
@@ -299,7 +391,7 @@ export function DeadlinesPage() {
             Contagem multi-regime transparente com memória dia a dia e confirmação humana obrigatória do advogado.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
             variant={activeTab === 'list' ? 'primary' : 'outline'}
@@ -307,6 +399,14 @@ export function DeadlinesPage() {
           >
             <Clock className="h-3.5 w-3.5" />
             Prazos ({deadlinesQuery.data?.length ?? 0})
+          </Button>
+          <Button
+            size="sm"
+            variant={activeTab === 'intimation_reader' ? 'primary' : 'outline'}
+            onClick={() => setActiveTab('intimation_reader')}
+          >
+            <FileSearch className="h-3.5 w-3.5" />
+            Leitor de Intimações
           </Button>
           <Button
             size="sm"
@@ -504,6 +604,171 @@ export function DeadlinesPage() {
                     >
                       <Trash2 className="h-3.5 w-3.5 text-[#B91C1C]" />
                       Excluir Prazo
+                    </Button>
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {activeTab === 'intimation_reader' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <Card className="lg:col-span-6">
+            <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-semibold">
+                  Leitor Offline de Intimações &amp; Recortes (DJEN, PJe, e-Proc)
+                </div>
+                <div className="text-[11px] text-[var(--text-secondary)]">
+                  Cole o texto da intimação ou arraste o PDF/imagem para extrair CNJ, datas e prazo localmente.
+                </div>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={intimationParsing}
+                onClick={() => void handleSelectIntimationFile()}
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Selecionar PDF / Arquivo
+              </Button>
+            </CardHeader>
+            <CardContent className="space-y-3 text-xs">
+              <div
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const dropped = window.jurisflow.system.getFilePaths(e.dataTransfer.files);
+                  if (dropped[0]) {
+                    void handleAnalyzeIntimationFile(dropped[0]);
+                  }
+                }}
+                className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40 p-4 text-center space-y-1"
+              >
+                <FileText className="h-5 w-5 mx-auto text-[#D6B47A]" />
+                <div className="font-medium">Arraste o PDF, imagem ou DOCX da intimação aqui</div>
+                <div className="text-[11px] text-[var(--text-secondary)]">
+                  Extração offline local sem alterar o arquivo original nem enviar para a nuvem.
+                </div>
+              </div>
+
+              <div>
+                <FieldLabel>Ou cole o texto do recorte (DJEN / DJe / PJe / e-Proc)</FieldLabel>
+                <textarea
+                  rows={8}
+                  value={intimationRawText}
+                  onChange={(e) => setIntimationRawText(e.target.value)}
+                  placeholder="Ex.: Processo nº 0001234-56.2026.8.26.0100 - PJe / DJEN. Disponibilizado em 01/12/2026. Intimação da parte autora para apresentar Réplica à Contestação no prazo de 15 (quinze) dias úteis."
+                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D6B47A]"
+                />
+              </div>
+
+              <div className="flex justify-end">
+                <Button
+                  size="sm"
+                  disabled={intimationParsing || intimationRawText.trim().length < 10}
+                  onClick={() => void handleAnalyzeIntimationText()}
+                >
+                  <FileSearch className="h-3.5 w-3.5" />
+                  {intimationParsing ? 'Analisando Intimação...' : 'Analisar Recorte'}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="lg:col-span-6">
+            <CardHeader className="flex items-center justify-between">
+              <span className="text-sm font-semibold">Extração Estruturada &amp; Vínculo</span>
+              {parsedIntimation && (
+                <div className="flex items-center gap-1.5">
+                  <Badge variant="accent">{parsedIntimation.sourceSystem}</Badge>
+                  <Badge
+                    variant={
+                      parsedIntimation.confidence === 'high'
+                        ? 'success'
+                        : parsedIntimation.confidence === 'medium'
+                          ? 'warning'
+                          : 'neutral'
+                    }
+                  >
+                    Confiança:{' '}
+                    {parsedIntimation.confidence === 'high'
+                      ? 'Alta'
+                      : parsedIntimation.confidence === 'medium'
+                        ? 'Média'
+                        : 'Baixa'}
+                  </Badge>
+                </div>
+              )}
+            </CardHeader>
+            <CardContent className="space-y-3 text-xs">
+              {!parsedIntimation ? (
+                <div className="py-10 text-center text-[var(--text-secondary)]">
+                  Analise um texto ou PDF ao lado para identificar o processo e pré-preencher o prazo.
+                </div>
+              ) : (
+                <>
+                  {parsedIntimation.matchedProcess ? (
+                    <div className="p-3 rounded-lg border border-[#168B76]/40 bg-[#168B76]/10 space-y-1">
+                      <div className="font-semibold text-[#168B76]">
+                        Processo Localizado Automaticamente
+                      </div>
+                      <div className="font-mono font-semibold">
+                        {parsedIntimation.matchedProcess.cnjNumber}
+                      </div>
+                      <div>
+                        <strong>Cliente:</strong> {parsedIntimation.matchedProcess.clientName} •{' '}
+                        <strong>Caso:</strong> {parsedIntimation.matchedProcess.caseCode} —{' '}
+                        {parsedIntimation.matchedProcess.caseTitle}
+                      </div>
+                    </div>
+                  ) : (
+                    <Alert variant="warning">
+                      {parsedIntimation.primaryCnj
+                        ? `CNJ extraído (${parsedIntimation.primaryCnj}), mas nenhum processo cadastrado com esse número foi encontrado localmente.`
+                        : 'Nenhum CNJ reconhecido para vinculação automática — você ainda pode preencher o prazo manualmente.'}
+                    </Alert>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2.5 p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40">
+                    <div>
+                      <span className="text-[var(--text-secondary)]">Ato / Título sugerido:</span>
+                      <div className="font-semibold mt-0.5">{parsedIntimation.suggestedTitle}</div>
+                    </div>
+                    <div>
+                      <span className="text-[var(--text-secondary)]">Regime &amp; Quantidade:</span>
+                      <div className="font-semibold mt-0.5">
+                        {parsedIntimation.suggestedAmount}{' '}
+                        {parsedIntimation.suggestedUnit === 'hours' ? 'hora(s)' : 'dia(s)'} (
+                        {REGIME_LABELS[parsedIntimation.suggestedRegime]})
+                      </div>
+                    </div>
+                    <div>
+                      <span className="text-[var(--text-secondary)]">Disponibilização:</span>
+                      <div className="font-mono mt-0.5">
+                        {parsedIntimation.disponibilizationDate ?? '—'}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="text-[var(--text-secondary)]">Publicação / Termo Inicial:</span>
+                      <div className="font-mono font-semibold mt-0.5">
+                        {parsedIntimation.suggestedInitialEventDate ?? 'Informar manualmente'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {parsedIntimation.warnings.map((w, idx) => (
+                    <Alert key={idx} variant="warning">
+                      {w}
+                    </Alert>
+                  ))}
+
+                  <div className="flex justify-end pt-2 border-t border-[var(--border-subtle)]">
+                    <Button onClick={handleApplyParsedIntimationToCalculator}>
+                      <CalendarPlus className="h-3.5 w-3.5" />
+                      Preencher Calculadora &amp; Abrir Novo Prazo
                     </Button>
                   </div>
                 </>

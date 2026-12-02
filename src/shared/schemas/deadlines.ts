@@ -1,4 +1,23 @@
 import { z } from 'zod';
+import type { CountingRegime } from '@core/deadlines/calculator';
+
+export interface ParsedIntimationResult {
+  cnjCandidates: string[];
+  primaryCnj: string | null;
+  sourceSystem: string;
+  disponibilizationDate: string | null;
+  publicationDate: string | null;
+  serviceDate: string | null;
+  suggestedInitialEventDate: string | null;
+  suggestedAmount: number;
+  suggestedUnit: 'days' | 'hours';
+  suggestedRegime: CountingRegime;
+  suggestedTitle: string;
+  suggestedDeadlineType: string;
+  excerpt: string;
+  confidence: 'high' | 'medium' | 'low';
+  warnings: string[];
+}
 
 export const countingRegimeSchema = z.enum([
   'cpc_dias_uteis',
@@ -285,4 +304,36 @@ export interface DailyBriefingDto {
   pendingConfirmationDeadlines: number;
   todayHearings: number;
   unreadNotifications: number;
+}
+
+export const parseIntimationTextSchema = z.object({
+  rawText: z
+    .string()
+    .trim()
+    .min(10, 'Cole ou informe o texto completo da intimação (mínimo 10 caracteres).')
+    .max(50_000),
+});
+
+export const parseIntimationFileSchema = z.object({
+  filePath: z.string().trim().min(1, 'Selecione o arquivo PDF, imagem, DOCX ou TXT da intimação.'),
+});
+
+export interface IntimationMatchedProcessDto {
+  processId: string;
+  cnjNumber: string;
+  courtOrOrgan: string;
+  varaOrUnit: string;
+  caseId: string;
+  caseCode: string;
+  caseTitle: string;
+  clientId: string;
+  clientName: string;
+}
+
+export interface IntimationParseResultDto extends ParsedIntimationResult {
+  matchedProcess: IntimationMatchedProcessDto | null;
+  sourceFileName: string | null;
+  extractionEngine: string | null;
+  extractedTextPreview: string;
+  suggestedRegime: CountingRegime;
 }

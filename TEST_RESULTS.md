@@ -197,6 +197,19 @@
 
 ---
 
+## Melhoria 2 (`v1.2.0-dev`) — Leitor Offline de Intimações DJEN/PJe/e-Proc (01/12/2026)
+
+| Verificação / Comando | Resultado Real Observado |
+|---|---|
+| `npm run typecheck` | Exit code `0` (`tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json`). |
+| `npm run lint` | Exit code `0` (`eslint .`, 0 erros e 0 warnings). |
+| `npm run test` (`node scripts/run-vitest.mjs run`) | Exit code `0` — **25/25 arquivos passaram, 55/55 testes passaram** (`6.18s`), incluindo `tests/unit/intimationParser.test.ts` (3 testes) e `tests/integration/intimation-reader.test.ts` (leitura de recorte TXT e PDF sintético com `Antônio Duailibe` no SQLCipher, criação do prazo preliminar e `audit.verifyChain`). |
+| `npm run build` (`electron-vite build`) | Exit code `0` — Main (`out/main/index.js` `761.90 kB`), Preload (`out/preload/index.cjs`), Renderer (`DeadlinesPage` `52.31 kB`). |
+| `npm run test:e2e` (`playwright test`) | Exit code `0` — **1/1 teste E2E Electron passou** (`5.5s` / `5.8s` total). |
+| `npm audit --omit=dev` | Exit code `0` — `found 0 vulnerabilities`. |
+
+---
+
 ## Template para Próximas Fases
 ```markdown
 ## Fase X — <Nome> (DD/MM/AAAA)

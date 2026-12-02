@@ -66,6 +66,7 @@ import type {
   DeadlineListItemDto,
   HearingDto,
   HolidayDto,
+  IntimationParseResultDto,
   NotificationItemDto,
   NotificationPreferencesDto,
 } from '@shared/schemas/deadlines';
@@ -623,6 +624,10 @@ const api = {
       ipcRenderer.invoke(IPC_CHANNELS.HOLIDAYS_CREATE, input),
     deleteHoliday: (holidayId: string): Promise<IpcResponse<boolean>> =>
       ipcRenderer.invoke(IPC_CHANNELS.HOLIDAYS_DELETE, { holidayId }),
+    parseIntimationText: (rawText: string): Promise<IpcResponse<IntimationParseResultDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.INTIMATION_PARSE_TEXT, { rawText }),
+    parseIntimationFile: (filePath: string): Promise<IpcResponse<IntimationParseResultDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.INTIMATION_PARSE_FILE, { filePath }),
   },
   hearings: {
     list: (filters?: {

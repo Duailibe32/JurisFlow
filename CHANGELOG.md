@@ -6,6 +6,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ## [Unreleased] - v1.2.0-dev
 
+### Adicionado — Melhoria 2: Leitor Offline de Intimações / Recortes (DJEN, PJe, e-Proc)
+- Parser jurídico puro em [intimationParser.ts](./src/core/deadlines/intimationParser.ts) identificando numeração CNJ (formatada ou 20 dígitos), sistema de origem (`DJEN`, `PJe`, `e-Proc`, `e-SAJ`, `PROJUDI`, `DJe`), datas brasileiras/por extenso (disponibilização, publicação com avanço automático do próximo dia útil pelo Art. 224 § 2º CPC e ciência), prazo mencionado (incluindo numerais por extenso e horas), regime sugerido (`CPC`, `CLT`, `Penal`, `Administrativo`, `Horas`) e ato processual.
+- Serviço [intimationReaderService.ts](./src/modules/intimationReaderService.ts) reconciliando automaticamente o CNJ com o Processo/Caso/Cliente local e extraindo texto de arquivos PDF, DOCX, TXT ou imagens via `runOcrExtraction` sem alterar o original.
+- Canais IPC/RBAC ([ipc.ts](./src/shared/schemas/ipc.ts), [handlers.ts](./src/main/ipc/handlers.ts), [preload/index.ts](./src/preload/index.ts)) e nova aba **Leitor de Intimações** em [DeadlinesPage.tsx](./src/renderer/src/features/deadlines/DeadlinesPage.tsx) com colagem de texto, drag-and-drop de arquivo e botão **Preencher Calculadora & Abrir Novo Prazo** mantendo confirmação humana obrigatória.
+- Novos testes offline e em SQLCipher real: [intimationParser.test.ts](./tests/unit/intimationParser.test.ts) (3 testes) e [intimation-reader.test.ts](./tests/integration/intimation-reader.test.ts).
+
 ### Adicionado — Melhoria 1: Consulta Oficial ao DataJud (API Pública CNJ — Opt-in)
 - Cliente oficial em [client.ts](./src/integrations/datajud/client.ts) usando `fetch` nativo para mapear numerações CNJ de 20 dígitos (Resolução CNJ 65/2008: TJ 27 UFs, TRF 1–6, TRT 1–24, TST, TSE, TREs, STJ, STM e TJMs) para os respectivos endpoints `api_publica_*` do DataJud e classificar movimentações que sugerem abertura de prazo.
 - Serviço [datajudService.ts](./src/modules/datajudService.ts) 100% opt-in (`enabled: false` por padrão), com deduplicação idempotente de `process_movements`, enriquecimento não destrutivo apenas de campos vazios do processo, tratamento amigável para segredo de justiça e registro na cadeia `audit_logs`.
