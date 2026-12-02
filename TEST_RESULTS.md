@@ -289,6 +289,22 @@
 
 ---
 
+## Operação Final Release (`v1.2.0`) — Endurecimento, Estresse e Empacotamento (02/12/2026)
+
+| Verificação / Comando | Resultado Real Observado (Pós-Empacotamento v1.2.0) |
+|---|---|
+| `npm run verify:signing` | Exit code `0` — confirmada ausência de certificado comercial `.pfx` ou variáveis Azure Trusted Signing no ambiente local. |
+| `npm run branding:generate` | Exit code `0` — assets NSIS (`sidebar.bmp`, `uninstaller-sidebar.bmp`, `header.bmp`) e `hero-banner.png` regenerados com versão dinâmica `1.2.0`. |
+| `npm run dist:win` | Exit code `0` — `release/JurisFlow-Setup-1.2.0-x64.exe` (`195.104.220 bytes`, SHA-256 `bc421ddc1376787d683dff7b76fcde65745d29ab7cd00f9490df73fbea52020a`) e `release/win-unpacked/JurisFlow.exe` (`250.417.152 bytes`, SHA-256 `ebc4ebcc880da6bc5f51b8ae2763dc17dfd1071dba478784021aafa7fd1b2380`). |
+| Auditoria `app.asar` & `index.html` | `npx @electron/asar list`: `12.709` entradas, zero `src/`, `tests/`, `docs/` ou artefatos demo; `<meta http-equiv="Content-Security-Policy" ...>` validada em `out/renderer/index.html`. |
+| `npm run typecheck` | Exit code `0` (`tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json`, `strict: true`, `noUncheckedIndexedAccess: true`). |
+| `npm run lint` | Exit code `0` (`eslint .`, `0` erros e `0` warnings). |
+| `npm run test` (`node scripts/run-vitest.mjs run`) | Exit code `0` — **38/38 arquivos passaram, 87/87 testes passaram** (`9.56s`), incluindo `tests/integration/security-hardening-and-stress.test.ts` com estresse de **1.000 clientes, 1.000 casos e 2.000 tarefas/prazos** (`seed=3016ms`, `dashboard=4ms`, `myDay=7ms`, `ftsIndex=14ms`, `ftsSearch=1ms`, `backup=145ms`, `restore=142ms`, `audit=2002` registros íntegros, `PRAGMA integrity_check = ok`). |
+| `npm run test:e2e` (`playwright test`) | Exit code `0` — **1/1 teste E2E Electron passou** (`5.7s` / `6.1s` total). |
+| `npm audit --omit=dev` | Exit code `0` — `found 0 vulnerabilities` (`24` dependências diretas em runtime). |
+
+---
+
 ## Template para Próximas Fases
 ```markdown
 ## Fase X — <Nome> (DD/MM/AAAA)

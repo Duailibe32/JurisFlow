@@ -1,20 +1,21 @@
-# INSTALLATION.md — Empacotamento e Instalação no Windows (`v1.1.0`)
+# INSTALLATION.md — Empacotamento e Instalação no Windows (`v1.2.0`)
 
 ---
 
 ## 1. Requisitos do Sistema Alvo
 - **Sistema Operacional:** Windows 10 ou Windows 11 (64 bits / `x64`).
 - **Conectividade:** Nenhuma obrigatória (instalador offline completo, incluindo `por.traineddata` para OCR local e fontes `@fontsource/inter`).
-- **Espaço em Disco:** ~250–350 MB para instalação dos binários + espaço livre para cofre documental criptografado e backups locais.
+- **Espaço em Disco:** ~350 MB para instalação dos binários + espaço livre para cofre documental criptografado e backups locais.
 
 ---
 
 ## 2. Artefato Oficial Gerado (`electron-builder` NSIS x64)
 
-- **Nome do Produto:** JurisFlow — Intelligent Legal Workspace (`v1.1.0`)
+- **Nome do Produto:** JurisFlow — Intelligent Legal Workspace (`v1.2.0`)
 - **Identificador da Aplicação (`appId`):** `br.com.jurisflow.desktop`
-- **Instalador Gerado:** `release/JurisFlow-Setup-1.1.0-x64.exe` (`195.877.620 bytes`, ~186,8 MB)
-- **SHA-256 Verificado:** `1AA4AF38384A0CBECF0958231B14FC05BFF3D49976F3E5BAA184A7A34BCCAA18`
+- **Instalador Gerado:** `release/JurisFlow-Setup-1.2.0-x64.exe` (`195.104.220 bytes`, ~195,1 MB)
+- **SHA-256 Verificado (Instalador):** `bc421ddc1376787d683dff7b76fcde65745d29ab7cd00f9490df73fbea52020a` (registrado também em [release/SHA256SUMS.txt](./release/SHA256SUMS.txt))
+- **Executável Principal (`win-unpacked`):** `release/win-unpacked/JurisFlow.exe` (`250.417.152 bytes`, SHA-256 `ebc4ebcc880da6bc5f51b8ae2763dc17dfd1071dba478784021aafa7fd1b2380`)
 - **Configuração em [electron-builder.yml](./electron-builder.yml):**
   - Assistente NSIS interativo em **Português do Brasil (`pt_BR`, código `1046`)** (`oneClick: false`, `allowToChangeInstallationDirectory: true`, `perMachine: false` — dispensa elevação UAC desnecessária).
   - **Página de Componentes Opcionais (`nsDialogs`):** permite marcar opcionalmente durante o setup a instalação do motor local **Ollama** (via `winget`) e a inicialização automática com o Windows (Bandeja), mantendo 100% opt-in.
@@ -41,7 +42,7 @@
 ## 4. Transparência sobre Assinatura de Código (SmartScreen)
 
 - **Situação atual:** Não há certificado comercial EV/OV de assinatura de código configurado neste ambiente; o `electron-builder` registra explicitamente *"no code signing certificate configured, signing is skipped"*.
-- Ao executar `JurisFlow-Setup-1.1.0-x64.exe` pela primeira vez em outra máquina Windows, o **Microsoft Defender SmartScreen** poderá exibir aviso de editor desconhecido ("Mais informações -> Executar assim mesmo"). A integridade local pode ser conferida previamente comparando o hash `Get-FileHash JurisFlow-Setup-1.1.0-x64.exe -Algorithm SHA256`.
+- Ao executar `JurisFlow-Setup-1.2.0-x64.exe` pela primeira vez em outra máquina Windows, o **Microsoft Defender SmartScreen** poderá exibir aviso de editor desconhecido ("Mais informações -> Executar assim mesmo"). A integridade local pode ser conferida previamente comparando o hash `Get-FileHash JurisFlow-Setup-1.2.0-x64.exe -Algorithm SHA256`.
 
 ---
 
