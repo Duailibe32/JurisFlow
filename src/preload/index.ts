@@ -54,6 +54,8 @@ import type {
   DossierResultDto,
   FolderExportResultDto,
   ImportBatchSummaryDto,
+  PdfOptimizeInput,
+  PdfOptimizeResultDto,
   RedactionResultDto,
   ReviewDetailDto,
   ReviewQueueItemDto,
@@ -495,6 +497,8 @@ const api = {
       outputName: string;
     }): Promise<IpcResponse<RedactionResultDto>> =>
       ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_PDF_REDACT, input),
+    optimizePdf: (input: PdfOptimizeInput): Promise<IpcResponse<PdfOptimizeResultDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_PDF_OPTIMIZE, input),
   },
   checklists: {
     listTemplates: (): Promise<IpcResponse<ChecklistTemplateDto[]>> =>

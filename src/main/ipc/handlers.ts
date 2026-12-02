@@ -54,6 +54,7 @@ import {
   exportFoldersSchema,
   importPathsSchema,
   pdfExtractPagesSchema,
+  pdfOptimizeSchema,
   pdfRedactionSchema,
   rejectReviewSchema,
   toggleCaseChecklistItemSchema,
@@ -1059,6 +1060,27 @@ export function createHandlersRegistry(services: MainIpcServices) {
         if (!dek || !vaultRoot) throw new AppError('UNAUTHORIZED', 'Cofre bloqueado.');
         try {
           return await services.documentsService.applyVerifiedRedaction(
+            requireConn(conn).sqlite,
+            dek,
+            vaultRoot,
+            requireUserId(userId),
+            input,
+          );
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.DOCUMENTS_PDF_OPTIMIZE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: pdfOptimizeSchema,
+      handler: async ({ input, conn, session, userId }) => {
+        const dek = session.getDekCopy();
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        if (!dek || !vaultRoot) throw new AppError('UNAUTHORIZED', 'Cofre bloqueado.');
+        try {
+          return await services.documentsService.optimizePdfForFiling(
             requireConn(conn).sqlite,
             dek,
             vaultRoot,

@@ -12,6 +12,10 @@ import type {
   DocumentVersionDto,
   DossierResultDto,
   FolderExportResultDto,
+  PdfFilingPreset,
+  PdfOptimizeInput,
+  PdfOptimizeResultDto,
+  PdfOptimizeVolumeDto,
   RedactionResultDto,
 } from '@shared/schemas/documents';
 import type { AuditService } from '@services/auditService';
@@ -770,6 +774,228 @@ export class DocumentsService {
       newDocumentId: newDocId,
       verifiedTextRemoved: res.verifiedTextRemoved,
       preservesSignature: res.preservesSignature,
+    };
+  }
+
+  public async optimizePdfForFiling(
+    sqlite: Database.Database,
+    dek: Buffer,
+    vaultRootPath: string,
+    userId: string,
+    input: PdfOptimizeInput,
+  ): Promise<PdfOptimizeResultDto> {
+    const src = sqlite
+      .prepare(
+        'SELECT id, original_filename, vault_original_relpath, extension, has_digital_signature FROM documents WHERE id = ?',
+      )
+      .get(input.documentId) as
+      | {
+          id: string;
+          original_filename: string;
+          vault_original_relpath: string;
+          extension: string;
+          has_digital_signature: number;
+        }
+      | undefined;
+
+    if (!src || src.extension.toLowerCase() !== '.pdf') {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'A otimização para protocolo está disponível apenas para documentos PDF.',
+      );
+    }
+
+    const srcLink = sqlite
+      .prepare(
+        'SELECT client_id, case_id, legal_area_id, subfolder_code, standardized_name FROM document_links WHERE document_id = ? AND is_primary = 1',
+      )
+      .get(src.id) as
+      | {
+          client_id: string | null;
+          case_id: string | null;
+          legal_area_id: string | null;
+          subfolder_code: string;
+          standardized_name: string;
+        }
+      | undefined;
+
+    const preset: PdfFilingPreset = input.preset ?? 'pje_1_5mb';
+    const splitIfExceedsLimit = input.splitIfExceedsLimit ?? true;
+    const convertToGrayscale = input.convertToGrayscale ?? false;
+    const saveToVault = input.saveToVault ?? true;
+
+    const presetTagMap: Record<PdfFilingPreset, string> = {
+      pje_1_5mb: 'PJe',
+      eproc_3mb: 'eProc',
+      inss_5mb: 'INSS',
+      custom: 'Protocolo',
+    };
+    const defaultBase = (srcLink?.standardized_name || src.original_filename).replace(/\.pdf$/i, '');
+    const outputBaseName = input.outputBaseName?.trim() || `${defaultBase} - Otimizado (${presetTagMap[preset]})`;
+
+    const plainBuf = this.vault.readDecrypted(vaultRootPath, dek, src.vault_original_relpath);
+    const optimized = await this.pdf.optimizePdfForFiling(plainBuf, {
+      preset,
+      customMaxSizeMb: input.customMaxSizeMb ?? null,
+      splitIfExceedsLimit,
+      convertToGrayscale,
+      outputBaseName,
+    });
+
+    const signatureWarning =
+      optimized.signatureWarning ??
+      (src.has_digital_signature === 1
+        ? 'O PDF original possui assinatura digital; a cópia otimizada para protocolo não preserva a assinatura criptográfica original (que permanece intacta no cofre).'
+        : null);
+
+    const exportDir = input.exportTargetDir ? path.resolve(input.exportTargetDir) : null;
+    if (exportDir) {
+      fs.mkdirSync(exportDir, { recursive: true });
+    }
+
+    const now = new Date().toISOString();
+    const resultVolumes: PdfOptimizeVolumeDto[] = [];
+
+    const insertDocStmt = sqlite.prepare(
+      `INSERT INTO documents (
+        id, original_filename, mime_type, extension, byte_size, sha256,
+        vault_original_relpath, is_encrypted, has_digital_signature, has_searchable_text,
+        page_count, status, created_at, updated_at
+      ) VALUES (?, ?, 'application/pdf', '.pdf', ?, ?, ?, 1, 0, 1, ?, 'approved', ?, ?)`,
+    );
+    const insertVersionStmt = sqlite.prepare(
+      `INSERT INTO document_versions (
+        id, document_id, version_number, version_kind, vault_relpath, sha256,
+        byte_size, preserves_signature, notes, created_by, created_at
+      ) VALUES (?, ?, 1, 'optimized_filing', ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const insertLinkStmt = sqlite.prepare(
+      `INSERT INTO document_links (
+        id, document_id, client_id, case_id, legal_area_id, subfolder_code,
+        standardized_name, is_primary, linked_by, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+    );
+
+    const preparedVaultItems: Array<{
+      vol: (typeof optimized.volumes)[number];
+      docId: string | null;
+      hash: string;
+      relPath: string | null;
+      exportedPath: string | null;
+    }> = [];
+
+    for (const vol of optimized.volumes) {
+      const safeFilename = sanitizeWindowsFilename(vol.filename, 120);
+      let newDocId: string | null = null;
+      let relPath: string | null = null;
+      const hash = sha256Hex(vol.buffer);
+
+      if (saveToVault) {
+        newDocId = crypto.randomUUID();
+        relPath = this.vault.storeOriginal(vaultRootPath, dek, vol.buffer, newDocId, hash);
+      }
+
+      let exportedPath: string | null = null;
+      if (exportDir) {
+        const dest = assertPathInsideRoot(exportDir, safeFilename);
+        const tmp = `${dest}.${process.pid}.tmp`;
+        fs.writeFileSync(tmp, vol.buffer);
+        fs.renameSync(tmp, dest);
+        exportedPath = dest;
+      }
+
+      preparedVaultItems.push({
+        vol: { ...vol, filename: safeFilename },
+        docId: newDocId,
+        hash,
+        relPath,
+        exportedPath,
+      });
+    }
+
+    const persistTx = sqlite.transaction(() => {
+      for (const item of preparedVaultItems) {
+        if (item.docId && item.relPath) {
+          insertDocStmt.run(
+            item.docId,
+            item.vol.filename,
+            item.vol.byteSize,
+            item.hash,
+            item.relPath,
+            item.vol.pageCount,
+            now,
+            now,
+          );
+
+          insertVersionStmt.run(
+            crypto.randomUUID(),
+            item.docId,
+            item.relPath,
+            item.hash,
+            item.vol.byteSize,
+            signatureWarning ? 0 : 1,
+            `Otimizado para protocolo (${presetTagMap[preset]} — máx. ${optimized.targetMaxMb} MB, redução de ${optimized.reductionPercent}%).`,
+            userId,
+            now,
+          );
+
+          if (srcLink) {
+            insertLinkStmt.run(
+              crypto.randomUUID(),
+              item.docId,
+              srcLink.client_id,
+              srcLink.case_id,
+              srcLink.legal_area_id,
+              srcLink.subfolder_code,
+              item.vol.filename,
+              userId,
+              now,
+            );
+          }
+        }
+
+        resultVolumes.push({
+          filename: item.vol.filename,
+          documentId: item.docId,
+          exportedPath: item.exportedPath,
+          byteSize: item.vol.byteSize,
+          pageCount: item.vol.pageCount,
+          withinLimit: item.vol.withinLimit,
+        });
+      }
+
+      this.audit.append(sqlite, {
+        userId,
+        action: 'pdf.optimized_for_filing',
+        entityType: 'documents',
+        entityId: src.id,
+        summary: {
+          preset,
+          targetMaxMb: optimized.targetMaxMb,
+          originalBytes: optimized.originalBytes,
+          finalTotalBytes: optimized.finalTotalBytes,
+          reductionPercent: optimized.reductionPercent,
+          volumesCount: resultVolumes.length,
+          meetsLimit: optimized.meetsLimit,
+          savedDocumentIds: resultVolumes.map((v) => v.documentId).filter(Boolean),
+        },
+      });
+    });
+
+    persistTx();
+
+    return {
+      sourceDocumentId: src.id,
+      preset,
+      targetMaxMb: optimized.targetMaxMb,
+      targetMaxBytes: optimized.targetMaxBytes,
+      originalBytes: optimized.originalBytes,
+      finalTotalBytes: optimized.finalTotalBytes,
+      reductionPercent: optimized.reductionPercent,
+      meetsLimit: optimized.meetsLimit,
+      strategyApplied: optimized.strategyApplied,
+      signatureWarning,
+      volumes: resultVolumes,
     };
   }
 }

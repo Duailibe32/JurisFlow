@@ -210,6 +210,19 @@
 
 ---
 
+## Melhoria 3 (`v1.2.0-dev`) — Compactador e Otimizador de PDF para Protocolo PJe/e-Proc/INSS (01/12/2026)
+
+| Verificação / Comando | Resultado Real Observado |
+|---|---|
+| `npm run typecheck` | Exit code `0` (`tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json`). |
+| `npm run lint` | Exit code `0` (`eslint .`, 0 erros e 0 warnings). |
+| `npm run test` (`node scripts/run-vitest.mjs run`) | Exit code `0` — **27/27 arquivos passaram, 60/60 testes passaram** (`8.88s`), incluindo `tests/unit/pdfOptimize.test.ts` (4 testes: redução real de PNG embutido > 40% para PJe `1,5 MB`, recompressão JPEG com tons de cinza, divisão automática em volumes dentro de `0,25 MB` e aviso de assinatura digital) e `tests/integration/documents-pdf-optimize.test.ts` (preservação bit a bit do original no cofre, vínculo/versão `optimized_filing`, exportação em disco e `audit.verifyChain`). |
+| `npm run build` (`electron-vite build`) | Exit code `0` — Main (`out/main/index.js` `778.66 kB`), Preload (`out/preload/index.cjs` `28.48 kB`), Renderer (`DocumentsPage` `45.44 kB`). |
+| `npm run test:e2e` (`playwright test`) | Exit code `0` — **1/1 teste E2E Electron passou** (`6.0s` / `6.5s` total). |
+| `npm audit --omit=dev` | Exit code `0` — `found 0 vulnerabilities`. |
+
+---
+
 ## Template para Próximas Fases
 ```markdown
 ## Fase X — <Nome> (DD/MM/AAAA)

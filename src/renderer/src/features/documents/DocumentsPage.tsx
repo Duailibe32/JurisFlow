@@ -8,6 +8,7 @@ import {
   FolderClosed,
   FolderOpen,
   Layers,
+  Minimize2,
   Plus,
   RotateCw,
   Scissors,
@@ -15,7 +16,12 @@ import {
   Trash2,
 } from 'lucide-react';
 import { LOGICAL_SUBFOLDERS } from '@core/triage/documentTypes';
-import type { DocumentItemDto, DossierResultDto } from '@shared/schemas/documents';
+import type {
+  DocumentItemDto,
+  DossierResultDto,
+  PdfFilingPreset,
+  PdfOptimizeResultDto,
+} from '@shared/schemas/documents';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader } from '../../components/ui/Card';
 import { FieldLabel, Input } from '../../components/ui/Input';
@@ -24,6 +30,14 @@ import { DocumentPreviewCanvas } from '../../components/pdf/PdfViewer';
 import { unwrapIpc } from '../../lib/ipc';
 
 type DocsTab = 'repository' | 'dossier' | 'checklists';
+
+function formatBytesPt(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(1).replace('.', ',')} KB`;
+  const mb = bytes / 1_000_000;
+  return `${mb.toFixed(2).replace('.', ',')} MB`;
+}
 
 export function DocumentsPage() {
   const queryClient = useQueryClient();
@@ -51,6 +65,15 @@ export function DocumentsPage() {
   const [rotationDeg, setRotationDeg] = useState(0);
   const [redactPageInput, setRedactPageInput] = useState('1');
   const [pdfToolFeedback, setPdfToolFeedback] = useState<string | null>(null);
+
+  // Compactador / Otimizador para Protocolo
+  const [optimizePreset, setOptimizePreset] = useState<PdfFilingPreset>('pje_1_5mb');
+  const [customMaxSizeMb, setCustomMaxSizeMb] = useState('2.0');
+  const [splitIfExceedsLimit, setSplitIfExceedsLimit] = useState(true);
+  const [convertToGrayscale, setConvertToGrayscale] = useState(false);
+  const [optimizingPdf, setOptimizingPdf] = useState(false);
+  const [optimizeResult, setOptimizeResult] = useState<PdfOptimizeResultDto | null>(null);
+  const [optimizeExportDir, setOptimizeExportDir] = useState<string | null>(null);
 
   // Checklists
   const [checklistCaseId, setChecklistCaseId] = useState('');
@@ -211,6 +234,39 @@ export function DocumentsPage() {
     await queryClient.invalidateQueries({ queryKey: ['case-checklist'] });
   };
 
+  const handleOptimizePdf = async (exportAlso: boolean) => {
+    if (!selectedDoc) return;
+    let exportDir: string | null = null;
+    if (exportAlso) {
+      exportDir = await unwrapIpc(window.jurisflow.system.selectDirectory());
+      if (!exportDir) return;
+    }
+    setOptimizingPdf(true);
+    setOptimizeResult(null);
+    setOptimizeExportDir(exportDir);
+    try {
+      const parsedCustomMb = Number(customMaxSizeMb.replace(',', '.'));
+      const res = await unwrapIpc(
+        window.jurisflow.documents.optimizePdf({
+          documentId: selectedDoc.id,
+          preset: optimizePreset,
+          customMaxSizeMb:
+            optimizePreset === 'custom' && Number.isFinite(parsedCustomMb)
+              ? parsedCustomMb
+              : null,
+          splitIfExceedsLimit,
+          convertToGrayscale,
+          saveToVault: true,
+          exportTargetDir: exportDir,
+        }),
+      );
+      setOptimizeResult(res);
+      await queryClient.invalidateQueries({ queryKey: ['documents-list'] });
+    } finally {
+      setOptimizingPdf(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -292,6 +348,8 @@ export function DocumentsPage() {
                             onClick={() => {
                               setSelectedDoc(doc);
                               setPdfToolFeedback(null);
+                              setOptimizeResult(null);
+                              setOptimizeExportDir(null);
                             }}
                             className={`w-full text-left px-3 py-2 text-xs hover:bg-[var(--bg-elevated)]/50 cursor-pointer flex items-center justify-between gap-2 ${
                               selectedDoc?.id === doc.id ? 'bg-[var(--bg-elevated)]' : ''
@@ -300,7 +358,8 @@ export function DocumentsPage() {
                             <div className="min-w-0">
                               <div className="font-medium truncate">{doc.standardizedName}</div>
                               <div className="text-[10px] text-[var(--text-secondary)]">
-                                {sub?.folderName ?? doc.subfolderCode} • {doc.pageCount} pág.
+                                {sub?.folderName ?? doc.subfolderCode} • {doc.pageCount} pág. •{' '}
+                                {formatBytesPt(doc.byteSize)}
                               </div>
                             </div>
                             {doc.hasDigitalSignature && (
@@ -359,52 +418,196 @@ export function DocumentsPage() {
                   )}
 
                   {selectedDoc.extension.toLowerCase() === '.pdf' && (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 border-t border-[var(--border-subtle)] pt-3">
-                      <div className="space-y-1.5">
-                        <div className="text-xs font-semibold flex items-center gap-1.5">
-                          <Scissors className="h-3.5 w-3.5" />
-                          Extrair / Girar Páginas (gera derivado)
+                    <div className="space-y-4 border-t border-[var(--border-subtle)] pt-3">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <div className="text-xs font-semibold flex items-center gap-1.5">
+                            <Scissors className="h-3.5 w-3.5" />
+                            Extrair / Girar Páginas (gera derivado)
+                          </div>
+                          <div className="flex gap-1.5">
+                            <Input
+                              value={extractPagesInput}
+                              onChange={(e) => setExtractPagesInput(e.target.value)}
+                              placeholder="Ex.: 1,2"
+                              className="h-8 text-xs"
+                            />
+                            <select
+                              value={rotationDeg}
+                              onChange={(e) => setRotationDeg(Number(e.target.value))}
+                              className="h-8 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-xs"
+                            >
+                              <option value={0}>0°</option>
+                              <option value={90}>90°</option>
+                              <option value={180}>180°</option>
+                              <option value={270}>270°</option>
+                            </select>
+                            <Button size="sm" variant="outline" onClick={() => void handleExtractRotate()}>
+                              <RotateCw className="h-3.5 w-3.5" />
+                              Gerar
+                            </Button>
+                          </div>
                         </div>
-                        <div className="flex gap-1.5">
-                          <Input
-                            value={extractPagesInput}
-                            onChange={(e) => setExtractPagesInput(e.target.value)}
-                            placeholder="Ex.: 1,2"
-                            className="h-8 text-xs"
-                          />
-                          <select
-                            value={rotationDeg}
-                            onChange={(e) => setRotationDeg(Number(e.target.value))}
-                            className="h-8 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-xs"
-                          >
-                            <option value={0}>0°</option>
-                            <option value={90}>90°</option>
-                            <option value={180}>180°</option>
-                            <option value={270}>270°</option>
-                          </select>
-                          <Button size="sm" variant="outline" onClick={() => void handleExtractRotate()}>
-                            <RotateCw className="h-3.5 w-3.5" />
-                            Gerar
-                          </Button>
+
+                        <div className="space-y-1.5">
+                          <div className="text-xs font-semibold flex items-center gap-1.5">
+                            <ShieldAlert className="h-3.5 w-3.5 text-[#B91C1C]" />
+                            Tarja Definitiva Verificada (cabeçalho da pág.)
+                          </div>
+                          <div className="flex gap-1.5">
+                            <Input
+                              value={redactPageInput}
+                              onChange={(e) => setRedactPageInput(e.target.value)}
+                              placeholder="Página"
+                              className="h-8 text-xs w-24"
+                            />
+                            <Button size="sm" variant="danger" onClick={() => void handleRedactPage()}>
+                              Aplicar Tarja Verificada
+                            </Button>
+                          </div>
                         </div>
                       </div>
 
-                      <div className="space-y-1.5">
-                        <div className="text-xs font-semibold flex items-center gap-1.5">
-                          <ShieldAlert className="h-3.5 w-3.5 text-[#B91C1C]" />
-                          Tarja Definitiva Verificada (cabeçalho da pág.)
+                      <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40 p-3 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-xs font-semibold flex items-center gap-1.5">
+                            <Minimize2 className="h-3.5 w-3.5 text-[#14263D] dark:text-[#D6B47A]" />
+                            Otimizar / Comprimir PDF para Protocolo (PJe / e-Proc / Meu INSS)
+                          </div>
+                          <span className="text-[11px] text-[var(--text-secondary)]">
+                            Atual: <strong>{formatBytesPt(selectedDoc.byteSize)}</strong> • Original
+                            preservado no cofre
+                          </span>
                         </div>
-                        <div className="flex gap-1.5">
-                          <Input
-                            value={redactPageInput}
-                            onChange={(e) => setRedactPageInput(e.target.value)}
-                            placeholder="Página"
-                            className="h-8 text-xs w-24"
-                          />
-                          <Button size="sm" variant="danger" onClick={() => void handleRedactPage()}>
-                            Aplicar Tarja Verificada
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {(
+                            [
+                              { id: 'pje_1_5mb', label: 'PJe (1,5 MB)' },
+                              { id: 'eproc_3mb', label: 'e-Proc (3 MB)' },
+                              { id: 'inss_5mb', label: 'Meu INSS / TRF (5 MB)' },
+                              { id: 'custom', label: 'Personalizado' },
+                            ] as const
+                          ).map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setOptimizePreset(opt.id)}
+                              className={`px-2.5 py-1 rounded text-[11px] font-medium border cursor-pointer ${
+                                optimizePreset === opt.id
+                                  ? 'bg-[#14263D] text-white border-[#14263D] dark:bg-[#D6B47A] dark:text-[#0E1726] dark:border-[#D6B47A]'
+                                  : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:bg-[var(--bg-elevated)]'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+
+                          {optimizePreset === 'custom' && (
+                            <div className="flex items-center gap-1">
+                              <Input
+                                type="number"
+                                min={0.2}
+                                max={50}
+                                step={0.1}
+                                value={customMaxSizeMb}
+                                onChange={(e) => setCustomMaxSizeMb(e.target.value)}
+                                className="h-7 w-20 text-xs"
+                              />
+                              <span className="text-[11px] text-[var(--text-secondary)]">MB</span>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap gap-4 text-[11px]">
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={splitIfExceedsLimit}
+                              onChange={(e) => setSplitIfExceedsLimit(e.target.checked)}
+                            />
+                            Dividir automaticamente em volumes se exceder o limite
+                          </label>
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={convertToGrayscale}
+                              onChange={(e) => setConvertToGrayscale(e.target.checked)}
+                            />
+                            Tons de cinza nas imagens (máxima redução)
+                          </label>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={optimizingPdf}
+                            onClick={() => void handleOptimizePdf(false)}
+                          >
+                            <Minimize2 className="h-3.5 w-3.5" />
+                            {optimizingPdf ? 'Otimizando...' : 'Otimizar no Cofre'}
                           </Button>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={optimizingPdf}
+                            onClick={() => void handleOptimizePdf(true)}
+                          >
+                            <FolderOpen className="h-3.5 w-3.5" />
+                            Otimizar e Exportar Pasta
+                          </Button>
+                          {optimizeExportDir && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() =>
+                                void unwrapIpc(window.jurisflow.system.openFolder(optimizeExportDir))
+                              }
+                            >
+                              Abrir Pasta Exportada
+                            </Button>
+                          )}
                         </div>
+
+                        {optimizeResult && (
+                          <div className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 space-y-1.5 text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                Original:{' '}
+                                <strong>{formatBytesPt(optimizeResult.originalBytes)}</strong> → Final:{' '}
+                                <strong>{formatBytesPt(optimizeResult.finalTotalBytes)}</strong> (
+                                <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                                  -{optimizeResult.reductionPercent}%
+                                </span>
+                                )
+                              </div>
+                              <Badge variant={optimizeResult.meetsLimit ? 'success' : 'warning'}>
+                                {optimizeResult.meetsLimit
+                                  ? `Dentro do limite (${optimizeResult.targetMaxMb} MB)`
+                                  : `Acima de ${optimizeResult.targetMaxMb} MB`}
+                              </Badge>
+                            </div>
+                            {optimizeResult.signatureWarning && (
+                              <Alert variant="warning">{optimizeResult.signatureWarning}</Alert>
+                            )}
+                            <div className="space-y-1">
+                              {optimizeResult.volumes.map((v, idx) => (
+                                <div
+                                  key={`${v.filename}-${idx}`}
+                                  className="flex items-center justify-between text-[11px] bg-[var(--bg-elevated)]/60 px-2 py-1 rounded"
+                                >
+                                  <span className="truncate font-medium">
+                                    {v.filename} ({v.pageCount} pág.)
+                                  </span>
+                                  <span className="shrink-0 font-mono">
+                                    {formatBytesPt(v.byteSize)}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}
@@ -529,11 +732,12 @@ export function DocumentsPage() {
                   <FieldLabel>Tamanho máx. por volume (MB, opcional)</FieldLabel>
                   <Input
                     type="number"
-                    min={1}
+                    min={0.5}
                     max={100}
+                    step={0.5}
                     value={maxVolumeMb}
                     onChange={(e) => setMaxVolumeMb(e.target.value)}
-                    placeholder="Ex.: 5 ou 10"
+                    placeholder="Ex.: 1.5 (PJe), 3 (e-Proc), 5 (INSS)"
                   />
                 </div>
               </div>

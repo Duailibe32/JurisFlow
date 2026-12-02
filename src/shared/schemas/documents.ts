@@ -50,10 +50,25 @@ export const buildDossierSchema = z.object({
   includeCover: z.boolean().default(true),
   includeIndex: z.boolean().default(true),
   includePageNumbers: z.boolean().default(true),
-  maxVolumeSizeMb: z.number().min(1).max(100).nullable().default(null),
+  maxVolumeSizeMb: z.number().min(0.5).max(100).nullable().default(null),
   saveToCaseVault: z.boolean().default(true),
   exportTargetDir: z.string().nullable().default(null),
 });
+
+export const pdfFilingPresetSchema = z.enum(['pje_1_5mb', 'eproc_3mb', 'inss_5mb', 'custom']);
+export type PdfFilingPreset = z.infer<typeof pdfFilingPresetSchema>;
+
+export const pdfOptimizeSchema = z.object({
+  documentId: z.string().min(1),
+  preset: pdfFilingPresetSchema.default('pje_1_5mb'),
+  customMaxSizeMb: z.number().min(0.2).max(50).nullable().optional(),
+  splitIfExceedsLimit: z.boolean().default(true),
+  convertToGrayscale: z.boolean().default(false),
+  saveToVault: z.boolean().default(true),
+  exportTargetDir: z.string().nullable().default(null),
+  outputBaseName: z.string().trim().min(2).max(110).optional(),
+});
+export type PdfOptimizeInput = z.input<typeof pdfOptimizeSchema>;
 
 export const pdfExtractPagesSchema = z.object({
   documentId: z.string().min(1),
@@ -220,6 +235,29 @@ export interface RedactionResultDto {
   newDocumentId: string;
   verifiedTextRemoved: boolean;
   preservesSignature: boolean;
+}
+
+export interface PdfOptimizeVolumeDto {
+  filename: string;
+  documentId: string | null;
+  exportedPath: string | null;
+  byteSize: number;
+  pageCount: number;
+  withinLimit: boolean;
+}
+
+export interface PdfOptimizeResultDto {
+  sourceDocumentId: string;
+  preset: PdfFilingPreset;
+  targetMaxMb: number;
+  targetMaxBytes: number;
+  originalBytes: number;
+  finalTotalBytes: number;
+  reductionPercent: number;
+  meetsLimit: boolean;
+  strategyApplied: string;
+  signatureWarning: string | null;
+  volumes: PdfOptimizeVolumeDto[];
 }
 
 export interface ChecklistTemplateDto {

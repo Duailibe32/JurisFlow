@@ -2,11 +2,24 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { inflateSync } from 'node:zlib';
 import fontkit from '@pdf-lib/fontkit';
 import yazl from 'yazl';
-import { PDFDocument, StandardFonts, degrees, rgb, type PDFFont } from 'pdf-lib';
+import {
+  PDFArray,
+  PDFDocument,
+  PDFName,
+  PDFNumber,
+  PDFRawStream,
+  StandardFonts,
+  degrees,
+  rgb,
+  type PDFDict,
+  type PDFFont,
+} from 'pdf-lib';
 import sharp from 'sharp';
 import { AppError } from '@shared/errors';
+import type { PdfFilingPreset } from '@shared/schemas/documents';
 import { sanitizeWindowsFilename } from '@security/pathGuard';
 import { extractPdfTextPages } from './ocrService';
 import { detectPdfDigitalSignature } from './vaultService';
@@ -37,6 +50,75 @@ export interface DossierBuildInput {
 export interface DossierBuildOutput {
   volumes: Array<{ filename: string; buffer: Buffer; pageCount: number }>;
   signatureWarnings: string[];
+}
+
+export interface PdfOptimizeOptions {
+  preset: PdfFilingPreset;
+  customMaxSizeMb?: number | null;
+  splitIfExceedsLimit: boolean;
+  convertToGrayscale: boolean;
+  outputBaseName: string;
+}
+
+export interface PdfOptimizeOutput {
+  targetMaxMb: number;
+  targetMaxBytes: number;
+  originalBytes: number;
+  finalTotalBytes: number;
+  reductionPercent: number;
+  meetsLimit: boolean;
+  strategyApplied: string;
+  signatureWarning: string | null;
+  volumes: Array<{
+    filename: string;
+    buffer: Buffer;
+    byteSize: number;
+    pageCount: number;
+    withinLimit: boolean;
+  }>;
+}
+
+const PRESET_LIMIT_MB: Record<Exclude<PdfFilingPreset, 'custom'>, number> = {
+  pje_1_5mb: 1.5,
+  eproc_3mb: 3,
+  inss_5mb: 5,
+};
+
+function resolvePresetLimitMb(preset: PdfFilingPreset, customMaxSizeMb?: number | null): number {
+  if (preset === 'custom') {
+    const val = customMaxSizeMb ?? 3;
+    return Math.min(50, Math.max(0.2, val));
+  }
+  return PRESET_LIMIT_MB[preset];
+}
+
+function getNumericValue(doc: PDFDocument, value: unknown): number | null {
+  const looked = doc.context.lookup(value as never);
+  return looked instanceof PDFNumber ? looked.asNumber() : null;
+}
+
+function resolveSingleFilterName(doc: PDFDocument, dict: PDFDict): string | null {
+  const filterObj = doc.context.lookup(dict.get(PDFName.of('Filter')));
+  if (filterObj instanceof PDFName) {
+    return filterObj.asString();
+  }
+  if (filterObj instanceof PDFArray && filterObj.size() === 1) {
+    const first = doc.context.lookup(filterObj.get(0));
+    if (first instanceof PDFName) {
+      return first.asString();
+    }
+  }
+  return null;
+}
+
+function resolveSimpleColorChannels(doc: PDFDocument, dict: PDFDict): 1 | 3 | null {
+  const cs = doc.context.lookup(dict.get(PDFName.of('ColorSpace')));
+  if (cs instanceof PDFName) {
+    const name = cs.asString();
+    if (name === '/DeviceRGB') return 3;
+    if (name === '/DeviceGray') return 1;
+  }
+  return null;
 }
 
 async function embedBestPortugueseFont(pdfDoc: PDFDocument): Promise<PDFFont> {
@@ -548,5 +630,277 @@ export class PdfService {
 
     fs.renameSync(tmpZipPath, outputZipPath);
     return outputZipPath;
+  }
+
+  private async recompressPdfPass(
+    sourceBuf: Buffer,
+    maxDim: number,
+    jpegQuality: number,
+    grayscale: boolean,
+  ): Promise<{ buffer: Buffer; imagesOptimized: number; pageCount: number }> {
+    const srcDoc = await PDFDocument.load(sourceBuf, { ignoreEncryption: true });
+    const cleanDoc = await PDFDocument.create();
+    const indices = srcDoc.getPageIndices();
+    const copied = await cleanDoc.copyPages(srcDoc, indices);
+    for (const p of copied) {
+      cleanDoc.addPage(p);
+    }
+
+    let imagesOptimized = 0;
+
+    for (const [ref, obj] of cleanDoc.context.enumerateIndirectObjects()) {
+      if (!(obj instanceof PDFRawStream)) continue;
+      const dict = obj.dict;
+      if (dict.get(PDFName.of('Subtype')) !== PDFName.of('Image')) continue;
+
+      // Preservar máscaras de imagem / canais alfa para não corromper transparências
+      if (
+        dict.get(PDFName.of('ImageMask')) ||
+        dict.get(PDFName.of('Mask')) ||
+        dict.get(PDFName.of('SMask'))
+      ) {
+        continue;
+      }
+
+      const filterName = resolveSingleFilterName(cleanDoc, dict);
+      const width = getNumericValue(cleanDoc, dict.get(PDFName.of('Width')));
+      const height = getNumericValue(cleanDoc, dict.get(PDFName.of('Height')));
+      if (!filterName || !width || !height || width < 32 || height < 32) continue;
+
+      try {
+        if (filterName === '/DCTDecode') {
+          if (obj.contents.length < 8_192 && !grayscale) continue;
+          let pipeline = sharp(Buffer.from(obj.contents)).resize({
+            width: maxDim,
+            height: maxDim,
+            fit: 'inside',
+            withoutEnlargement: true,
+          });
+          if (grayscale) {
+            pipeline = pipeline.grayscale();
+          }
+          const { data, info } = await pipeline
+            .jpeg({ quality: jpegQuality, mozjpeg: true })
+            .toBuffer({ resolveWithObject: true });
+
+          if (data.length < obj.contents.length) {
+            dict.set(PDFName.of('Width'), PDFNumber.of(info.width));
+            dict.set(PDFName.of('Height'), PDFNumber.of(info.height));
+            dict.set(PDFName.of('BitsPerComponent'), PDFNumber.of(8));
+            dict.set(
+              PDFName.of('ColorSpace'),
+              PDFName.of(info.channels === 1 ? 'DeviceGray' : 'DeviceRGB'),
+            );
+            dict.set(PDFName.of('Filter'), PDFName.of('DCTDecode'));
+            dict.set(PDFName.of('Length'), PDFNumber.of(data.length));
+            dict.delete(PDFName.of('DecodeParms'));
+            cleanDoc.context.assign(ref, PDFRawStream.of(dict, data));
+            imagesOptimized += 1;
+          }
+        } else if (filterName === '/FlateDecode') {
+          const bpc = getNumericValue(cleanDoc, dict.get(PDFName.of('BitsPerComponent'))) ?? 8;
+          const channels = resolveSimpleColorChannels(cleanDoc, dict);
+          if (bpc !== 8 || !channels || dict.get(PDFName.of('DecodeParms'))) {
+            continue;
+          }
+
+          const raw = inflateSync(Buffer.from(obj.contents));
+          if (raw.length !== width * height * channels) {
+            continue;
+          }
+
+          let pipeline = sharp(raw, { raw: { width, height, channels } }).resize({
+            width: maxDim,
+            height: maxDim,
+            fit: 'inside',
+            withoutEnlargement: true,
+          });
+          if (grayscale) {
+            pipeline = pipeline.grayscale();
+          }
+          const { data, info } = await pipeline
+            .jpeg({ quality: jpegQuality, mozjpeg: true })
+            .toBuffer({ resolveWithObject: true });
+
+          if (data.length < obj.contents.length) {
+            dict.set(PDFName.of('Width'), PDFNumber.of(info.width));
+            dict.set(PDFName.of('Height'), PDFNumber.of(info.height));
+            dict.set(PDFName.of('BitsPerComponent'), PDFNumber.of(8));
+            dict.set(
+              PDFName.of('ColorSpace'),
+              PDFName.of(info.channels === 1 ? 'DeviceGray' : 'DeviceRGB'),
+            );
+            dict.set(PDFName.of('Filter'), PDFName.of('DCTDecode'));
+            dict.set(PDFName.of('Length'), PDFNumber.of(data.length));
+            dict.delete(PDFName.of('DecodeParms'));
+            cleanDoc.context.assign(ref, PDFRawStream.of(dict, data));
+            imagesOptimized += 1;
+          }
+        }
+      } catch {
+        // Ignora streams de imagem com parâmetros específicos não suportados e mantém original
+      }
+    }
+
+    const outBytes = await cleanDoc.save({ useObjectStreams: true, addDefaultPage: false });
+    return {
+      buffer: Buffer.from(outBytes),
+      imagesOptimized,
+      pageCount: cleanDoc.getPageCount(),
+    };
+  }
+
+  private async splitPdfBySizeLimit(
+    pdfBuffer: Buffer,
+    targetBytes: number,
+    safeBaseName: string,
+  ): Promise<PdfOptimizeOutput['volumes']> {
+    const srcDoc = await PDFDocument.load(pdfBuffer, { ignoreEncryption: true });
+    const totalPages = srcDoc.getPageCount();
+    const volumes: PdfOptimizeOutput['volumes'] = [];
+    const avgBytesPerPage = Math.max(1, Math.floor(pdfBuffer.length / Math.max(1, totalPages)));
+
+    const buildRange = async (startIdx: number, count: number): Promise<Buffer> => {
+      const partDoc = await PDFDocument.create();
+      const range = Array.from({ length: count }, (_, i) => startIdx + i);
+      const copied = await partDoc.copyPages(srcDoc, range);
+      for (const p of copied) {
+        partDoc.addPage(p);
+      }
+      return Buffer.from(await partDoc.save({ useObjectStreams: true, addDefaultPage: false }));
+    };
+
+    let cursor = 0;
+    while (cursor < totalPages) {
+      const remaining = totalPages - cursor;
+      let count = Math.min(
+        remaining,
+        Math.max(1, Math.floor((targetBytes * 0.88) / avgBytesPerPage)),
+      );
+      let candidateBuf = await buildRange(cursor, count);
+
+      while (candidateBuf.length > targetBytes && count > 1) {
+        count -= 1;
+        candidateBuf = await buildRange(cursor, count);
+      }
+
+      while (candidateBuf.length <= targetBytes && cursor + count < totalPages) {
+        const nextBuf = await buildRange(cursor, count + 1);
+        if (nextBuf.length <= targetBytes) {
+          count += 1;
+          candidateBuf = nextBuf;
+        } else {
+          break;
+        }
+      }
+
+      const partNum = volumes.length + 1;
+      const suffix = ` - Parte ${String(partNum).padStart(2, '0')}.pdf`;
+      volumes.push({
+        filename: `${safeBaseName.slice(0, 100)}${suffix}`,
+        buffer: candidateBuf,
+        byteSize: candidateBuf.length,
+        pageCount: count,
+        withinLimit: candidateBuf.length <= targetBytes,
+      });
+
+      cursor += count;
+    }
+
+    return volumes;
+  }
+
+  /**
+   * Compacta e otimiza um PDF para protocolo em sistemas judiciais/administrativos
+   * (PJe 1,5 MB, e-Proc 3 MB, Meu INSS 5 MB ou limite customizado), podendo dividir
+   * automaticamente em volumes sem alterar o arquivo original.
+   */
+  public async optimizePdfForFiling(
+    pdfBuffer: Buffer,
+    options: PdfOptimizeOptions,
+  ): Promise<PdfOptimizeOutput> {
+    const hasSig = detectPdfDigitalSignature(pdfBuffer);
+    const targetMaxMb = resolvePresetLimitMb(options.preset, options.customMaxSizeMb);
+    const targetBytes = Math.floor(targetMaxMb * 1_000_000);
+    const originalBytes = pdfBuffer.length;
+    const safeBaseName = sanitizeWindowsFilename(options.outputBaseName, 96).replace(/\.pdf$/i, '');
+
+    const signatureWarning = hasSig
+      ? 'O PDF original possui assinatura digital; a cópia otimizada para protocolo não preserva a assinatura criptográfica original (que permanece intacta no cofre).'
+      : null;
+
+    const srcCheck = await PDFDocument.load(pdfBuffer, { ignoreEncryption: true });
+    const srcPageCount = srcCheck.getPageCount();
+    if (srcPageCount === 0) {
+      throw new AppError('VALIDATION_ERROR', 'O PDF selecionado não possui páginas válidas.');
+    }
+
+    let bestBuffer = pdfBuffer;
+    let totalImagesOptimized = 0;
+    let strategyApplied = 'reempacotamento_estrutural';
+
+    const passes: Array<{ label: string; maxDim: number; quality: number }> = [
+      { label: 'compactacao_equilibrada', maxDim: 1650, quality: 78 },
+      { label: 'compactacao_media', maxDim: 1300, quality: 60 },
+      { label: 'compactacao_alta', maxDim: 1000, quality: 45 },
+    ];
+
+    for (const pass of passes) {
+      const result = await this.recompressPdfPass(
+        pdfBuffer,
+        pass.maxDim,
+        pass.quality,
+        options.convertToGrayscale,
+      );
+      if (
+        result.buffer.length < bestBuffer.length ||
+        (bestBuffer === pdfBuffer && options.convertToGrayscale && result.imagesOptimized > 0)
+      ) {
+        bestBuffer = result.buffer;
+        totalImagesOptimized = Math.max(totalImagesOptimized, result.imagesOptimized);
+        strategyApplied = pass.label;
+      }
+      if (bestBuffer.length <= targetBytes) {
+        break;
+      }
+    }
+
+    if (totalImagesOptimized > 0) {
+      strategyApplied = `${strategyApplied}_imagens_otimizadas(${totalImagesOptimized})`;
+    }
+
+    let volumes: PdfOptimizeOutput['volumes'];
+    if (bestBuffer.length > targetBytes && options.splitIfExceedsLimit && srcPageCount > 1) {
+      volumes = await this.splitPdfBySizeLimit(bestBuffer, targetBytes, safeBaseName);
+      strategyApplied = `${strategyApplied}_divisao_volumes(${volumes.length})`;
+    } else {
+      volumes = [
+        {
+          filename: `${safeBaseName}.pdf`,
+          buffer: bestBuffer,
+          byteSize: bestBuffer.length,
+          pageCount: srcPageCount,
+          withinLimit: bestBuffer.length <= targetBytes,
+        },
+      ];
+    }
+
+    const finalTotalBytes = volumes.reduce((acc, v) => acc + v.byteSize, 0);
+    const reductionPercent =
+      originalBytes > 0
+        ? Math.max(0, Math.round(((originalBytes - finalTotalBytes) / originalBytes) * 1000) / 10)
+        : 0;
+
+    return {
+      targetMaxMb,
+      targetMaxBytes: targetBytes,
+      originalBytes,
+      finalTotalBytes,
+      reductionPercent,
+      meetsLimit: volumes.every((v) => v.withinLimit),
+      strategyApplied,
+      signatureWarning,
+      volumes,
+    };
   }
 }
