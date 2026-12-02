@@ -4,222 +4,372 @@
 
   <h1>JurisFlow</h1>
 
-  <p><strong>Gestão jurídica local para Windows</strong></p>
-  <p>Do primeiro atendimento ao protocolo. Reúna clientes, processos, prazos e documentos em um espaço de trabalho, com banco e cofre no próprio computador.</p>
+  <p><strong>O escritório de advocacia inteiro no seu computador — organizado, criptografado e offline.</strong></p>
+  <p>Clientes, casos, processos, prazos, documentos, petições e financeiro em um só lugar.<br />Feito para a rotina do advogado brasileiro, com o banco e o cofre de documentos na sua própria máquina.</p>
 
   <p>
-    <a href="#instalação-no-windows"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-173653?style=flat-square" /></a>
-    <a href="./docs/definitive-release/RELEASE_CANDIDATE_REPORT.md"><img alt="Versão candidata 1.3.0-rc.1" src="https://img.shields.io/badge/Candidato-1.3.0--rc.1-B08C47?style=flat-square" /></a>
-    <a href="#privacidade-e-segurança"><img alt="Cofre local criptografado" src="https://img.shields.io/badge/Cofre-local%20criptografado-196F68?style=flat-square" /></a>
+    <a href="https://github.com/Duailibe32/JurisFlow/releases/tag/v1.5.0"><img alt="Versão 1.5.0" src="https://img.shields.io/badge/vers%C3%A3o-1.5.0-B08C47?style=for-the-badge" /></a>
+    <a href="#-instalação"><img alt="Windows 10 e 11 x64" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-173653?style=for-the-badge&logo=windows&logoColor=white" /></a>
+    <a href="#-privacidade-e-segurança"><img alt="Local-first e criptografado" src="https://img.shields.io/badge/local--first-criptografado-196F68?style=for-the-badge" /></a>
+  </p>
+  <p>
+    <img alt="Testes 109 aprovados" src="https://img.shields.io/badge/testes-109%20aprovados-2E7D32?style=flat-square" />
+    <img alt="E2E 5 aprovados" src="https://img.shields.io/badge/E2E-5%20aprovados-2E7D32?style=flat-square" />
+    <img alt="npm audit 0 vulnerabilidades" src="https://img.shields.io/badge/npm%20audit-0%20vulnerabilidades-2E7D32?style=flat-square" />
+    <img alt="Electron 45" src="https://img.shields.io/badge/Electron-45-47848F?style=flat-square&logo=electron&logoColor=white" />
+    <img alt="React 19" src="https://img.shields.io/badge/React-19-149ECA?style=flat-square&logo=react&logoColor=white" />
+    <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white" />
   </p>
 
   <p>
-    <a href="#instalação-no-windows">Instalação</a> ·
-    <a href="#galeria">Galeria</a> ·
-    <a href="#funcionalidades">Funcionalidades</a> ·
-    <a href="#validação-e-limites">Validação</a> ·
-    <a href="#documentação">Documentação</a> ·
-    <a href="#autoria">Autoria</a>
+    <a href="#-novidades-da-150">Novidades</a> ·
+    <a href="#-instalação">Instalação</a> ·
+    <a href="#-galeria">Galeria</a> ·
+    <a href="#-funcionalidades">Funcionalidades</a> ·
+    <a href="#-privacidade-e-segurança">Segurança</a> ·
+    <a href="#-qualidade-e-limites">Qualidade</a> ·
+    <a href="#-desenvolvimento">Desenvolvimento</a> ·
+    <a href="#-documentação">Documentação</a>
   </p>
 </div>
 
 ---
 
-## Instalação no Windows
+## 💡 Por que o JurisFlow
 
-**Candidato disponível para ensaio · 1.3.0-rc.1**
+A rotina de um escritório costuma ficar espalhada em planilhas, pastas do Windows, calendários, ferramentas de PDF e mensagens. O JurisFlow junta tudo isso num aplicativo de desktop que **funciona sem internet** e **guarda tudo criptografado no seu computador**.
 
-| Item | Detalhes |
-| --- | --- |
-| **Plataforma** | Windows x64 |
-| **Instalador local** | `release/personal-1.3.0-rc.1/JurisFlow-Setup-1.3.0-rc.1-x64.exe` |
-| **Integridade** | Compare o SHA-256 com `SHA256SUMS.txt` na mesma pasta |
-| **Status** | Candidato para uso pessoal, sem assinatura Authenticode. A instalação em Windows limpo ainda precisa ser validada. |
+| 🗂️ Organização | 🔒 Sigilo | ⚖️ Controle humano |
+| --- | --- | --- |
+| Cliente → caso → processo → documentos, tudo vinculado. Nada fica perdido em pastas soltas. | Banco SQLCipher e cofre AES-256-GCM. Nenhum dado sai da máquina sem a sua autorização. | Prazos, classificações duvidosas e documentos com vários titulares sempre passam pela sua confirmação. |
 
-Faça o primeiro ensaio em um ambiente isolado com dados sintéticos. No assistente inicial, escolha a pasta local, defina a senha mestre e guarde o kit de recuperação offline. Para ensaiar uma recuperação, use uma cópia do backup e uma pasta vazia separada.
+---
 
-[Relatório do candidato e SHA-256](./docs/definitive-release/RELEASE_CANDIDATE_REPORT.md) · [Guia do usuário](./USER_GUIDE.md)
-
-## Como o JurisFlow entra na rotina
-
-| Da entrada ao andamento | Do controle à entrega |
-| --- | --- |
-| **Atendimento e casos**<br>Registre o cliente, confira alertas de duplicidade e conflito de interesses e reúna o histórico do caso. | **Agenda e prazos**<br>Organize tarefas no Kanban, agende audiências e confira a memória de cálculo antes de confirmar um prazo. |
-| **Provas e dossiês**<br>Importe arquivos em lote, revise a classificação e monte dossiês PDF. O cofre preserva os originais. | **Produção e financeiro**<br>Prepare peças e mensagens, acompanhe honorários e valores de clientes e mantenha backups criptografados. |
-
-## Galeria
-
-*Interface da versão 1.1.0, com dados sintéticos. Clique em uma captura para ampliar.*
+## ✨ Novidades da 1.5.0
 
 <table>
   <tr>
-    <td colspan="2" align="center"><a href="./docs/images/01-dashboard.png"><img src="./docs/images/01-dashboard.png" alt="Dashboard do JurisFlow com indicadores do escritório" width="100%" /></a><br /><strong>Dashboard</strong> · Indicadores da rotina, dos prazos e do financeiro</td>
+    <td width="50%" valign="top">
+      <h4>📁 Explorador de Documentos</h4>
+      Pastas virtuais, favoritos, recentes, arquivadas e lixeira, como no Windows — mas com cada arquivo guardado uma única vez no cofre. Importação recursiva de pastas, exportação sem sobrescrever nada e atalhos de teclado (Enter, F2, Delete, Ctrl+F).
+    </td>
+    <td width="50%" valign="top">
+      <h4>🔎 Busca pelo conteúdo</h4>
+      Encontre documentos pelo que está <em>escrito</em> neles (camada de texto ou OCR), sem se preocupar com acentos. O trecho encontrado aparece com os termos destacados.
+    </td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><a href="./docs/images/02-kanban.png"><img src="./docs/images/02-kanban.png" alt="Quadro Kanban com listas e cartões" width="100%" /></a><br /><strong>Kanban</strong> · Cartões, prioridades e etapas do trabalho</td>
-    <td width="50%" valign="top"><a href="./docs/images/03-deadlines.png"><img src="./docs/images/03-deadlines.png" alt="Central de prazos com memória de cálculo" width="100%" /></a><br /><strong>Prazos</strong> · Memória de cálculo e confirmação</td>
+    <td valign="top">
+      <h4>📄 Visualizador PDF profissional</h4>
+      Zoom de 25% a 400%, miniaturas, rolagem contínua, busca com destaque e tela cheia. Ferramentas para extrair, girar, reorganizar, dividir, unir, otimizar para PJe/e-Proc/Meu INSS e aplicar tarja verificada — sempre gerando uma cópia; o original nunca é alterado.
+    </td>
+    <td valign="top">
+      <h4>📝 Revisar antes de gerar</h4>
+      Antes de gerar uma peça, uma tela mostra todos os campos com máscaras e validação de CPF, CNPJ e número CNJ. Obrigatórios bloqueiam a geração; opcionais em branco pedem confirmação. Escolha PDF digital, PDF para impressão ou Word.
+    </td>
   </tr>
   <tr>
-    <td valign="top"><a href="./docs/images/04-triage.png"><img src="./docs/images/04-triage.png" alt="Tela de triagem inteligente de documentos" width="100%" /></a><br /><strong>Triagem</strong> · Importação, classificação e fila de revisão</td>
-    <td valign="top"><a href="./docs/images/05-finance.png"><img src="./docs/images/05-finance.png" alt="Tela do módulo financeiro" width="100%" /></a><br /><strong>Financeiro</strong> · Lançamentos, honorários e saldos</td>
+    <td valign="top">
+      <h4>🧠 Memória de preenchimento</h4>
+      O que você digita (vara, comarca, parte contrária…) é lembrado <strong>separadamente para cada cliente e cada processo</strong> e oferecido com um clique na próxima peça. CPF/CNPJ, RG e datas nunca são guardados.
+    </td>
+    <td valign="top">
+      <h4>↩️ Desfazer e sugestões</h4>
+      Desfaça até 20 ações seguidas (Ctrl+Z). O Explorador aprende onde você costuma guardar cada tipo de documento e sugere a pasta — nada é movido sem o seu clique. Miniaturas ficam salvas no banco cifrado.
+    </td>
+  </tr>
+</table>
+
+Também na 1.5.0: novo padrão visual com contraste revisado no tema escuro, processos agrupados e filtrados por cliente e comparação automática de telas nos testes. Veja o [CHANGELOG](./CHANGELOG.md) completo.
+
+---
+
+## 📦 Instalação
+
+### 1. Baixe
+
+Acesse a **[Release v1.5.0](https://github.com/Duailibe32/JurisFlow/releases/tag/v1.5.0)** e baixe:
+
+| Arquivo | Para que serve |
+| --- | --- |
+| `JurisFlow-Setup-1.5.0-x64.exe` | Instalador para Windows 10/11 de 64 bits (~186 MB, funciona offline) |
+| `SHA256SUMS.txt` | Hashes para conferir se o download chegou íntegro |
+
+### 2. Confira a integridade (opcional, recomendado)
+
+```powershell
+Get-FileHash .\JurisFlow-Setup-1.5.0-x64.exe -Algorithm SHA256
+```
+
+O resultado deve ser `2b7505e79e586fbbf5ebed442100d48b2e46727a74777c613812f3bd32229dbd`.
+
+### 3. Instale
+
+O instalador ainda **não tem assinatura digital**, então o Windows SmartScreen pode avisar que o editor é desconhecido. Clique em **Mais informações → Executar assim mesmo**. A instalação é por usuário e não pede permissão de administrador.
+
+### 4. Primeiro uso
+
+1. Preencha seus dados de advogado, OAB e escritório.
+2. Escolha a pasta de dados (de preferência **fora** do OneDrive ou de outras pastas sincronizadas).
+3. Crie a **senha mestre** e guarde o **Kit de Recuperação Offline** — sem a senha ou o kit, não há como recuperar os dados.
+
+> [!TIP]
+> **Já usa uma versão anterior?** Faça um backup `.jfbackup` antes de instalar. Seus dados em `%LOCALAPPDATA%\JurisFlowData\` são preservados, e no primeiro login a 1.5.0 atualiza o banco automaticamente, depois de gravar uma cópia de segurança em `db\backups\pre-migration-*.db`.
+
+Detalhes técnicos de empacotamento e atualização: [INSTALLATION.md](./INSTALLATION.md).
+
+---
+
+## 🖼️ Galeria
+
+*Capturas reais da versão 1.5.0, feitas pelos testes automatizados com dados 100% fictícios. Clique para ampliar.*
+
+<table>
+  <tr>
+    <td colspan="2" align="center"><a href="./docs/images/08-explorer.png"><img src="./docs/images/08-explorer.png" alt="Explorador de Documentos com árvore de pastas, lista de arquivos e painel de detalhes" width="100%" /></a><br /><strong>Explorador de Documentos</strong> · pastas por cliente, busca no conteúdo, integridade SHA-256 e versões</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./docs/images/10-pdf-viewer.png"><img src="./docs/images/10-pdf-viewer.png" alt="Visualizador PDF com busca destacada e painel de ferramentas" width="100%" /></a><br /><strong>Visualizador PDF</strong> · busca com destaque e ferramentas para PJe, e-Proc e Meu INSS</td>
+    <td width="50%" valign="top"><a href="./docs/images/11-review-dialog.png"><img src="./docs/images/11-review-dialog.png" alt="Tela Revisar documento com resumo de campos, formato e pré-visualização" width="100%" /></a><br /><strong>Revisar documento</strong> · campos validados, formato, destino e prévia</td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><a href="./docs/images/09-explorer-dark.png"><img src="./docs/images/09-explorer-dark.png" alt="Explorador de Documentos no tema escuro" width="100%" /></a><br /><strong>Tema escuro</strong> · claro, escuro ou automático, conforme o Windows</td>
   </tr>
 </table>
 
 <details>
-<summary>Ver a central de IA e a tela de bloqueio</summary>
-
+<summary><strong>Ver mais telas</strong> (Dashboard, Kanban, Prazos, Triagem, Financeiro, IA e bloqueio — versão 1.1.0)</summary>
+<br />
 <table>
   <tr>
-    <td width="50%" valign="top"><a href="./docs/images/06-ai-assistant.png"><img src="./docs/images/06-ai-assistant.png" alt="Central de dependências de IA local" width="100%" /></a><br /><strong>Assistente jurídico</strong> · Configuração opcional do Ollama</td>
-    <td width="50%" valign="top"><a href="./docs/images/07-lockscreen.png"><img src="./docs/images/07-lockscreen.png" alt="Tela de bloqueio e desbloqueio do JurisFlow" width="100%" /></a><br /><strong>Tela de bloqueio</strong> · Acesso ao espaço de trabalho</td>
+    <td colspan="2" align="center"><a href="./docs/images/01-dashboard.png"><img src="./docs/images/01-dashboard.png" alt="Dashboard do JurisFlow com indicadores do escritório" width="100%" /></a><br /><strong>Dashboard</strong> · indicadores da rotina, dos prazos e do financeiro</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./docs/images/02-kanban.png"><img src="./docs/images/02-kanban.png" alt="Quadro Kanban com listas e cartões" width="100%" /></a><br /><strong>Kanban</strong> · cartões, prioridades e etapas</td>
+    <td width="50%" valign="top"><a href="./docs/images/03-deadlines.png"><img src="./docs/images/03-deadlines.png" alt="Central de prazos com memória de cálculo" width="100%" /></a><br /><strong>Prazos</strong> · memória de cálculo e confirmação</td>
+  </tr>
+  <tr>
+    <td valign="top"><a href="./docs/images/04-triage.png"><img src="./docs/images/04-triage.png" alt="Tela de triagem inteligente de documentos" width="100%" /></a><br /><strong>Triagem</strong> · importação, classificação e revisão</td>
+    <td valign="top"><a href="./docs/images/05-finance.png"><img src="./docs/images/05-finance.png" alt="Tela do módulo financeiro" width="100%" /></a><br /><strong>Financeiro</strong> · lançamentos, honorários e saldos</td>
+  </tr>
+  <tr>
+    <td valign="top"><a href="./docs/images/06-ai-assistant.png"><img src="./docs/images/06-ai-assistant.png" alt="Central de IA local" width="100%" /></a><br /><strong>Assistente jurídico</strong> · Ollama local opcional</td>
+    <td valign="top"><a href="./docs/images/07-lockscreen.png"><img src="./docs/images/07-lockscreen.png" alt="Tela de bloqueio do JurisFlow" width="100%" /></a><br /><strong>Tela de bloqueio</strong> · acesso protegido por senha mestre</td>
   </tr>
 </table>
+</details>
+
+---
+
+## 🧭 Como o JurisFlow organiza o escritório
+
+```mermaid
+flowchart LR
+    A["👤 Cliente<br/>PF ou PJ, CPF/CNPJ validado"] --> B["📂 Caso jurídico<br/>a demanda, desde o 1º atendimento"]
+    B --> C["⚖️ Processo<br/>judicial (CNJ) ou administrativo"]
+    C --> D["⏰ Prazos e audiências"]
+    C --> E["📄 Documentos no cofre"]
+    E --> F["📝 Petições e dossiês"]
+    D --> G["✅ Confirmação do advogado"]
+```
+
+Cada processo pertence a um cliente (por meio do caso). Documentos, prazos, peças e lançamentos financeiros ficam vinculados a essa cadeia, e as listas podem ser filtradas e agrupadas por cliente.
+
+---
+
+## 🧩 Funcionalidades
+
+São **24 módulos** em cinco áreas. Clique para abrir cada uma.
+
+<details>
+<summary><strong>📊 Visão geral e rotina</strong></summary>
+
+| Módulo | O que você pode fazer |
+| --- | --- |
+| Dashboard | Acompanhar indicadores do escritório, saúde dos prazos e panorama financeiro, com widgets personalizáveis. |
+| Meu dia | Ver prazos urgentes, compromissos e pendências de revisão em uma só tela. |
+| Caixa de entrada | Acessar documentos recebidos, pendências e alertas recuperados. |
+| Agenda | Consultar compromissos nas visões mensal, semanal, diária e em linha do tempo. |
 
 </details>
 
-## Funcionalidades
+<details>
+<summary><strong>⚖️ Fluxo e contencioso</strong></summary>
 
-Os 24 módulos são organizados em cinco áreas. Abra o catálogo para consultar cada fluxo.
+| Módulo | O que você pode fazer |
+| --- | --- |
+| Quadros Kanban | Organizar cartões com arrastar e soltar, etiquetas, prioridades e checklists. |
+| Clientes | Cadastrar pessoas físicas e jurídicas, validar CPF/CNPJ e receber alertas de duplicidade e conflito de interesses. |
+| Atendimentos | Registrar atendimentos e retornos na agenda; anexar áudio só com termo de consentimento. |
+| Casos jurídicos | Reunir fatos, provas, estratégias e vínculos com clientes e processos. |
+| Processos judiciais | Registrar número CNJ, protocolos e andamentos; consultar o DataJud sob demanda. |
+| Processos administrativos | Acompanhar requerimentos em órgãos como INSS e PROCON. |
+
+</details>
 
 <details>
-<summary><strong>Ver todos os módulos</strong></summary>
-
-### Visão geral e rotina
+<summary><strong>📁 Documentos e prazos</strong></summary>
 
 | Módulo | O que você pode fazer |
 | --- | --- |
-| Dashboard | Acompanhar indicadores do escritório, saúde dos prazos e panorama financeiro. |
-| Meu dia | Reunir prazos urgentes, compromissos e pendências de revisão. |
-| Caixa de entrada | Acessar documentos recebidos, pendências e alertas recuperados. |
-| Agenda | Consultar compromissos em visualizações mensal, semanal, diária e em linha do tempo. |
-
-### Fluxo e contencioso
-
-| Módulo | O que você pode fazer |
-| --- | --- |
-| Quadros Kanban | Organizar cartões em listas configuráveis com arrastar e soltar, etiquetas, prioridades e checklists. |
-| Clientes | Cadastrar pessoas físicas e jurídicas, validar CPF/CNPJ e verificar alertas de duplicidade e conflito de interesses. |
-| Atendimentos | Registrar atendimentos e retornos na agenda e anexar áudio mediante consentimento. |
-| Casos jurídicos | Reunir fatos, provas, estratégias e vínculos com clientes e processos. |
-| Processos judiciais | Registrar número CNJ, protocolos e andamentos e consultar o DataJud sob demanda. |
-| Processos administrativos | Acompanhar requerimentos e movimentações de órgãos como INSS e PROCON. |
-
-### Documentos e prazos
-
-| Módulo | O que você pode fazer |
-| --- | --- |
-| Documentos | Navegar por área, cliente e caso, visualizar PDFs, exportar pastas e montar dossiês com capa, índice e numeração. Aplicar tarjas em cópias derivadas. |
-| Triagem inteligente | Importar PDFs, imagens, DOCX e TXT em lote ou por pasta monitorada. Detectar duplicatas por SHA-256 e revisar sugestões de classificação. |
-| Central de prazos | Calcular por CPC em dias úteis, Penal, CLT, Administrativo, Horas, Data Fixa ou regime personalizado. Conferir a memória de cálculo e confirmar o resultado ou preencher a calculadora a partir de uma intimação. |
+| Documentos | Explorador com pastas virtuais, busca pelo conteúdo, visualizador PDF, dossiês com capa, índice e numeração, checklists por tipo de ação e tarja em cópias derivadas. |
+| Triagem inteligente | Importar PDFs, imagens, DOCX e TXT em lote ou por pasta; detectar duplicatas por SHA-256; OCR offline em português; revisão humana obrigatória nos casos duvidosos. |
+| Central de prazos | Calcular por CPC (dias úteis), Penal, CLT, Administrativo, horas, data fixa ou regime personalizado, com memória de cálculo passo a passo e confirmação pelo advogado. Inclui o Leitor de Intimações. |
 | Audiências | Controlar audiências e perícias, com links virtuais e roteiros. |
 | Tarefas | Acompanhar atividades internas, subtarefas e checklists. |
 
-A triagem usa **OCR offline em português nas imagens** e extrai a camada de texto dos PDFs. PDFs escaneados sem texto pesquisável e documentos com baixa confiança ou múltiplos titulares seguem para revisão humana. Na Central de Prazos, cálculos sem calendário homologado são sinalizados como **preliminares**. A confirmação cabe ao advogado.
+</details>
 
-### Produção e gestão
+<details>
+<summary><strong>✍️ Produção e gestão</strong></summary>
 
 | Módulo | O que você pode fazer |
 | --- | --- |
-| Petições e modelos | Usar 14 modelos e 4 blocos reutilizáveis, importar modelos DOCX, revisar campos faltantes e exportar peças em DOCX ou PDF. |
-| Assistente jurídico | Consultar documentos com citações pelo Ollama local ou usar Gemini, OpenAI ou Claude para analisar a solicitação autorizada. |
+| Petições e modelos | Estúdio com editor A4, papel timbrado, biblioteca de modelos, kits em lote, comparação de versões, revisão pré-geração e exportação em PDF ou DOCX. |
+| Assistente jurídico | Consultar documentos com citação de arquivo e página pelo Ollama local, ou usar Gemini, OpenAI ou Claude mediante autorização explícita. |
 | Comunicação | Preparar mensagens com modelos e abrir WhatsApp ou e-mail para envio manual. |
-| Financeiro | Controlar honorários, parcelas, custas e fluxo de caixa em centavos, com saldos separados para o escritório e para clientes e recibos PDF no cofre. |
-| Relatórios | Acompanhar indicadores por área, produtividade e prazos. Exportar relatórios e livro-caixa em PDF, CSV ou XLSX conforme a opção disponível. |
-
-### Sistema e segurança
-
-| Módulo | O que você pode fazer |
-| --- | --- |
-| Automações | Configurar regras locais para criação de tarefas e notificações, com simulação e prevenção de disparos duplicados. |
-| Cofre digital | Consultar originais criptografados, verificar integridade e recuperar itens da lixeira. |
-| Backup e recuperação | Gerar backups criptografados `.jfbackup`, validar a integridade e restaurar com a senha mestre ou o kit de recuperação. |
-| Configurações | Gerenciar dados do escritório, áreas jurídicas, temas, sessão e auditoria. Importar quadros Trello (JSON/CSV) e clientes (CSV/XLSX) com prévia e opção de desfazer lotes. |
+| Financeiro | Controlar honorários, parcelas, custas e fluxo de caixa em centavos, separando valores do escritório e de clientes; recibos PDF no cofre. |
+| Relatórios | Indicadores por área, produtividade e prazos; exportação em PDF, CSV ou XLSX. |
 
 </details>
 
-### Atalhos
+<details>
+<summary><strong>🛡️ Sistema e segurança</strong></summary>
+
+| Módulo | O que você pode fazer |
+| --- | --- |
+| Automações | Regras locais para criar tarefas e notificações, com simulação e proteção contra disparos duplicados. |
+| Cofre digital | Consultar originais criptografados, verificar integridade e recuperar itens da lixeira. |
+| Backup e recuperação | Gerar backups `.jfbackup` criptografados, validar sem restaurar e restaurar com a senha mestre ou o kit de recuperação. |
+| Configurações | Dados do escritório, áreas jurídicas, identidade visual, temas, sessão, equipe e auditoria; importar Trello (JSON/CSV) e clientes (CSV/XLSX) com prévia e desfazer. |
+
+</details>
+
+### ⌨️ Atalhos
 
 | Atalho | Ação |
 | --- | --- |
-| `Ctrl + K` | Abrir a busca global FTS5, incluindo texto extraído de documentos |
-| `Ctrl + Shift + D` | Abrir a triagem inteligente |
+| `Ctrl + K` | Busca global e paleta de comandos (clientes, processos, prazos, modelos e texto de documentos) |
+| `Ctrl + N` | Criar novo item |
+| `Ctrl + Shift + D` | Abrir a Triagem inteligente |
 | `Ctrl + B` | Recolher ou expandir a barra lateral |
-| `Ctrl + L` | Bloquear a sessão |
+| `Ctrl + L` | Bloquear a sessão imediatamente |
+| `Ctrl + Z` | Desfazer a última ação no Explorador (até 20) |
+| `Ctrl + F` | Buscar no Explorador ou dentro do PDF aberto |
 
-## Integrações opcionais
+---
 
-### DataJud CNJ
+## 🌐 Integrações opcionais
 
-Em **Processos judiciais**, abra um processo com número CNJ e selecione **Atualizar Andamentos (DataJud)**. A primeira consulta pede autorização para enviar o número do processo.
+Tudo funciona offline. As integrações abaixo só são usadas quando **você** pede.
 
-O JurisFlow importa os andamentos disponíveis no índice público, descarta duplicatas, preenche metadados em branco e sinaliza movimentações que merecem avaliação de prazo. A cobertura depende do índice público do tribunal. O advogado decide se deve abrir um prazo a partir da movimentação. [Histórico do DataJud](./CHANGELOG.md)
+- **DataJud (CNJ):** em *Processos judiciais*, use **Atualizar Andamentos**. A primeira consulta pede autorização para enviar o número do processo. Andamentos duplicados são descartados e movimentações que podem gerar prazo são sinalizadas — a decisão continua sua.
+- **Leitor de Intimações (offline):** cole um recorte ou arraste um PDF, DOCX, TXT ou imagem. O leitor identifica número CNJ, origem (DJEN, PJe, e-Proc, e-SAJ, PROJUDI, DJe), datas e prazo mencionado, e preenche a calculadora para você conferir.
+- **Assistente de IA:** desativado por padrão. Com o **Ollama local**, nada sai do computador. Com Gemini, OpenAI ou Claude, cada envio exige consentimento e só a solicitação autorizada é enviada, com defesa contra *prompt injection*.
 
-### Leitor Offline de Intimações
+---
 
-Em **Central de prazos → Leitor de Intimações**, cole um recorte ou arraste um PDF com texto, DOCX, TXT ou imagem. O leitor identifica dados como número CNJ, origem (DJEN, PJe, e-Proc, e-SAJ, PROJUDI ou DJe), datas de disponibilização, publicação e ciência, prazo mencionado e ato processual, conforme o conteúdo disponível. Quando encontra um processo local com o número extraído, exibe o vínculo com o caso e o cliente.
+## 🔒 Privacidade e segurança
 
-Confira os campos extraídos e use **Preencher Calculadora &amp; Abrir Novo Prazo**. A confirmação continua sob responsabilidade do advogado. O processamento funciona offline e preserva o arquivo original. [Histórico do leitor](./CHANGELOG.md)
-
-## Assistente jurídico opcional
-
-A IA vem desativada por padrão. Com o **Ollama local**, o assistente pode consultar trechos dos documentos selecionados e citar arquivo e página. Ao autorizar um provedor na nuvem, você envia a solicitação digitada e as instruções do tipo de análise. Documentos, nomes e resumos do caso ficam fora do envio automático. [Guia do usuário](./USER_GUIDE.md)
-
-## Privacidade e segurança
-
-- **Banco e arquivos cifrados.** SQLCipher protege o banco e AES-256-GCM protege os originais no cofre. O SHA-256 permite conferir a integridade dos arquivos.
-- **Sessão e recuperação.** A senha mestre usa derivação com scrypt. O aplicativo oferece bloqueio por inatividade, desbloqueio rápido opcional via Windows DPAPI e kit de recuperação offline.
-- **Acesso e auditoria.** O aplicativo usa controle de acesso por função, validação Zod nos canais IPC e trilha de auditoria encadeada.
-- **Processamento local.** OCR, busca e gestão do escritório funcionam offline. DataJud, provedores de IA em nuvem e abertura de canais de comunicação dependem de ação do usuário.
+| Camada | Como o JurisFlow protege |
+| --- | --- |
+| **Banco de dados** | SQLCipher: o arquivo do banco é ilegível sem a chave. |
+| **Documentos** | Originais cifrados com AES-256-GCM no cofre e conferidos por SHA-256. Ferramentas sempre geram cópias. |
+| **Senha e sessão** | Senha mestre com derivação scrypt, bloqueio por inatividade, proteção contra tentativas repetidas e desbloqueio rápido opcional pelo Windows (DPAPI). |
+| **Recuperação** | Kit de Recuperação Offline e backups `.jfbackup` criptografados, com validação antes de restaurar. |
+| **Acesso** | Perfis com permissões (administrador, advogado, estagiário, secretária, financeiro, visualizador) e validação de todas as chamadas internas. |
+| **Auditoria** | Trilha de auditoria encadeada, que denuncia alterações indevidas, com registros sem dados sensíveis. |
+| **LGPD** | Minimização de dados (a memória de preenchimento nunca guarda CPF/CNPJ, RG ou datas), consentimento explícito e nenhum envio externo silencioso. |
 
 [Segurança](./SECURITY.md) · [Privacidade](./PRIVACY.md) · [Limitações conhecidas](./KNOWN_ISSUES.md)
 
-## Desenvolvimento
+---
 
-O projeto usa **Electron**, **React**, **TypeScript strict**, **Vite** e **Tailwind CSS**. O processo principal expõe operações à interface pelo preload e executa o OCR em um `UtilityProcess`. A persistência usa **SQLCipher**, **Drizzle** e **FTS5**. O processamento de arquivos usa **Tesseract.js**, **PDF.js** e **pdf-lib**. [Arquitetura](./ARCHITECTURE.md) · [Banco de dados](./DATABASE_SCHEMA.md)
+## ✅ Qualidade e limites
 
-No Windows, use Node.js e npm. O ambiente registrado usa Node.js 26.12.1. As ferramentas C++ do Visual Studio 2022 são usadas quando é preciso recompilar módulos nativos. [Ambiente do projeto](./PROJECT_CONTEXT.md)
+Resultados reais da versão 1.5.0, registrados em [TEST_RESULTS.md](./TEST_RESULTS.md):
 
-~~~powershell
+| Verificação | Resultado |
+| --- | --- |
+| Testes unitários e de integração (Vitest) | **109 de 109** aprovados em 42 arquivos |
+| Testes de ponta a ponta no Electron (Playwright) | **5 de 5** aprovados, incluindo comparação de telas claro/escuro |
+| Backup e restauração com a migração `0014` | Busca, miniaturas, memória e pastas preservadas; banco íntegro |
+| Permissões, sessão bloqueada e criptografia | Acesso negado aos perfis sem permissão e com sessão bloqueada; nenhum dado em claro no disco |
+| Dependências de produção (`npm audit`) | **0** vulnerabilidades |
+| Instalador | Conteúdo idêntico ao código publicado; teste do binário empacotado aprovado |
+
+**O que ainda tem limites** (lista completa em [KNOWN_ISSUES.md](./KNOWN_ISSUES.md)):
+- O instalador não tem assinatura digital (aviso do SmartScreen).
+- PDFs escaneados sem camada de texto não são encontrados pela busca de conteúdo e vão para revisão humana.
+- Prazos calculados sem calendário homologado aparecem como **preliminares** e sempre exigem a sua confirmação.
+- A instalação em um Windows limpo e a recuperação em outra máquina ainda devem ser conferidas por você.
+
+---
+
+## 🛠️ Desenvolvimento
+
+<details>
+<summary><strong>Arquitetura e tecnologias</strong></summary>
+<br />
+
+```mermaid
+flowchart TB
+    R["🖥️ Renderer<br/>React 19 · Tailwind · TanStack Query"] -- "IPC validado (Zod + RBAC)" --> P["🔌 Preload<br/>API mínima e tipada"]
+    P --> M["⚙️ Main<br/>serviços, auditoria, sessão"]
+    M --> DB[("🗄️ SQLCipher<br/>Drizzle · FTS5")]
+    M --> V["🔐 Cofre<br/>AES-256-GCM"]
+    M --> W["🧵 UtilityProcess<br/>OCR Tesseract.js"]
+    M --> PDF["📄 PDF.js · pdf-lib · sharp"]
+```
+
+- **Desktop:** Electron 45, electron-vite e electron-builder (NSIS x64).
+- **Interface:** React 19, TypeScript `strict` com `noUncheckedIndexedAccess`, Tailwind CSS 4, TanStack Query 5, dnd-kit.
+- **Dados:** better-sqlite3-multiple-ciphers (SQLCipher), Drizzle ORM, FTS5 e migrações com backup automático.
+- **Documentos:** Tesseract.js (português, offline), PDF.js, pdf-lib e sharp.
+
+[Arquitetura](./ARCHITECTURE.md) · [Banco de dados](./DATABASE_SCHEMA.md) · [Decisões técnicas](./DECISIONS.md)
+</details>
+
+<details>
+<summary><strong>Rodar, testar e empacotar</strong></summary>
+<br />
+
+Requisitos: Windows, Node.js (o ambiente registrado usa a 26.12.1) e, para recompilar módulos nativos, as ferramentas C++ do Visual Studio 2022.
+
+```powershell
 npm ci
 npm run dev
-~~~
+```
 
-~~~powershell
+```powershell
 npm run typecheck
 npm run lint
 npm run test
 npm run build
 npm run test:e2e
-~~~
+```
 
-Para empacotar localmente, execute `npm run dist:win -- --publish never`. A configuração padrão gera o instalador em `release/personal-candidate/`.
+```powershell
+npm run dist:win
+```
 
-## Validação e limites
-
-| Verificação do candidato | Resultado |
-| --- | --- |
-| Testes unitários e de integração | **88 passaram** em 38 arquivos |
-| Playwright no Electron | **1 passou**, cobrindo cadastro, backup e reabertura |
-| Empacotamento | NSIS x64 gerado. Workers de OCR e PDF conferidos |
-
-- **Prazos.** Confira a memória de cálculo, o calendário e a data final antes de confirmar. Alertas são processados com a sessão ativa. Alertas atrasados são recuperados no desbloqueio.
-- **Documentos.** Imagens podem passar pelo OCR offline em português. PDFs escaneados sem texto utilizável seguem para revisão humana.
-- **Recuperação.** A restauração por kit foi verificada com dados sintéticos. A recuperação em outra máquina e a entrega nativa de alertas após suspensão ainda precisam ser validadas.
-
-[Resultados de testes](./docs/definitive-release/TEST_REPORT.md) · [Correções e pendências](./docs/definitive-release/FIX_TRACKER.md)
-
-## Documentação
-
-| Quero consultar | Documentos |
-| --- | --- |
-| Usar o aplicativo | [Guia do usuário](./USER_GUIDE.md) · [Relatório do candidato Windows](./docs/definitive-release/RELEASE_CANDIDATE_REPORT.md) |
-| Entender o produto | [Especificação](./PRODUCT_SPEC.md) · [Contexto](./PROJECT_CONTEXT.md) · [Design system](./DESIGN_SYSTEM.md) |
-| Explorar a implementação | [Arquitetura](./ARCHITECTURE.md) · [Banco de dados](./DATABASE_SCHEMA.md) · [Decisões técnicas](./DECISIONS.md) |
-| Acompanhar o desenvolvimento | [Changelog](./CHANGELOG.md) · [Roadmap](./ROADMAP.md) · [Tarefas](./TASKS.md) · [Governança](./AGENTS.md) |
+O instalador é gerado em `release/v1.5.0/`. Os testes usam somente dados fictícios (CPFs e CNPJs matematicamente válidos, mas inventados).
+</details>
 
 ---
 
-## Autoria
+## 📚 Documentação
+
+| Quero… | Documentos |
+| --- | --- |
+| Usar o aplicativo | [Guia do usuário](./USER_GUIDE.md) · [Instalação](./INSTALLATION.md) · [Limitações](./KNOWN_ISSUES.md) |
+| Entender o produto | [Especificação](./PRODUCT_SPEC.md) · [Contexto](./PROJECT_CONTEXT.md) · [Design system](./DESIGN_SYSTEM.md) |
+| Explorar a implementação | [Arquitetura](./ARCHITECTURE.md) · [Banco de dados](./DATABASE_SCHEMA.md) · [Decisões técnicas](./DECISIONS.md) |
+| Acompanhar a evolução | [Changelog](./CHANGELOG.md) · [Roadmap](./ROADMAP.md) · [Tarefas](./TASKS.md) · [Resultados de testes](./TEST_RESULTS.md) · [Governança](./AGENTS.md) |
+
+---
+
+## 👤 Autoria
 
 <div align="center">
   <p><strong>JurisFlow · Criado e desenvolvido por Duailibe32</strong></p>
