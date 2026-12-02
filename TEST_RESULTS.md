@@ -1,5 +1,22 @@
 # TEST_RESULTS.md — Registro Factual de Verificações e Testes
 
+## Correções pós-1.5.0 — exclusão de processo, DataJud, timbrado do Word e seleção múltipla (`main`, não publicado, 02/12/2026)
+
+| Verificação | Comando / Alvo | Resultado observado |
+| :--- | :--- | :--- |
+| TypeScript | `npm run typecheck` | Exit code `0`. |
+| ESLint | `npm run lint` | Exit code `0`. |
+| Unitários + Integração | `npm test` | **45/45 arquivos**, **118/118 testes** aprovados. |
+| Build | `npm run build` | Exit code `0`. |
+| E2E Electron | `npm run test:e2e` | **6/6 aprovados** (1,2 min), incluindo o novo `electron-process-delete.spec.ts` e as caixas de seleção no Explorador. |
+| Dependências de produção | `npm audit --omit=dev` | **0 vulnerabilities** (nenhum pacote novo). |
+| DataJud real (antes da correção) | `POST api_publica_trf1/_search` com processo de exemplo público e `match_all` no TJPI | HTTP **429** `es_rejected_execution_exception` após 19 s / 13,8 s: sobrecarga no servidor do CNJ, não erro de chave (401/403 não ocorreu). Nenhum número de cliente real foi enviado. |
+| Bateria com os timbrados reais do usuário (fora do repositório; arquivos lidos de Downloads, saídas só no scratchpad da sessão) | Importar `.docx` e `.pdf`, gerar PDF e Word com texto sintético de 5 páginas, abrir os `.docx` no Microsoft Word (conversão para PDF) e inspecionar as páginas como imagem | **DOCX:** 3 imagens reconhecidas (cabeçalho 210,7×38,9 mm, marca d'água 79,6×75,5 mm centralizada, rodapé 209,7×12,9 mm), margem superior 45 mm; PDF e Word com o timbrado atrás do texto em todas as páginas e texto dentro das margens. **PDF:** margens medidas 45 mm (topo) e 19 mm (base); PDF correto; Word gerado com o aviso `LETTERHEAD_PDF_IN_WORD`. SHA-256 dos dois originais idênticos antes e depois. |
+
+### Observações honestamente registradas
+- A bateria com os timbrados reais não foi adicionada à suíte (dados reais não entram no repositório); a suíte cobre o mesmo fluxo com DOCX e PDF sintéticos.
+- Não executados: instalador novo, instalação em máquina limpa e consulta DataJud real após a correção (o CNJ estava respondendo 429; a lógica de novas tentativas foi verificada com respostas simuladas).
+
 ## Versão `1.5.0` final congelada — instalador para conferência (`feature/document-studio`, commit `9d2b377`, 02/12/2026)
 
 Execução sequencial sobre o código final (após a correção do isolamento da memória por cliente + processo):

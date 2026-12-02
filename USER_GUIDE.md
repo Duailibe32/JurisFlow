@@ -76,6 +76,23 @@ O **JurisFlow** funciona **100% offline / local-first** no Windows 10/11 (x64) e
 ### Processos por cliente
 - Todo processo pertence a um cliente (por meio do caso jurídico). Em **Processos judiciais/administrativos** a lista é agrupada por cliente e pode ser filtrada por cliente.
 
+### Excluir um processo
+- Abra o processo em **Processos judiciais/administrativos** e clique em **Excluir** (ao lado do valor da causa). A confirmação mostra o cliente e quantos prazos, audiências, documentos e movimentações estão ligados a ele.
+- O processo sai da lista, mas nada é apagado de vez: prazos, audiências e documentos continuam guardados. Logo após excluir aparece **Desfazer**.
+
+### Consulta DataJud (CNJ)
+- Se o servidor do CNJ estiver sobrecarregado ou lento, o app tenta de novo sozinho (até 3 vezes) e, se não conseguir, explica em português. Tente mais tarde: é uma limitação do CNJ.
+- Processos recém-distribuídos ou ainda não protocolados podem demorar alguns dias para aparecer no DataJud.
+
+### Papel timbrado
+- **Formatos aceitos:** Word (`.docx`), PDF, PNG, JPG e SVG.
+- **Feito no Word:** as imagens do cabeçalho, do rodapé e a marca d'água são importadas nas mesmas posições, com as margens do seu arquivo. Funciona para gerar em PDF e em Word.
+- **PDF/PNG/JPG:** o app mede onde o cabeçalho termina e onde o rodapé começa e ajusta as margens. Ao escolher o timbrado no Studio, as margens do documento passam a ser as dele (dá para mudar depois).
+- Timbrado importado em **PDF** só sai em documentos gerados em **PDF**; no Word o app avisa que o timbrado não foi aplicado.
+
+### Selecionar vários documentos
+- Em **Documentos**, marque a caixa ao lado de cada arquivo (não precisa segurar Ctrl). Com Shift, marca o intervalo. A caixa do cabeçalho (ou "Todos") seleciona tudo o que está visível.
+
 ## 4. Backup e Recuperação Segura
 
 1. Em **Backup e Recuperação**, gere cópias completas `.jfbackup` (SQLCipher + Cofre + Configurações + Manifesto SHA-256 cifrado em AES-256-GCM) para um disco externo ou pasta dedicada.

@@ -2,6 +2,14 @@
 
 Cada tarefa abaixo possui escopo pequeno e critério objetivo de verificação.
 
+## Correções pós-1.5.0 (pedido do usuário, 02/12/2026)
+
+- [x] Excluir processo com confirmação, auditoria e desfazer (`processes-delete.test.ts`, `electron-process-delete.spec.ts`).
+- [x] DataJud: novas tentativas para 429/5xx/timeout, mensagens em português, mescla de graus (`datajudClient.test.ts`).
+- [x] Timbrado do Word com imagens posicionadas; margens medidas em PDF/imagem; timbrado atrás do texto; saída Word com timbrado (`letterhead-import-export.test.ts`, `letterheadImport.test.ts`, bateria com os timbrados reais fora do repositório).
+- [x] Caixas de seleção e "selecionar todos" em Documentos (E2E do Explorador).
+- [ ] Pendentes de confirmação do usuário: aprovação em lote mais rápida na Triagem, agrupamento da Triagem por área jurídica, atualização do Claude (modelos atuais) e versão 1.5.1 com instalador.
+
 ## JurisFlow 1.5.0 — Document Studio + Explorador (branch `feature/document-studio`)
 
 - [x] Diagnosticar e corrigir a causa raiz do modal de revisão que fechava/perdia foco (E2E `electron-review-modal.spec.ts`, dados do CPF/CNJ conferidos no PDF gerado).
@@ -14,7 +22,7 @@ Cada tarefa abaixo possui escopo pequeno e critério objetivo de verificação.
 - [x] Versão 1.5.0, instalador, SHA-256, auditoria do asar e smoke test nativo (ver `TEST_RESULTS.md`).
 - [x] Melhorias incorporadas a pedido do usuário: busca pelo conteúdo (FTS5, migração `0014`), miniaturas persistidas, sugestão de pasta por hábito, memória de campos (sem CPF/CNPJ/RG/datas), desfazer em vários níveis, mensagem duplicada corrigida, versão no rodapé corrigida, novo padrão visual e comparação automática de telas (`explorer-content-and-memory.test.ts`, `electron-visual-regression.spec.ts`).
 - [x] Memória de campos isolada por cliente + processo (correção pré-congelamento) e verificação de backup/restauração da `0014`, RBAC, bloqueio de sessão e criptografia.
-- [ ] Após a aprovação do usuário: merge na `main`, tag `v1.5.0`, push sem force e GitHub Release privada com instalador e `SHA256SUMS.txt`.
+- [x] Após a aprovação do usuário: merge na `main`, tag `v1.5.0`, push sem force e GitHub Release privada com instalador e `SHA256SUMS.txt`.
 
 ## Operação de release definitiva — Fase 00
 

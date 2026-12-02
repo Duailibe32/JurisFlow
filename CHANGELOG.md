@@ -1,5 +1,18 @@
 # CHANGELOG.md — Histórico de Alterações do JurisFlow
 
+## [Não publicado] — Exclusão de processo, DataJud resiliente, timbrado do Word e seleção múltipla (02/12/2026)
+
+- **Excluir processo:** botão "Excluir" no detalhe do processo, com confirmação que mostra o cliente e o que continua vinculado (prazos em aberto, audiências futuras, documentos e movimentações). Exclusão lógica (lixeira): nada é apagado do banco, tudo é auditado (`process.deleted` / `process.restored`) e há "Desfazer" logo em seguida. Novos canais IPC `processes:deleteImpact`, `processes:delete` e `processes:restore` (Zod + `processes:write`).
+- **DataJud — consulta resiliente:** até 3 tentativas com espera de 2 s e 5 s quando o CNJ responde 429/5xx (servidor sobrecarregado) ou não responde (20 s por tentativa); mensagens em português em vez do erro técnico cru; junta as movimentações de todos os graus (G1, G2…) sem repetir; mensagem de "não encontrado" explica processos recém-distribuídos ou ainda não protocolados.
+- **Papel timbrado feito no Word (.docx):** a importação agora lê as imagens do cabeçalho e do rodapé (DrawingML) e a marca d'água (VML), com posição e tamanho reais na página, e usa as margens do próprio documento. Antes, só o texto do DOCX era aproveitado e as imagens se perdiam.
+- **Timbrado em PDF/PNG/JPG:** as margens são medidas automaticamente (fim do cabeçalho e início do rodapé) ao importar.
+- **Correção — texto por cima do timbrado:** no PDF, o timbrado era desenhado depois do texto (por cima dele); agora fica atrás. As margens do documento passam a respeitar no mínimo as margens do timbrado, e escolher um timbrado no Studio copia as margens dele.
+- **Saída em Word com timbrado:** fundo PNG/JPG e imagens do timbrado entram como imagens flutuantes atrás do texto no cabeçalho do Word. Timbrado importado em PDF não pode ir para o Word: o documento sai sem ele e o app avisa.
+- **Correção — "sintéti co" nos PDFs:** ligaduras tipográficas ("ti", "fi") deixavam espaços estranhos no texto justificado; foram desligadas na incorporação da fonte (Studio, relatório ao cliente e recibos).
+- **Número da página** não fica mais por cima do rodapé do timbrado.
+- **Documentos — seleção múltipla sem Ctrl:** caixa de seleção em cada documento (lista, detalhes e galeria; Shift marca o intervalo) e "selecionar todos" no cabeçalho/barra.
+- **Testes:** `processes-delete.test.ts`, `letterhead-import-export.test.ts`, `letterheadImport.test.ts`, novos casos em `datajudClient.test.ts`, E2E `electron-process-delete.spec.ts` e caixas de seleção no E2E do Explorador. Zero novas dependências npm.
+
 ## [1.5.0] — Explorador de Documentos, Visualizador PDF Profissional e Revisão Pré-Geração (02/12/2026)
 
 ### Incorporado na versão final (pedido do usuário)

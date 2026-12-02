@@ -1,5 +1,12 @@
 # KNOWN_ISSUES.md — Riscos, Limitações Conhecidas e Mitigações
 
+## Correções pós-1.5.0 (02/12/2026)
+
+- **DataJud sujeito à disponibilidade do CNJ.** Em 02/12/2026 a API pública respondeu HTTP 429 (sobrecarga). O app agora tenta 3 vezes e explica o motivo, mas não tem como contornar uma indisponibilidade do CNJ. Processos recém-distribuídos ou ainda não protocolados podem não estar no índice.
+- **API do PJe não integrada.** A documentação pública de padrões de API do PJe não pôde ser lida pelo acesso automatizado (HTTP 403), e as APIs do PJe normalmente exigem credenciais institucionais de cada tribunal. Fica fora do escopo até haver credenciais e documentação.
+- **Timbrado em PDF não vai para o Word.** O Word não aceita página PDF como fundo; o documento em Word sai sem o timbrado e o app avisa. Use PDF, ou importe o timbrado em `.docx`, PNG ou JPG.
+- **Leitura do timbrado do Word é aproximada em casos raros:** imagens ancoradas ao parágrafo do rodapé usam a altura de uma linha vazia como referência; caixas de texto e formas desenhadas (não imagens) do cabeçalho não são importadas — só o texto delas.
+
 ## Operação de release definitiva — Fase 01
 
 - **REV-01 a REV-04.** A revisão estática identificou lacunas de autorização em respostas agregadas, verificação tardia na restauração, possível colisão de números de recibo e possível duplicidade de vínculos em aprovações em lote.

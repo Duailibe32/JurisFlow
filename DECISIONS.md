@@ -1,5 +1,19 @@
 # DECISIONS.md — Registro de Decisões Arquiteturais (ADRs)
 
+### ADR-026 — Exclusão lógica de processo, novas tentativas no DataJud e timbrado do Word por imagens posicionadas
+
+**Decidido em 02/12/2026.**
+
+- **Contexto:** o usuário não conseguia apagar um processo, a consulta ao DataJud ficava girando e terminava em erro técnico, e o papel timbrado feito no Word não saía igual ao modelo.
+- **Decisão:**
+  1. Processo é excluído **logicamente** (`deleted_at`), com auditoria e restauração; vínculos (prazos, audiências, documentos, movimentações) nunca são apagados em cascata, para não perder dados jurídicos por um clique.
+  2. DataJud: novas tentativas só para falhas transitórias (429, 5xx, timeout/rede), no máximo 3, com espera fixa curta; 401/403 e 4xx falham na hora. Vários registros do mesmo processo (um por grau) são mesclados.
+  3. Timbrado DOCX: leitura do XML do pacote (cabeçalho/rodapé, DrawingML e VML) com expressões regulares simples, sem dependência nova; cada imagem vira ativo sanitizado no cofre e um elemento posicionado em mm. Caminhos de relação que saem de `word/` são ignorados.
+  4. Timbrado PDF/imagem: margens medidas por análise de linhas de uma rasterização de baixa resolução feita localmente (pdf.js/sharp), com limites e folga de 6 mm; sem medição confiável, mantém o padrão.
+  5. O timbrado é desenhado no PDF **antes** do conteúdo de cada página; topo e base do texto usam o maior valor entre a configuração do documento e o timbrado.
+  6. No Word, o timbrado vai como imagens flutuantes atrás do texto ancoradas na página; fundo em PDF não tem equivalente no Word e gera aviso em vez de falha silenciosa.
+- **Consequências:** nenhum dado sai da máquina; documentos antigos não mudam; a mudança de camada (timbrado atrás) vale para todos os PDFs gerados a partir de agora.
+
 ### ADR-025 — Busca pelo conteúdo, cache persistente, memória de campos e padrão visual (JurisFlow 1.5.0 final)
 
 **Decidido em 02/12/2026.**
