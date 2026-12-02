@@ -290,4 +290,6 @@ export const IPC_CHANNELS = {
   INTIMATION_PARSE_FILE: 'intimation:parseFile',
   DOCUMENTS_PDF_OPTIMIZE: 'documents:pdfOptimize',
   PROCESSES_GENERATE_CLIENT_REPORT: 'processes:generateClientReport',
+  CLIENTS_LOOKUP_CEP: 'clients:lookupCep',
+  CLIENTS_LOOKUP_CNPJ: 'clients:lookupCnpj',
 } as const;

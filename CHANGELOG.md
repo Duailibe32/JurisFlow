@@ -6,6 +6,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ## [Unreleased] - v1.2.0-dev
 
+### Adicionado — Melhoria 5: Auto-preenchimento Opcional por CEP e CNPJ (Opt-in)
+- Cliente oficial em [client.ts](./src/integrations/brLookup/client.ts) utilizando exclusivamente `fetch` nativo contra endpoints públicos brasileiros com fallback automático (**CEP:** `BrasilAPI v2` → `ViaCEP`; **CNPJ:** `BrasilAPI` → `ReceitaWS`) e validação local rigorosa do dígito verificador de CNPJ via `isValidCnpj` antes de qualquer requisição.
+- Serviço [brLookupService.ts](./src/modules/brLookupService.ts) registrando ações auditáveis `clients.lookup_cep` e `clients.lookup_cnpj` em `audit_logs`.
+- Schemas, canais IPC com RBAC `clients:write` e Preload em [legal.ts](./src/shared/schemas/legal.ts), [ipc.ts](./src/shared/schemas/ipc.ts), [index.ts](./src/main/index.ts), [handlers.ts](./src/main/ipc/handlers.ts) e [preload/index.ts](./src/preload/index.ts).
+- Botões explícitos opt-in **Consultar CNPJ** e **Buscar CEP** no formulário de cadastro/edição de clientes em [ClientsPage.tsx](./src/renderer/src/features/clients/ClientsPage.tsx) (disparados apenas mediante clique, com checagem de conflitos e feedback de situação cadastral/CNAE).
+- Novos testes offline com `fetch` mockado: [brLookupClient.test.ts](./tests/unit/brLookupClient.test.ts) (5 testes unitários) e [br-lookup.test.ts](./tests/integration/br-lookup.test.ts) (integração SQLCipher + verificação da cadeia `audit_logs`).
+
 ### Adicionado — Melhoria 4: Relatório de Andamento para o Cliente em 1 Clique (PDF em Linguagem Simples)
 - Tradutor jurídico determinístico e offline em [plainLanguageTranslator.ts](./src/core/legal/plainLanguageTranslator.ts) convertendo status processuais e movimentações técnicas (CNJ/PJe/e-Proc/INSS, como *Conclusos para sentença*, *Intimação*, *Perícia*, *RPV/Alvará*, *Cumprimento de exigência*) em títulos práticos, explicações acessíveis sem juridiquês e resumo formatado para WhatsApp ou E-mail.
 - Serviço [clientReportService.ts](./src/modules/clientReportService.ts) gerando PDF A4 visual com cabeçalho institucional e logotipo do escritório, cartão resumo com badge de situação atual, caixa de próximas providências e audiências futuras, linha do tempo colorida por categoria com *word wrap* e paginação automática, salvamento criptografado no Cofre (`version_kind = 'client_progress_report'`), exportação atômica opcional e preparação assistida no módulo de Comunicação (sempre em `status = 'rascunho'`, zero envio silencioso).

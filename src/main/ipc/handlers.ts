@@ -19,10 +19,12 @@ import {
   caseCreateSchema,
   caseListQuerySchema,
   caseUpdateSchema,
+  cepLookupInputSchema,
   clientCreateSchema,
   clientListQuerySchema,
   clientReportGenerateSchema,
   clientUpdateSchema,
+  cnpjLookupInputSchema,
   conflictCheckInputSchema,
   datajudConfigUpdateSchema,
   datajudSyncProcessSchema,
@@ -68,6 +70,7 @@ import type { AuthService } from '@services/authService';
 import type { OfficeService } from '@services/officeService';
 import type { AuditService } from '@services/auditService';
 import type { ClientsService } from '@modules/clientsService';
+import { BrLookupService } from '@modules/brLookupService';
 import type { CasesService } from '@modules/casesService';
 import type { ProcessesService } from '@modules/processesService';
 import { DatajudService } from '@modules/datajudService';
@@ -196,6 +199,7 @@ export interface MainIpcServices {
   datajudService?: DatajudService;
   intimationReaderService?: IntimationReaderService;
   clientReportService?: ClientReportService;
+  brLookupService?: BrLookupService;
   emitAiProgress?: (event: AiProgressEventDto) => void;
   onSessionUnlocked?: () => void;
   onSessionLocked?: () => void;
@@ -2567,6 +2571,24 @@ export function createHandlersRegistry(services: MainIpcServices) {
         } finally {
           dek.fill(0);
         }
+      },
+    }),
+    [IPC_CHANNELS.CLIENTS_LOOKUP_CEP]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'clients:write',
+      schema: cepLookupInputSchema,
+      handler: async ({ input, conn, userId }) => {
+        const svc = services.brLookupService ?? new BrLookupService(services.auditService);
+        return svc.lookupCep(requireConn(conn).sqlite, requireUserId(userId), input.cep);
+      },
+    }),
+    [IPC_CHANNELS.CLIENTS_LOOKUP_CNPJ]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'clients:write',
+      schema: cnpjLookupInputSchema,
+      handler: async ({ input, conn, userId }) => {
+        const svc = services.brLookupService ?? new BrLookupService(services.auditService);
+        return svc.lookupCnpj(requireConn(conn).sqlite, requireUserId(userId), input.cnpj);
       },
     }),
   };

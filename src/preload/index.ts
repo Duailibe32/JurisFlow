@@ -21,12 +21,14 @@ import type { OfficeSettingsUpdate } from '@shared/schemas/office';
 import type {
   CaseCreateInput,
   CaseUpdateInput,
+  CepLookupResultDto,
   ClientCreateInput,
   ClientDetailDto,
   ClientReportGenerateInput,
   ClientReportResultDto,
   ClientSummaryDto,
   ClientUpdateInput,
+  CnpjLookupResultDto,
   ConflictAlertDto,
   DatajudConfigDto,
   DatajudConfigUpdateInput,
@@ -219,6 +221,10 @@ const api = {
       excludeClientId?: string;
     }): Promise<IpcResponse<ConflictAlertDto[]>> =>
       ipcRenderer.invoke(IPC_CHANNELS.CLIENTS_CHECK_CONFLICTS, input),
+    lookupCep: (cep: string): Promise<IpcResponse<CepLookupResultDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CLIENTS_LOOKUP_CEP, { cep }),
+    lookupCnpj: (cnpj: string): Promise<IpcResponse<CnpjLookupResultDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CLIENTS_LOOKUP_CNPJ, { cnpj }),
   },
   cases: {
     list: (query?: {

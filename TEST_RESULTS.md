@@ -236,6 +236,19 @@
 
 ---
 
+## Melhoria 5 (`v1.2.0-dev`) — Auto-preenchimento Opcional por CEP e CNPJ (01/12/2026)
+
+| Verificação / Comando | Resultado Real Observado |
+|---|---|
+| `npm run typecheck` | Exit code `0` (`tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json`). |
+| `npm run lint` | Exit code `0` (`eslint .`, 0 erros e 0 warnings). |
+| `npm run test` (`node scripts/run-vitest.mjs run`) | Exit code `0` — **31/31 arquivos passaram, 70/70 testes passaram** (`14.00s`), incluindo `tests/unit/brLookupClient.test.ts` (5 testes: BrasilAPI CEP/CNPJ, fallbacks ViaCEP/ReceitaWS, rejeição local de CNPJ inválido sem `fetch`) e `tests/integration/br-lookup.test.ts` (consultas mockadas + SQLCipher + `audit.verifyChain`). |
+| `npm run build` (`electron-vite build`) | Exit code `0` — Main (`out/main/index.js` `819.65 kB`), Preload (`out/preload/index.cjs` `28.94 kB`), Renderer (`ClientsPage` `45.85 kB`). |
+| `npm run test:e2e` (`playwright test`) | Exit code `0` — **1/1 teste E2E Electron passou** (`7.1s` / `7.8s` total). |
+| `npm audit --omit=dev` | Exit code `0` — `found 0 vulnerabilities`. |
+
+---
+
 ## Template para Próximas Fases
 ```markdown
 ## Fase X — <Nome> (DD/MM/AAAA)

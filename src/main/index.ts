@@ -21,6 +21,7 @@ import { VaultService } from '@services/vaultService';
 import { PdfService } from '@services/pdfService';
 import { WatchedFolderService } from '@services/watchedFolderService';
 import { ClientsService } from '@modules/clientsService';
+import { BrLookupService } from '@modules/brLookupService';
 import { CasesService } from '@modules/casesService';
 import { ProcessesService } from '@modules/processesService';
 import { KanbanService } from '@modules/kanbanService';
@@ -133,6 +134,7 @@ function createServices() {
     communicationsService,
     auditService,
   );
+  const brLookupService = new BrLookupService(auditService);
 
   let reminderTicker: NodeJS.Timeout | null = null;
   const trayManager = new TrayManager({
@@ -228,6 +230,7 @@ function createServices() {
     datajudService,
     intimationReaderService,
     clientReportService,
+    brLookupService,
     trayManager,
     dispatchNativeToast,
     onSessionUnlocked: () => {

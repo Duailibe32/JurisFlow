@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, Plus, Search, ShieldAlert, UserPlus, X } from 'lucide-react';
+import { Building2, Eye, MapPin, Plus, Search, ShieldAlert, UserPlus, X } from 'lucide-react';
 import { formatCep, formatCpfOrCnpj } from '@core/validators';
 import type { ModuleId } from '@shared/navigation';
 import type { ClientDetailDto, ConflictAlertDto } from '@shared/schemas/legal';
@@ -40,6 +40,12 @@ export function ClientsPage({ onNavigate }: { onNavigate: (moduleId: ModuleId) =
   const [conflictAlerts, setConflictAlerts] = useState<ConflictAlertDto[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [lookingUpCep, setLookingUpCep] = useState(false);
+  const [lookingUpCnpj, setLookingUpCnpj] = useState(false);
+  const [lookupFeedback, setLookupFeedback] = useState<{
+    type: 'success' | 'warning' | 'danger';
+    msg: string;
+  } | null>(null);
 
   const clientsQuery = useQuery({
     queryKey: ['clients', search, statusFilter],
@@ -67,6 +73,7 @@ export function ClientsPage({ onNavigate }: { onNavigate: (moduleId: ModuleId) =
     setNotes('');
     setConflictAlerts([]);
     setFormError(null);
+    setLookupFeedback(null);
     setModalOpen(true);
   };
 
@@ -92,6 +99,7 @@ export function ClientsPage({ onNavigate }: { onNavigate: (moduleId: ModuleId) =
     setNotes(detail.notes);
     setConflictAlerts(detail.conflicts);
     setFormError(null);
+    setLookupFeedback(null);
     setModalOpen(true);
   };
 
@@ -111,6 +119,62 @@ export function ClientsPage({ onNavigate }: { onNavigate: (moduleId: ModuleId) =
       setConflictAlerts(alerts);
     } catch {
       // Silencioso em checagem auxiliar
+    }
+  };
+
+  const handleLookupCep = async () => {
+    setLookupFeedback(null);
+    setLookingUpCep(true);
+    try {
+      const res = await unwrapIpc(window.jurisflow.clients.lookupCep(cep));
+      setCep(res.cep);
+      if (res.formattedAddress) {
+        setAddress(res.formattedAddress);
+      }
+      setLookupFeedback({
+        type: 'success',
+        msg: `CEP ${res.cep} localizado (${res.provider}): endereço preenchido. Confira ou adicione número/complemento.`,
+      });
+    } catch (err) {
+      setLookupFeedback({
+        type: 'danger',
+        msg: err instanceof Error ? err.message : 'Não foi possível consultar o CEP.',
+      });
+    } finally {
+      setLookingUpCep(false);
+    }
+  };
+
+  const handleLookupCnpj = async () => {
+    setLookupFeedback(null);
+    setLookingUpCnpj(true);
+    try {
+      const res = await unwrapIpc(window.jurisflow.clients.lookupCnpj(cpfCnpj));
+      setPersonType('PJ');
+      setCpfCnpj(res.cnpj);
+      if (res.legalName) setFullName(res.legalName);
+      if (res.tradeName && !socialName.trim()) setSocialName(res.tradeName);
+      if (res.cep) setCep(res.cep);
+      if (res.formattedAddress) setAddress(res.formattedAddress);
+      if (res.phone && !phone.trim()) setPhone(res.phone);
+      if (res.email && !email.trim()) setEmail(res.email);
+      if (res.legalRepresentative && !legalRepresentative.trim()) {
+        setLegalRepresentative(res.legalRepresentative);
+      }
+      await runConflictCheck(res.legalName || fullName, res.cnpj);
+      setLookupFeedback({
+        type: 'success',
+        msg: `CNPJ consultado (${res.provider}) — Situação: ${res.registrationStatus || 'Informada'}${
+          res.mainActivity ? ` • CNAE: ${res.mainActivity}` : ''
+        }.`,
+      });
+    } catch (err) {
+      setLookupFeedback({
+        type: 'danger',
+        msg: err instanceof Error ? err.message : 'Não foi possível consultar o CNPJ.',
+      });
+    } finally {
+      setLookingUpCnpj(false);
     }
   };
 
@@ -301,6 +365,9 @@ export function ClientsPage({ onNavigate }: { onNavigate: (moduleId: ModuleId) =
 
             <form onSubmit={(e) => void handleSave(e)} className="p-5 space-y-4">
               {formError && <Alert variant="danger">{formError}</Alert>}
+              {lookupFeedback && (
+                <Alert variant={lookupFeedback.type}>{lookupFeedback.msg}</Alert>
+              )}
 
               {conflictAlerts.length > 0 && (
                 <Alert variant="warning" title="Possível Duplicidade ou Conflito de Interesses">
@@ -342,15 +409,30 @@ export function ClientsPage({ onNavigate }: { onNavigate: (moduleId: ModuleId) =
                 </div>
                 <div>
                   <FieldLabel>{personType === 'PF' ? 'CPF' : 'CNPJ'}</FieldLabel>
-                  <Input
-                    value={cpfCnpj}
-                    onChange={(e) => {
-                      const formatted = formatCpfOrCnpj(e.target.value);
-                      setCpfCnpj(formatted);
-                      void runConflictCheck(fullName, formatted);
-                    }}
-                    placeholder={personType === 'PF' ? '000.000.000-00' : '00.000.000/0000-00'}
-                  />
+                  <div className="flex gap-1.5">
+                    <Input
+                      value={cpfCnpj}
+                      onChange={(e) => {
+                        const formatted = formatCpfOrCnpj(e.target.value);
+                        setCpfCnpj(formatted);
+                        void runConflictCheck(fullName, formatted);
+                      }}
+                      placeholder={personType === 'PF' ? '000.000.000-00' : '00.000.000/0000-00'}
+                    />
+                    {(personType === 'PJ' || cpfCnpj.replace(/\D/g, '').length > 11) && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={lookingUpCnpj || cpfCnpj.replace(/\D/g, '').length < 14}
+                        onClick={() => void handleLookupCnpj()}
+                        title="Consulta opt-in em base pública brasileira (BrasilAPI / ReceitaWS)"
+                      >
+                        <Building2 className="h-3.5 w-3.5" />
+                        {lookingUpCnpj ? 'Buscando...' : 'Consultar CNPJ'}
+                      </Button>
+                    )}
+                  </div>
                 </div>
                 <div>
                   <FieldLabel>RG</FieldLabel>
@@ -402,11 +484,24 @@ export function ClientsPage({ onNavigate }: { onNavigate: (moduleId: ModuleId) =
                 </div>
                 <div>
                   <FieldLabel>CEP</FieldLabel>
-                  <Input
-                    value={cep}
-                    onChange={(e) => setCep(formatCep(e.target.value))}
-                    placeholder="00000-000"
-                  />
+                  <div className="flex gap-1.5">
+                    <Input
+                      value={cep}
+                      onChange={(e) => setCep(formatCep(e.target.value))}
+                      placeholder="00000-000"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={lookingUpCep || cep.replace(/\D/g, '').length < 8}
+                      onClick={() => void handleLookupCep()}
+                      title="Consulta opt-in de CEP (BrasilAPI / ViaCEP)"
+                    >
+                      <MapPin className="h-3.5 w-3.5" />
+                      {lookingUpCep ? 'Buscando...' : 'Buscar CEP'}
+                    </Button>
+                  </div>
                 </div>
                 <div>
                   <FieldLabel>Nome Social (opcional)</FieldLabel>

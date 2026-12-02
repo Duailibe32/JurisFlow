@@ -358,3 +358,35 @@ export interface ClientReportResultDto {
   upcomingHearingsCount: number;
   communication: CommunicationRecordDto | null;
 }
+
+export const cepLookupInputSchema = z.object({
+  cep: z.string().trim().min(8, 'Informe um CEP com 8 dígitos.').max(12),
+});
+
+export const cnpjLookupInputSchema = z.object({
+  cnpj: z.string().trim().min(14, 'Informe um CNPJ com 14 dígitos.').max(24),
+});
+
+export interface CepLookupResultDto {
+  cep: string;
+  street: string;
+  neighborhood: string;
+  city: string;
+  state: string;
+  formattedAddress: string;
+  provider: 'BrasilAPI' | 'ViaCEP';
+}
+
+export interface CnpjLookupResultDto {
+  cnpj: string;
+  legalName: string;
+  tradeName: string;
+  registrationStatus: string;
+  mainActivity: string;
+  cep: string;
+  formattedAddress: string;
+  phone: string;
+  email: string;
+  legalRepresentative: string;
+  provider: 'BrasilAPI' | 'ReceitaWS';
+}
