@@ -26,6 +26,10 @@ import type {
   ClientSummaryDto,
   ClientUpdateInput,
   ConflictAlertDto,
+  DatajudConfigDto,
+  DatajudConfigUpdateInput,
+  DatajudSyncProcessInput,
+  DatajudSyncResultDto,
   LegalCaseDto,
   ProcessCreateInput,
   ProcessDto,
@@ -262,6 +266,14 @@ const api = {
       requiresDeadline?: boolean;
     }): Promise<IpcResponse<ProcessDto>> =>
       ipcRenderer.invoke(IPC_CHANNELS.PROCESSES_ADD_MOVEMENT, input),
+  },
+  datajud: {
+    getConfig: (): Promise<IpcResponse<DatajudConfigDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DATAJUD_CONFIG_GET),
+    saveConfig: (input: DatajudConfigUpdateInput): Promise<IpcResponse<DatajudConfigDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DATAJUD_CONFIG_SAVE, input),
+    syncProcess: (input: DatajudSyncProcessInput): Promise<IpcResponse<DatajudSyncResultDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DATAJUD_SYNC_PROCESS, input),
   },
   kanban: {
     listBoards: (): Promise<IpcResponse<BoardSummaryDto[]>> =>

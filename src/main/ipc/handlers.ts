@@ -23,6 +23,8 @@ import {
   clientListQuerySchema,
   clientUpdateSchema,
   conflictCheckInputSchema,
+  datajudConfigUpdateSchema,
+  datajudSyncProcessSchema,
   processCreateSchema,
   processFilingSchema,
   processListQuerySchema,
@@ -66,6 +68,7 @@ import type { AuditService } from '@services/auditService';
 import type { ClientsService } from '@modules/clientsService';
 import type { CasesService } from '@modules/casesService';
 import type { ProcessesService } from '@modules/processesService';
+import { DatajudService } from '@modules/datajudService';
 import type { KanbanService } from '@modules/kanbanService';
 import type { TasksService } from '@modules/tasksService';
 import type { DashboardService } from '@modules/dashboardService';
@@ -183,6 +186,7 @@ export interface MainIpcServices {
   automationsService?: AutomationsService;
   aiAssistantService?: AiAssistantService;
   aiRuntimeService?: AiRuntimeService;
+  datajudService?: DatajudService;
   emitAiProgress?: (event: AiProgressEventDto) => void;
   onSessionUnlocked?: () => void;
   onSessionLocked?: () => void;
@@ -2440,6 +2444,39 @@ export function createHandlersRegistry(services: MainIpcServices) {
       handler: async ({ input }) => {
         const runtime = services.aiRuntimeService ?? new AiRuntimeService();
         return runtime.deleteModel(input.modelName, input.ollamaBaseUrl);
+      },
+    }),
+    [IPC_CHANNELS.DATAJUD_CONFIG_GET]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'processes:read',
+      schema: emptySchema,
+      handler: ({ conn }) => {
+        const svc =
+          services.datajudService ??
+          new DatajudService(services.processesService, services.auditService);
+        return svc.getConfig(requireConn(conn).sqlite);
+      },
+    }),
+    [IPC_CHANNELS.DATAJUD_CONFIG_SAVE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'settings:write',
+      schema: datajudConfigUpdateSchema,
+      handler: ({ conn, userId, input }) => {
+        const svc =
+          services.datajudService ??
+          new DatajudService(services.processesService, services.auditService);
+        return svc.saveConfig(requireConn(conn).sqlite, requireUserId(userId), input);
+      },
+    }),
+    [IPC_CHANNELS.DATAJUD_SYNC_PROCESS]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'processes:write',
+      schema: datajudSyncProcessSchema,
+      handler: async ({ conn, userId, input }) => {
+        const svc =
+          services.datajudService ??
+          new DatajudService(services.processesService, services.auditService);
+        return svc.syncProcess(requireConn(conn).sqlite, requireUserId(userId), input);
       },
     }),
   };

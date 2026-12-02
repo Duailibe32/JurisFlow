@@ -184,6 +184,19 @@
 
 ---
 
+## Melhoria 1 (`v1.2.0-dev`) — Consulta Oficial DataJud CNJ (01/12/2026)
+
+| Verificação / Comando | Resultado Real Observado |
+|---|---|
+| `npm run typecheck` | Exit code `0` (`tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json`). |
+| `npm run lint` | Exit code `0` (`eslint .`, 0 erros e 0 warnings). |
+| `npm run test` (`node scripts/run-vitest.mjs run`) | Exit code `0` — **23/23 arquivos passaram, 51/51 testes passaram** (`13.32s`), incluindo `tests/unit/datajudClient.test.ts` (3 testes) e `tests/integration/datajud-sync.test.ts` (integração SQLCipher real via mock `fetch` verificando opt-in estrito, zero duplicatas, preservação de dados manuais e `audit.verifyChain`). |
+| `npm run build` (`electron-vite build`) | Exit code `0` — Main (`out/main/index.js` `746.23 kB`), Preload (`out/preload/index.cjs`), Renderer (`ProcessesPage` `43.42 kB`). |
+| `npm run test:e2e` (`playwright test`) | Exit code `0` — **1/1 teste E2E Electron passou** (`7.7s` / `8.1s` total). |
+| `npm audit --omit=dev` | Exit code `0` — `found 0 vulnerabilities`. |
+
+---
+
 ## Template para Próximas Fases
 ```markdown
 ## Fase X — <Nome> (DD/MM/AAAA)

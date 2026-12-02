@@ -636,9 +636,9 @@ export function AppShell({
               ) : activeModule === 'cases' ? (
                 <CasesPage />
               ) : activeModule === 'judicial_processes' ? (
-                <ProcessesPage kind="judicial" />
+                <ProcessesPage kind="judicial" onNavigate={navigateTo} />
               ) : activeModule === 'admin_processes' ? (
-                <ProcessesPage kind="administrative" />
+                <ProcessesPage kind="administrative" onNavigate={navigateTo} />
               ) : activeModule === 'kanban' ? (
                 <KanbanPage />
               ) : activeModule === 'tasks' ? (

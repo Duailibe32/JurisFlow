@@ -1,19 +1,71 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileCheck2, Gavel, Landmark, Plus, Search, X } from 'lucide-react';
-import { formatCentsToBrl, formatCnj, parseBrlToCents } from '@core/validators';
-import type { ProcessDto } from '@shared/schemas/legal';
+import {
+  AlertTriangle,
+  Clock,
+  FileCheck2,
+  Gavel,
+  Landmark,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings2,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
+import { formatCentsToBrl, formatCnj, onlyDigits, parseBrlToCents } from '@core/validators';
+import type { CountingRegime } from '@core/deadlines/calculator';
+import type { ModuleId } from '@shared/navigation';
+import type { DatajudSyncResultDto, ProcessDto, ProcessMovementDto } from '@shared/schemas/legal';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader } from '../../components/ui/Card';
-import { FieldLabel, Input } from '../../components/ui/Input';
-import { Alert, Badge } from '../../components/ui/Badge';
+import { FieldLabel, Input, Select } from '../../components/ui/Input';
+import { Alert, Badge, Switch } from '../../components/ui/Badge';
 import { unwrapIpc } from '../../lib/ipc';
 
-export function ProcessesPage({ kind }: { kind: 'judicial' | 'administrative' }) {
+function inferRegimeFromCnj(cnjNumber: string): CountingRegime {
+  const digits = onlyDigits(cnjNumber);
+  if (digits.length === 20 && digits[13] === '5') {
+    return 'clt_dias_uteis';
+  }
+  return 'cpc_dias_uteis';
+}
+
+export function ProcessesPage({
+  kind,
+  onNavigate,
+}: {
+  kind: 'judicial' | 'administrative';
+  onNavigate?: (moduleId: ModuleId) => void;
+}) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [selectedProcess, setSelectedProcess] = useState<ProcessDto | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+
+  // DataJud CNJ (Opt-in)
+  const [syncingDatajud, setSyncingDatajud] = useState(false);
+  const [consentModalOpen, setConsentModalOpen] = useState(false);
+  const [configModalOpen, setConfigModalOpen] = useState(false);
+  const [cfgEnabled, setCfgEnabled] = useState(false);
+  const [cfgCustomKey, setCfgCustomKey] = useState('');
+  const [syncFeedback, setSyncFeedback] = useState<{
+    type: 'success' | 'warning' | 'danger';
+    msg: string;
+    lastResult?: DatajudSyncResultDto;
+  } | null>(null);
+
+  // Modal Abrir Prazo a partir de movimentação DataJud/Manual
+  const [deadlineModalMovement, setDeadlineModalMovement] = useState<ProcessMovementDto | null>(
+    null,
+  );
+  const [dlTitle, setDlTitle] = useState('');
+  const [dlInitialDate, setDlInitialDate] = useState('');
+  const [dlRegime, setDlRegime] = useState<CountingRegime>('cpc_dias_uteis');
+  const [dlAmount, setDlAmount] = useState(15);
+  const [dlPriority, setDlPriority] = useState<'low' | 'medium' | 'high' | 'urgent'>('high');
+  const [dlSaving, setDlSaving] = useState(false);
+  const [dlCreatedNotice, setDlCreatedNotice] = useState<string | null>(null);
 
   // Novo processo
   const [caseId, setCaseId] = useState('');
@@ -53,6 +105,152 @@ export function ProcessesPage({ kind }: { kind: 'judicial' | 'administrative' })
     queryKey: ['cases', 'all'],
     queryFn: () => unwrapIpc(window.jurisflow.cases.list({ search: '', status: 'all' })),
   });
+
+  const datajudConfigQuery = useQuery({
+    queryKey: ['datajud-config'],
+    queryFn: () => unwrapIpc(window.jurisflow.datajud.getConfig()),
+    enabled: kind === 'judicial',
+  });
+
+  const dlPreviewQuery = useQuery({
+    queryKey: ['deadline-preview-datajud', dlInitialDate, dlRegime, dlAmount],
+    queryFn: () =>
+      unwrapIpc(
+        window.jurisflow.deadlines.previewCalculation({
+          initialEventDate: dlInitialDate,
+          countingRegime: dlRegime,
+          amount: Math.max(1, dlAmount),
+          unit: dlRegime === 'horas' ? 'hours' : 'days',
+          courtCalendarId: 'cal-br-nacional-base',
+        }),
+      ),
+    enabled: Boolean(deadlineModalMovement && dlInitialDate),
+  });
+  const dlPreview = dlPreviewQuery.data ?? null;
+
+  const executeDatajudSync = async (consentConfirmed: boolean) => {
+    if (!selectedProcess) return;
+    setSyncFeedback(null);
+    setSyncingDatajud(true);
+    try {
+      const res = await unwrapIpc(
+        window.jurisflow.datajud.syncProcess({
+          processId: selectedProcess.id,
+          consentConfirmed,
+        }),
+      );
+      setSelectedProcess(res.process);
+      setConsentModalOpen(false);
+      await queryClient.invalidateQueries({ queryKey: ['processes'] });
+      await queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      await queryClient.invalidateQueries({ queryKey: ['datajud-config'] });
+      setSyncFeedback({
+        type: res.found ? 'success' : 'warning',
+        msg: res.message,
+        lastResult: res,
+      });
+    } catch (err) {
+      setSyncFeedback({
+        type: 'danger',
+        msg: err instanceof Error ? err.message : 'Erro ao consultar DataJud.',
+      });
+    } finally {
+      setSyncingDatajud(false);
+    }
+  };
+
+  const handleClickSyncDatajud = () => {
+    if (!selectedProcess) return;
+    setSyncFeedback(null);
+    if (!datajudConfigQuery.data?.enabled) {
+      setConsentModalOpen(true);
+      return;
+    }
+    void executeDatajudSync(true);
+  };
+
+  const openDatajudConfig = () => {
+    setCfgEnabled(Boolean(datajudConfigQuery.data?.enabled));
+    setCfgCustomKey('');
+    setConfigModalOpen(true);
+  };
+
+  const handleSaveDatajudConfig = async (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      await unwrapIpc(
+        window.jurisflow.datajud.saveConfig({
+          enabled: cfgEnabled,
+          customApiKey: cfgCustomKey.trim() ? cfgCustomKey.trim() : undefined,
+        }),
+      );
+      await queryClient.invalidateQueries({ queryKey: ['datajud-config'] });
+      setConfigModalOpen(false);
+      setSyncFeedback({
+        type: 'success',
+        msg: cfgEnabled
+          ? 'Consulta oficial ao DataJud habilitada para este escritório.'
+          : 'Consulta externa ao DataJud desabilitada.',
+      });
+    } catch (err) {
+      setSyncFeedback({
+        type: 'danger',
+        msg: err instanceof Error ? err.message : 'Erro ao salvar configuração do DataJud.',
+      });
+    }
+  };
+
+  const openDeadlineFromMovement = (mov: ProcessMovementDto) => {
+    if (!selectedProcess) return;
+    setDlCreatedNotice(null);
+    setDlTitle(`Prazo: ${mov.title}`.slice(0, 180));
+    setDlInitialDate(mov.movementDate);
+    setDlRegime(
+      syncFeedback?.lastResult?.suggestedRegime ?? inferRegimeFromCnj(selectedProcess.cnjNumber),
+    );
+    setDlAmount(15);
+    setDlPriority('high');
+    setDeadlineModalMovement(mov);
+  };
+
+  const handleCreateDeadlineFromMovement = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!selectedProcess || !deadlineModalMovement) return;
+    setDlSaving(true);
+    try {
+      await unwrapIpc(
+        window.jurisflow.deadlines.create({
+          title: dlTitle.trim(),
+          deadlineType: 'Movimentação DataJud',
+          processId: selectedProcess.id,
+          caseId: selectedProcess.caseId,
+          clientId: selectedProcess.clientId,
+          initialEventDate: dlInitialDate,
+          infoSource:
+            deadlineModalMovement.source === 'datajud' ? 'DataJud CNJ' : 'Movimentação Manual',
+          countingRegime: dlRegime,
+          amount: Math.max(1, dlAmount),
+          unit: dlRegime === 'horas' ? 'hours' : 'days',
+          courtCalendarId: 'cal-br-nacional-base',
+          priority: dlPriority,
+          notes: deadlineModalMovement.description || deadlineModalMovement.title,
+        }),
+      );
+      await queryClient.invalidateQueries({ queryKey: ['deadlines'] });
+      await queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      setDeadlineModalMovement(null);
+      setDlCreatedNotice(
+        'Prazo preliminar criado na Central de Prazos aguardando sua confirmação humana.',
+      );
+    } catch (err) {
+      setSyncFeedback({
+        type: 'danger',
+        msg: err instanceof Error ? err.message : 'Erro ao criar prazo.',
+      });
+    } finally {
+      setDlSaving(false);
+    }
+  };
 
   const openCreate = () => {
     setCaseId(casesQuery.data?.[0]?.id ?? '');
@@ -182,14 +380,18 @@ export function ProcessesPage({ kind }: { kind: 'judicial' | 'administrative' })
               </div>
             ) : (
               (processesQuery.data ?? []).map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => setSelectedProcess(p)}
-                  className={`w-full text-left p-3 hover:bg-[var(--bg-elevated)]/60 cursor-pointer ${
-                    selectedProcess?.id === p.id ? 'bg-[var(--bg-elevated)]' : ''
-                  }`}
-                >
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedProcess(p);
+                      setSyncFeedback(null);
+                      setDlCreatedNotice(null);
+                    }}
+                    className={`w-full text-left p-3 hover:bg-[var(--bg-elevated)]/60 cursor-pointer ${
+                      selectedProcess?.id === p.id ? 'bg-[var(--bg-elevated)]' : ''
+                    }`}
+                  >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-xs font-semibold">
                       {p.cnjNumber || p.adminNumber || 'Aguardando número'}
@@ -218,7 +420,7 @@ export function ProcessesPage({ kind }: { kind: 'judicial' | 'administrative' })
           ) : (
             <>
               <Card>
-                <CardHeader className="flex items-center justify-between">
+                <CardHeader className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="font-mono text-sm font-semibold">
                       {selectedProcess.cnjNumber ||
@@ -229,28 +431,85 @@ export function ProcessesPage({ kind }: { kind: 'judicial' | 'administrative' })
                       {selectedProcess.clientName} • {selectedProcess.caseTitle}
                     </div>
                   </div>
-                  <Badge variant="accent">
-                    Valor: {formatCentsToBrl(selectedProcess.causeValueCents)}
-                  </Badge>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {kind === 'judicial' && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={openDatajudConfig}
+                          title="Configurações do DataJud CNJ (Opt-in)"
+                        >
+                          <Settings2 className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={syncingDatajud || !selectedProcess.cnjNumber}
+                          onClick={handleClickSyncDatajud}
+                          title={
+                            selectedProcess.cnjNumber
+                              ? 'Consultar movimentações oficiais na API Pública do CNJ'
+                              : 'Informe o número CNJ para consultar o DataJud'
+                          }
+                        >
+                          <RefreshCw
+                            className={`h-3.5 w-3.5 ${syncingDatajud ? 'animate-spin' : ''}`}
+                          />
+                          {syncingDatajud ? 'Consultando CNJ...' : 'Atualizar Andamentos (DataJud)'}
+                        </Button>
+                      </>
+                    )}
+                    <Badge variant="accent">
+                      Valor: {formatCentsToBrl(selectedProcess.causeValueCents)}
+                    </Badge>
+                  </div>
                 </CardHeader>
-                <CardContent className="grid grid-cols-2 gap-3 text-xs">
-                  <div>
-                    <span className="text-[var(--text-secondary)]">Tribunal / Órgão:</span>{' '}
-                    {selectedProcess.courtOrOrgan || '—'}
-                  </div>
-                  <div>
-                    <span className="text-[var(--text-secondary)]">Comarca / Vara:</span>{' '}
-                    {[selectedProcess.comarca, selectedProcess.varaOrUnit]
-                      .filter(Boolean)
-                      .join(' • ') || '—'}
-                  </div>
-                  <div>
-                    <span className="text-[var(--text-secondary)]">Data do protocolo:</span>{' '}
-                    {selectedProcess.filedAt ?? 'Não protocolado'}
-                  </div>
-                  <div>
-                    <span className="text-[var(--text-secondary)]">Próxima providência:</span>{' '}
-                    {selectedProcess.nextAction || '—'}
+                <CardContent className="space-y-3 text-xs">
+                  {syncFeedback && (
+                    <Alert variant={syncFeedback.type}>{syncFeedback.msg}</Alert>
+                  )}
+                  {dlCreatedNotice && (
+                    <Alert variant="success">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span>{dlCreatedNotice}</span>
+                        {onNavigate && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => onNavigate('deadlines')}
+                          >
+                            Ir para Central de Prazos
+                          </Button>
+                        )}
+                      </div>
+                    </Alert>
+                  )}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <span className="text-[var(--text-secondary)]">Tribunal / Órgão:</span>{' '}
+                      {selectedProcess.courtOrOrgan || '—'}
+                    </div>
+                    <div>
+                      <span className="text-[var(--text-secondary)]">Comarca / Vara:</span>{' '}
+                      {[selectedProcess.comarca, selectedProcess.varaOrUnit]
+                        .filter(Boolean)
+                        .join(' • ') || '—'}
+                    </div>
+                    <div>
+                      <span className="text-[var(--text-secondary)]">Classe / Assunto:</span>{' '}
+                      {[selectedProcess.legalClass, selectedProcess.subject]
+                        .filter(Boolean)
+                        .join(' • ') || '—'}
+                    </div>
+                    <div>
+                      <span className="text-[var(--text-secondary)]">Data do protocolo:</span>{' '}
+                      {selectedProcess.filedAt ?? 'Não protocolado'}
+                    </div>
+                    <div className="col-span-2">
+                      <span className="text-[var(--text-secondary)]">Próxima providência:</span>{' '}
+                      {selectedProcess.nextAction || '—'}
+                    </div>
                   </div>
                 </CardContent>
               </Card>
@@ -286,7 +545,7 @@ export function ProcessesPage({ kind }: { kind: 'judicial' | 'administrative' })
 
               <Card>
                 <CardHeader className="text-xs font-semibold">
-                  Movimentações Manuais ({selectedProcess.movements.length})
+                  Histórico de Movimentações ({selectedProcess.movements.length})
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <form
@@ -317,12 +576,33 @@ export function ProcessesPage({ kind }: { kind: 'judicial' | 'administrative' })
 
                   <div className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] pt-2">
                     {selectedProcess.movements.map((m) => (
-                      <div key={m.id} className="py-2 text-xs">
-                        <div className="flex items-center justify-between">
-                          <span className="font-semibold">{m.title}</span>
-                          <span className="font-mono text-[11px] text-[var(--text-secondary)]">
-                            {m.movementDate}
-                          </span>
+                      <div key={m.id} className="py-2.5 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-semibold">{m.title}</span>
+                            {m.source === 'datajud' && (
+                              <Badge variant="accent">DataJud CNJ</Badge>
+                            )}
+                            {m.requiresDeadline && (
+                              <Badge variant="warning">
+                                <AlertTriangle className="h-3 w-3 inline mr-1" />
+                                Sugestão de Prazo
+                              </Badge>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Button
+                              size="sm"
+                              variant={m.requiresDeadline ? 'secondary' : 'ghost'}
+                              onClick={() => openDeadlineFromMovement(m)}
+                            >
+                              <Clock className="h-3 w-3" />
+                              Abrir Prazo
+                            </Button>
+                            <span className="font-mono text-[11px] text-[var(--text-secondary)]">
+                              {m.movementDate}
+                            </span>
+                          </div>
                         </div>
                         {m.description && (
                           <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
@@ -338,6 +618,217 @@ export function ProcessesPage({ kind }: { kind: 'judicial' | 'administrative' })
           )}
         </div>
       </div>
+
+      {/* Modal Consentimento Opt-in DataJud */}
+      {consentModalOpen && selectedProcess && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="w-full max-w-lg rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-[#168B76]" />
+                <h3 className="text-sm font-semibold">
+                  Autorizar Consulta Oficial ao DataJud (CNJ)
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConsentModalOpen(false)}
+                className="cursor-pointer text-[var(--text-secondary)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="text-xs space-y-2 text-[var(--text-secondary)] leading-relaxed">
+              <p>
+                Por privacidade (LGPD), integrações externas iniciam desligadas. Ao confirmar, o
+                JurisFlow enviará <strong>exclusivamente o número CNJ</strong>{' '}
+                <code className="font-mono text-[var(--text-primary)]">
+                  {selectedProcess.cnjNumber}
+                </code>{' '}
+                para a API Pública oficial do Conselho Nacional de Justiça.
+              </p>
+              <p>
+                Nenhum nome de cliente, CPF/CNPJ, documento ou sigilo sai do computador. Processos em
+                segredo de justiça não retornam dados públicos.
+              </p>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
+              <Button variant="outline" size="sm" onClick={() => setConsentModalOpen(false)}>
+                Cancelar
+              </Button>
+              <Button
+                size="sm"
+                disabled={syncingDatajud}
+                onClick={() => void executeDatajudSync(true)}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Autorizar e Atualizar Andamentos
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Configuração DataJud */}
+      {configModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="w-full max-w-lg rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold">Configuração DataJud (API Pública CNJ)</h3>
+              <button
+                type="button"
+                onClick={() => setConfigModalOpen(false)}
+                className="cursor-pointer text-[var(--text-secondary)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={(e) => void handleSaveDatajudConfig(e)} className="space-y-3 text-xs">
+              <div className="p-3 rounded-lg border border-[var(--border-subtle)] flex items-center justify-between">
+                <div>
+                  <div className="font-semibold">Habilitar consulta sob demanda ao DataJud</div>
+                  <div className="text-[11px] text-[var(--text-secondary)]">
+                    Disparada apenas quando você clica em Atualizar Andamentos.
+                  </div>
+                </div>
+                <Switch
+                  checked={cfgEnabled}
+                  onChange={setCfgEnabled}
+                  label="Habilitar DataJud"
+                />
+              </div>
+              <div>
+                <FieldLabel>
+                  Chave Pública Customizada (opcional — em uso:{' '}
+                  {datajudConfigQuery.data?.apiKeyHint ?? 'Padrão CNJ'})
+                </FieldLabel>
+                <Input
+                  value={cfgCustomKey}
+                  onChange={(e) => setCfgCustomKey(e.target.value)}
+                  placeholder="Deixe vazio para usar a chave pública padrão oficial do CNJ"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setConfigModalOpen(false)}
+                >
+                  Fechar
+                </Button>
+                <Button type="submit" size="sm">
+                  Salvar Configuração
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Abrir Prazo a partir da Movimentação */}
+      {deadlineModalMovement && selectedProcess && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="w-full max-w-lg rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 text-[#D6B47A]" />
+                <h3 className="text-sm font-semibold">
+                  Abrir Prazo a partir da Movimentação
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeadlineModalMovement(null)}
+                className="cursor-pointer text-[var(--text-secondary)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => void handleCreateDeadlineFromMovement(e)}
+              className="space-y-3 text-xs"
+            >
+              <div>
+                <FieldLabel required>Título do Prazo</FieldLabel>
+                <Input
+                  value={dlTitle}
+                  onChange={(e) => setDlTitle(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <FieldLabel required>Data do Evento / Intimação</FieldLabel>
+                  <Input
+                    type="date"
+                    value={dlInitialDate}
+                    onChange={(e) => setDlInitialDate(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <FieldLabel required>Regime de Contagem</FieldLabel>
+                  <Select
+                    value={dlRegime}
+                    onChange={(e) => setDlRegime(e.target.value as CountingRegime)}
+                  >
+                    <option value="cpc_dias_uteis">CPC — Dias Úteis</option>
+                    <option value="clt_dias_uteis">CLT — Dias Úteis</option>
+                    <option value="penal_dias_corridos">CPP — Dias Corridos</option>
+                    <option value="administrativo_corridos">Administrativo — Corridos</option>
+                    <option value="horas">Horas</option>
+                  </Select>
+                </div>
+                <div>
+                  <FieldLabel required>Quantidade</FieldLabel>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={365}
+                    value={dlAmount}
+                    onChange={(e) => setDlAmount(Number(e.target.value) || 15)}
+                  />
+                </div>
+                <div>
+                  <FieldLabel>Prioridade</FieldLabel>
+                  <Select
+                    value={dlPriority}
+                    onChange={(e) =>
+                      setDlPriority(e.target.value as 'low' | 'medium' | 'high' | 'urgent')
+                    }
+                  >
+                    <option value="urgent">Urgente</option>
+                    <option value="high">Alta</option>
+                    <option value="medium">Média</option>
+                    <option value="low">Baixa</option>
+                  </Select>
+                </div>
+              </div>
+              {dlPreview && (
+                <Alert variant="warning">
+                  <strong>Vencimento preliminar calculado:</strong>{' '}
+                  <span className="font-mono">{dlPreview.calculatedDueAt}</span> — exige sua confirmação
+                  humana na Central de Prazos após criar.
+                </Alert>
+              )}
+              <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setDeadlineModalMovement(null)}
+                >
+                  Cancelar
+                </Button>
+                <Button type="submit" size="sm" disabled={dlSaving || !dlTitle.trim()}>
+                  {dlSaving ? 'Criando...' : 'Criar Prazo Preliminar'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {createOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">

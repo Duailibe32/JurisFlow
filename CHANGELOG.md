@@ -4,6 +4,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ---
 
+## [Unreleased] - v1.2.0-dev
+
+### Adicionado — Melhoria 1: Consulta Oficial ao DataJud (API Pública CNJ — Opt-in)
+- Cliente oficial em [client.ts](./src/integrations/datajud/client.ts) usando `fetch` nativo para mapear numerações CNJ de 20 dígitos (Resolução CNJ 65/2008: TJ 27 UFs, TRF 1–6, TRT 1–24, TST, TSE, TREs, STJ, STM e TJMs) para os respectivos endpoints `api_publica_*` do DataJud e classificar movimentações que sugerem abertura de prazo.
+- Serviço [datajudService.ts](./src/modules/datajudService.ts) 100% opt-in (`enabled: false` por padrão), com deduplicação idempotente de `process_movements`, enriquecimento não destrutivo apenas de campos vazios do processo, tratamento amigável para segredo de justiça e registro na cadeia `audit_logs`.
+- Canais IPC/RBAC ([ipc.ts](./src/shared/schemas/ipc.ts), [handlers.ts](./src/main/ipc/handlers.ts), [preload/index.ts](./src/preload/index.ts)) e fluxo completo na UI ([ProcessesPage.tsx](./src/renderer/src/features/processes/ProcessesPage.tsx), [AppShell.tsx](./src/renderer/src/features/shell/AppShell.tsx)) com diálogo de consentimento LGPD, badges `DataJud CNJ` / `Sugestão de Prazo` e modal **Abrir Prazo a partir da Movimentação** (pré-preenchido com regime sugerido e exigindo confirmação humana na Central de Prazos).
+- Novos testes automatizados offline/sintéticos via `fetch` mockado: [datajudClient.test.ts](./tests/unit/datajudClient.test.ts) (3 testes unitários) e [datajud-sync.test.ts](./tests/integration/datajud-sync.test.ts) (integração SQLCipher real).
+
 ## [1.1.0] - 2026-12-01
 
 ### Adicionado e Melhorado (Design Executivo, Dependências de IA e Instalador com Componentes Opcionais)

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { CountingRegime } from '@core/deadlines/calculator';
 
 export const personTypeSchema = z.enum(['PF', 'PJ']);
 export const prioritySchema = z.enum(['low', 'medium', 'high', 'urgent']);
@@ -296,4 +297,36 @@ export interface ProcessDto {
   movements: ProcessMovementDto[];
   createdAt: string;
   updatedAt: string;
+}
+
+export const datajudConfigUpdateSchema = z.object({
+  enabled: z.boolean(),
+  customApiKey: z.string().trim().max(300).nullable().optional(),
+});
+export type DatajudConfigUpdateInput = z.infer<typeof datajudConfigUpdateSchema>;
+
+export const datajudSyncProcessSchema = z.object({
+  processId: z.string().min(1),
+  consentConfirmed: z.boolean().default(false),
+});
+export type DatajudSyncProcessInput = z.infer<typeof datajudSyncProcessSchema>;
+
+export interface DatajudConfigDto {
+  enabled: boolean;
+  usingCustomKey: boolean;
+  apiKeyHint: string;
+  lastSyncedAt: string | null;
+}
+
+export interface DatajudSyncResultDto {
+  process: ProcessDto;
+  found: boolean;
+  tribunalCode: string;
+  alias: string;
+  suggestedRegime: CountingRegime;
+  importedCount: number;
+  skippedDuplicatesCount: number;
+  deadlineSuggestionsCount: number;
+  updatedMetadataFields: string[];
+  message: string;
 }
