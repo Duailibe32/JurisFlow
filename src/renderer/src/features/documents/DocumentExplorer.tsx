@@ -936,6 +936,35 @@ export function DocumentExplorer({
     [selected, docsById],
   );
 
+  /** Caixa de seleção: marca/desmarca sem precisar de Ctrl (Shift marca o intervalo). */
+  const toggleDocCheckbox = (doc: DocumentItemDto, shiftKey: boolean) => {
+    setSelectedFolderId(null);
+    setFocusId(doc.id);
+    if (shiftKey && anchorId) {
+      const ids = visibleDocs.map((d) => d.id);
+      const a = ids.indexOf(anchorId);
+      const b = ids.indexOf(doc.id);
+      if (a >= 0 && b >= 0) {
+        const [s0, s1] = a < b ? [a, b] : [b, a];
+        setSelected((prev) => new Set([...prev, ...ids.slice(s0, s1 + 1)]));
+        return;
+      }
+    }
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(doc.id)) next.delete(doc.id);
+      else next.add(doc.id);
+      return next;
+    });
+    setAnchorId(doc.id);
+  };
+  const allVisibleSelected = visibleDocs.length > 0 && visibleDocs.every((d) => selected.has(d.id));
+  const someVisibleSelected = !allVisibleSelected && visibleDocs.some((d) => selected.has(d.id));
+  const toggleSelectAllVisible = () => {
+    setSelectedFolderId(null);
+    setSelected(allVisibleSelected ? new Set() : new Set(visibleDocs.map((d) => d.id)));
+  };
+
   /* --------------------------------- abas do visualizador ------------------------------------ */
   const openDoc = (id: string) => {
     setOpenTabs((prev) => {
@@ -1653,6 +1682,39 @@ export function DocumentExplorer({
     },
   });
 
+  const docCheckbox = (doc: DocumentItemDto, className?: string) => (
+    <input
+      type="checkbox"
+      data-testid="explorer-doc-checkbox"
+      aria-label={`Selecionar ${doc.standardizedName}`}
+      className={cn('h-3.5 w-3.5 shrink-0 cursor-pointer accent-[#B8924F]', className)}
+      checked={selected.has(doc.id)}
+      onClick={(e) => {
+        e.stopPropagation();
+        toggleDocCheckbox(doc, e.shiftKey);
+      }}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onChange={() => {
+        /* tratado no onClick (precisa do Shift) */
+      }}
+    />
+  );
+  const selectAllCheckbox = (
+    <input
+      type="checkbox"
+      data-testid="explorer-select-all"
+      aria-label="Selecionar todos os documentos visíveis"
+      title="Selecionar todos"
+      className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-[#B8924F]"
+      checked={allVisibleSelected}
+      ref={(el) => {
+        if (el) el.indeterminate = someVisibleSelected;
+      }}
+      disabled={visibleDocs.length === 0}
+      onChange={toggleSelectAllVisible}
+    />
+  );
+
   const sortHeader = (key: SortKey, label: string, className?: string) => (
     <button
       type="button"
@@ -1687,12 +1749,20 @@ export function DocumentExplorer({
             key={doc.id}
             {...docRowCommon(doc)}
             className={cn(
-              'cursor-pointer rounded-lg border p-1.5 text-xs transition-colors',
+              'group relative cursor-pointer rounded-lg border p-1.5 text-xs transition-colors',
               selected.has(doc.id)
                 ? 'border-[#D6B47A] bg-[#D6B47A]/10'
                 : 'border-[var(--border-subtle)] hover:bg-[var(--bg-elevated)]',
             )}
           >
+            <span
+              className={cn(
+                'absolute left-2.5 top-2.5 z-10 flex rounded bg-[var(--bg-surface)]/90 p-0.5 shadow-sm transition-opacity',
+                selected.size > 0 || selected.has(doc.id) ? 'opacity-100' : 'opacity-60 group-hover:opacity-100',
+              )}
+            >
+              {docCheckbox(doc)}
+            </span>
             <DocThumb doc={doc} />
             <div className="mt-1 flex items-center gap-1">
               <DocTypeIcon doc={doc} className="h-3.5 w-3.5 shrink-0" />
@@ -1725,6 +1795,7 @@ export function DocumentExplorer({
               selected.has(doc.id) ? 'bg-[#D6B47A]/15' : 'hover:bg-[var(--bg-elevated)]',
             )}
           >
+            {docCheckbox(doc)}
             <DocTypeIcon doc={doc} className="h-4 w-4 shrink-0" />
             <span className="truncate" title={contentHits.get(doc.id)?.replace(/[[]]/g, '') ?? doc.standardizedName}>
               {doc.standardizedName}
@@ -1744,7 +1815,10 @@ export function DocumentExplorer({
             gridTemplateColumns: detailColumns,
           }}
         >
-          {sortHeader('name', 'Nome')}
+          <span className="flex items-center gap-2">
+            {selectAllCheckbox}
+            {sortHeader('name', 'Nome')}
+          </span>
           {density !== 'narrow' && <span className="truncate">Cliente / Categoria</span>}
           {density === 'wide' && sortHeader('type', 'Tipo')}
           {density === 'wide' && <span>Pág.</span>}
@@ -1765,6 +1839,7 @@ export function DocumentExplorer({
             }}
           >
             <div className="flex min-w-0 items-center gap-2">
+              {docCheckbox(doc)}
               <DocTypeIcon doc={doc} className="h-4 w-4 shrink-0" />
               <span className="flex min-w-0 flex-col">
                 <span className="truncate font-medium" title={doc.standardizedName}>
@@ -1930,6 +2005,12 @@ export function DocumentExplorer({
 
       {/* Barra de ações (contextual) */}
       <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/30 px-3 py-1.5">
+        {prefs.view !== 'details' && visibleDocs.length > 0 && (
+          <label className="mr-1 flex cursor-pointer items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+            {selectAllCheckbox}
+            Todos
+          </label>
+        )}
         {selectedIds.length > 0 ? (
           <>
             <span className="mr-1 text-xs font-semibold" data-testid="explorer-selection-count">

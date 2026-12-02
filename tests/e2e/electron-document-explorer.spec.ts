@@ -163,6 +163,18 @@ test('Explorador: pastas virtuais, isolamento de cliente, visualizador sem disto
     await rows.nth(0).click();
     await rows.nth(1).click({ modifiers: ['Control'] });
     await expect(win.getByTestId('explorer-selection-count')).toContainText('2 selecionado(s)');
+    // Caixas de seleção: marcam/desmarcam sem Ctrl; "selecionar todos" marca os 3 visíveis.
+    await win.getByTestId('explorer-doc-checkbox').nth(2).click();
+    await expect(win.getByTestId('explorer-selection-count')).toContainText('3 selecionado(s)');
+    await win.getByTestId('explorer-doc-checkbox').nth(2).click();
+    await expect(win.getByTestId('explorer-selection-count')).toContainText('2 selecionado(s)');
+    await win.getByTestId('explorer-select-all').click();
+    await expect(win.getByTestId('explorer-selection-count')).toContainText('3 selecionado(s)');
+    await win.getByTestId('explorer-select-all').click();
+    await expect(win.getByTestId('explorer-selection-count')).toHaveCount(0);
+    await rows.nth(0).click();
+    await rows.nth(1).click({ modifiers: ['Control'] });
+    await expect(win.getByTestId('explorer-selection-count')).toContainText('2 selecionado(s)');
     await win.getByRole('button', { name: 'Adicionar à pasta' }).click();
     await win.getByTestId('picker-option-Pasta E2E Geral').click();
     await win.getByTestId('explorer-picker-ok').click();
