@@ -1,4 +1,4 @@
-import { integer, primaryKey, sqliteTable, text, index } from 'drizzle-orm/sqlite-core';
+import { integer, primaryKey, real, sqliteTable, text, index } from 'drizzle-orm/sqlite-core';
 
 export const roles = sqliteTable('roles', {
   id: text('id').primaryKey(),
@@ -879,6 +879,13 @@ export const documentTemplates = sqliteTable(
     variablesJson: text('variables_json').notNull().default('[]'),
     isSystem: integer('is_system', { mode: 'boolean' }).notNull().default(false),
     isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+    purpose: text('purpose').notNull().default(''),
+    isFavorite: integer('is_favorite', { mode: 'boolean' }).notNull().default(false),
+    isArchived: integer('is_archived', { mode: 'boolean' }).notNull().default(false),
+    versionNumber: integer('version_number').notNull().default(1),
+    defaultLetterheadId: text('default_letterhead_id'),
+    richContentJson: text('rich_content_json'),
+    pageConfigJson: text('page_config_json'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -1170,3 +1177,145 @@ export const timeEntries = sqliteTable(
     index('idx_time_entries_status').on(table.status),
   ],
 );
+
+// =============================================================================
+// Estúdio de Documentos e Identidade Visual (v1.4.0-rc.1 — Migration 0012)
+// =============================================================================
+
+export const studioAssets = sqliteTable(
+  'studio_assets',
+  {
+    id: text('id').primaryKey(),
+    assetKind: text('asset_kind').notNull(),
+    name: text('name').notNull(),
+    originalFilename: text('original_filename').notNull(),
+    mimeType: text('mime_type').notNull(),
+    extension: text('extension').notNull(),
+    byteSize: integer('byte_size').notNull(),
+    sha256: text('sha256').notNull(),
+    vaultRelpath: text('vault_relpath').notNull(),
+    widthPx: integer('width_px'),
+    heightPx: integer('height_px'),
+    tagsJson: text('tags_json').notNull().default('[]'),
+    isArchived: integer('is_archived', { mode: 'boolean' }).notNull().default(false),
+    createdBy: text('created_by'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [index('idx_studio_assets_kind').on(table.assetKind)],
+);
+
+export const visualIdentities = sqliteTable('visual_identities', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
+  officeName: text('office_name').notNull().default(''),
+  lawyerName: text('lawyer_name').notNull().default(''),
+  oabDisplay: text('oab_display').notNull().default(''),
+  cpfCnpj: text('cpf_cnpj').notNull().default(''),
+  address: text('address').notNull().default(''),
+  phone: text('phone').notNull().default(''),
+  whatsapp: text('whatsapp').notNull().default(''),
+  email: text('email').notNull().default(''),
+  website: text('website').notNull().default(''),
+  socialLinksJson: text('social_links_json').notNull().default('{}'),
+  primaryColor: text('primary_color').notNull().default('#14263D'),
+  secondaryColor: text('secondary_color').notNull().default('#D7B57A'),
+  accentColor: text('accent_color').notNull().default('#1E3A5F'),
+  textColor: text('text_color').notNull().default('#1E293B'),
+  fontFamily: text('font_family').notNull().default('Calibri'),
+  headerText: text('header_text').notNull().default(''),
+  footerText: text('footer_text').notNull().default(''),
+  institutionalNote: text('institutional_note').notNull().default(''),
+  primaryLogoAssetId: text('primary_logo_asset_id'),
+  secondaryLogoAssetId: text('secondary_logo_asset_id'),
+  transparentLogoAssetId: text('transparent_logo_asset_id'),
+  watermarkAssetId: text('watermark_asset_id'),
+  signatureAssetId: text('signature_asset_id'),
+  initialAssetId: text('initial_asset_id'),
+  defaultLetterheadId: text('default_letterhead_id'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export const letterheadTemplates = sqliteTable(
+  'letterhead_templates',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    styleKey: text('style_key').notNull().default('custom'),
+    description: text('description').notNull().default(''),
+    isSystem: integer('is_system', { mode: 'boolean' }).notNull().default(false),
+    isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
+    defaultForCategory: text('default_for_category'),
+    pageSize: text('page_size').notNull().default('A4'),
+    marginsJson: text('margins_json').notNull().default('{"topMm":28,"rightMm":22,"bottomMm":24,"leftMm":25}'),
+    headerFirstPageOnly: integer('header_first_page_only', { mode: 'boolean' }).notNull().default(false),
+    differentContinuationHeader: integer('different_continuation_header', { mode: 'boolean' }).notNull().default(false),
+    showPageNumbers: integer('show_page_numbers', { mode: 'boolean' }).notNull().default(true),
+    backgroundAssetId: text('background_asset_id'),
+    backgroundOpacity: real('background_opacity').notNull().default(1.0),
+    backgroundFit: text('background_fit').notNull().default('cover'),
+    sourceAssetId: text('source_asset_id'),
+    sourceFormat: text('source_format').notNull().default('canvas'),
+    elementsJson: text('elements_json').notNull().default('[]'),
+    continuationElementsJson: text('continuation_elements_json').notNull().default('[]'),
+    footerElementsJson: text('footer_elements_json').notNull().default('[]'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [index('idx_letterhead_cat').on(table.defaultForCategory)],
+);
+
+export const documentTemplateVersions = sqliteTable(
+  'document_template_versions',
+  {
+    id: text('id').primaryKey(),
+    templateId: text('template_id')
+      .notNull()
+      .references(() => documentTemplates.id, { onDelete: 'cascade' }),
+    versionNumber: integer('version_number').notNull(),
+    bodyTemplate: text('body_template').notNull(),
+    richContentJson: text('rich_content_json'),
+    changeNote: text('change_note').notNull().default(''),
+    createdBy: text('created_by'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('idx_tpl_versions_tpl').on(table.templateId, table.versionNumber)],
+);
+
+export const documentDrafts = sqliteTable(
+  'document_drafts',
+  {
+    id: text('id').primaryKey(),
+    templateId: text('template_id'),
+    title: text('title').notNull(),
+    clientId: text('client_id'),
+    caseId: text('case_id'),
+    processId: text('process_id'),
+    visualIdentityId: text('visual_identity_id'),
+    letterheadId: text('letterhead_id'),
+    bodyText: text('body_text').notNull().default(''),
+    richContentJson: text('rich_content_json'),
+    pageConfigJson: text('page_config_json'),
+    customVariablesJson: text('custom_variables_json').notNull().default('{}'),
+    signatureAuthorized: integer('signature_authorized', { mode: 'boolean' }).notNull().default(false),
+    updatedBy: text('updated_by'),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [index('idx_drafts_updated').on(table.updatedAt)],
+);
+
+export const documentKits = sqliteTable('document_kits', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  category: text('category').notNull().default('atendimento'),
+  templateIdsJson: text('template_ids_json').notNull().default('[]'),
+  defaultLetterheadId: text('default_letterhead_id'),
+  defaultVisualIdentityId: text('default_visual_identity_id'),
+  isSystem: integer('is_system', { mode: 'boolean' }).notNull().default(false),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});

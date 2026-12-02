@@ -2,6 +2,11 @@ import crypto from 'node:crypto';
 import type Database from 'better-sqlite3-multiple-ciphers';
 import { ROLE_DEFINITIONS, SYSTEM_PERMISSIONS } from '@security/rbac';
 import type { RoleCode } from '@shared/schemas/auth';
+import { SYSTEM_LETTERHEAD_PRESETS } from '@shared/templates/letterheadModel';
+import {
+  STUDIO_NATIVE_TEMPLATES,
+  SYSTEM_DOCUMENT_KITS,
+} from './seeds/studioTemplatesSeed';
 
 export const DEFAULT_LEGAL_AREAS = [
   {
@@ -417,6 +422,92 @@ export function runDatabaseSeeds(
           now,
         );
       }
+
+      const tplCols = sqlite.pragma('table_info(document_templates)') as Array<{ name: string }>;
+      const hasStudioColumns = tplCols.some((c) => c.name === 'purpose');
+      if (hasStudioColumns) {
+        const insertStudioTpl = sqlite.prepare(`
+          INSERT OR IGNORE INTO document_templates (
+            id, name, category, kind, legal_area_code, description, purpose, body_template,
+            source_format, source_vault_path, source_sha256, variables_json,
+            is_system, is_active, is_favorite, is_archived, version_number, created_at, updated_at
+          ) VALUES (?, ?, ?, 'template', ?, ?, ?, ?, 'text', NULL, NULL, ?, 1, 1, 0, 0, 1, ?, ?)
+        `);
+        for (const tpl of STUDIO_NATIVE_TEMPLATES) {
+          const vars = extractSeedVariables(tpl.bodyTemplate);
+          insertStudioTpl.run(
+            tpl.id,
+            tpl.name,
+            tpl.category,
+            tpl.legalAreaCode,
+            tpl.description,
+            tpl.purpose,
+            tpl.bodyTemplate,
+            JSON.stringify(vars),
+            now,
+            now,
+          );
+        }
+      }
+    }
+
+    // 8b. Papéis Timbrados Editáveis (12 presets) e Kits Documentais Nativos (v1.4.0-rc.1 — idempotente)
+    const lhTable = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='letterhead_templates'")
+      .get() as { name: string } | undefined;
+
+    if (lhTable) {
+      const insertLh = sqlite.prepare(`
+        INSERT OR IGNORE INTO letterhead_templates (
+          id, name, style_key, description, is_system, is_default, default_for_category,
+          page_size, margins_json, header_first_page_only, different_continuation_header,
+          show_page_numbers, background_asset_id, background_opacity, background_fit,
+          source_asset_id, source_format, elements_json, continuation_elements_json,
+          footer_elements_json, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, 1, ?, NULL, 'A4', ?, ?, ?, ?, NULL, 1.0, 'cover', NULL, 'canvas', ?, ?, ?, ?, ?)
+      `);
+      for (const preset of SYSTEM_LETTERHEAD_PRESETS) {
+        insertLh.run(
+          preset.id,
+          preset.name,
+          preset.styleKey,
+          preset.description,
+          preset.isDefault ? 1 : 0,
+          JSON.stringify(preset.margins),
+          preset.headerFirstPageOnly ? 1 : 0,
+          preset.differentContinuationHeader ? 1 : 0,
+          preset.showPageNumbers ? 1 : 0,
+          JSON.stringify(preset.elements),
+          JSON.stringify(preset.continuationElements),
+          JSON.stringify(preset.footerElements),
+          now,
+          now,
+        );
+      }
+    }
+
+    const kitsTable = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='document_kits'")
+      .get() as { name: string } | undefined;
+
+    if (kitsTable) {
+      const insertKit = sqlite.prepare(`
+        INSERT OR IGNORE INTO document_kits (
+          id, name, description, category, template_ids_json, default_letterhead_id,
+          default_visual_identity_id, is_system, is_active, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, 'lh-sys-minimalista', NULL, 1, 1, ?, ?)
+      `);
+      for (const kit of SYSTEM_DOCUMENT_KITS) {
+        insertKit.run(
+          kit.id,
+          kit.name,
+          kit.description,
+          kit.category,
+          JSON.stringify(kit.templateIds),
+          now,
+          now,
+        );
+      }
     }
 
     // 9. Regras iniciais de Automações Locais (Fase 7 — desabilitadas e em test_mode por segurança)
@@ -451,7 +542,7 @@ export function runDatabaseSeeds(
 
 function extractSeedVariables(body: string): string[] {
   const found = new Set<string>();
-  const re = /\{\{([a-zA-Z0-9_]+)\}\}/g;
+  const re = /\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g;
   let m: RegExpExecArray | null = re.exec(body);
   while (m) {
     if (m[1]) found.add(m[1]);

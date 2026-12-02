@@ -25,7 +25,7 @@ import {
 import { parseRichLegalDocument } from '@core/templates/richDocument';
 import { formatCpfOrCnpj } from '@core/validators';
 import { sha256Hex } from '@security/crypto';
-import { sanitizeWindowsFilename } from '@security/pathGuard';
+import { assertSafeExportPath, sanitizeWindowsFilename } from '@security/pathGuard';
 import type {
   ConsistencyWarningDto,
   DocumentTemplateDto,
@@ -435,7 +435,10 @@ export class TemplatesService {
     const vars: Record<string, string> = {};
     const now = new Date();
     vars.today_date = now.toLocaleDateString('pt-BR');
+    vars.today = vars.today_date;
+    vars['data.atual'] = vars.today_date;
     vars.today_extenso = formatDatePtBrExtenso(now);
+    vars['data.extenso'] = vars.today_extenso;
 
     const office = sqlite
       .prepare('SELECT * FROM office_settings WHERE id = ?')
@@ -607,6 +610,7 @@ export class TemplatesService {
       }
     };
     assignAlias('cliente.nome', 'client_name');
+    assignAlias('cliente.cpf', 'client_cpf_cnpj');
     assignAlias('cliente.cpf_cnpj', 'client_cpf_cnpj');
     assignAlias('cliente.rg', 'client_rg');
     assignAlias('cliente.nacionalidade', 'client_nationality');
@@ -615,9 +619,11 @@ export class TemplatesService {
     assignAlias('cliente.endereco', 'client_address');
     assignAlias('cliente.telefone', 'client_phone');
     assignAlias('cliente.email', 'client_email');
+    assignAlias('processo.numero', 'process_number');
     assignAlias('processo.cnj', 'process_number');
     assignAlias('processo.tribunal', 'court');
     assignAlias('processo.vara', 'court_unit');
+    assignAlias('cidade', 'city');
     assignAlias('caso.titulo', 'case_title');
     assignAlias('caso.area', 'legal_area_name');
     assignAlias('caso.valor_causa', 'claim_value');
@@ -1130,7 +1136,7 @@ export class TemplatesService {
 
     let exportedPath: string | null = null;
     if (input.exportToPath) {
-      const resolvedTarget = path.resolve(input.exportToPath);
+      const resolvedTarget = assertSafeExportPath(input.exportToPath);
       fs.mkdirSync(path.dirname(resolvedTarget), { recursive: true });
       const tmp = `${resolvedTarget}.${process.pid}.${Date.now()}.tmp`;
       fs.writeFileSync(tmp, outputBuffer);

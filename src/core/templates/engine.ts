@@ -27,7 +27,7 @@ export interface ConsistencyWarning {
   message: string;
 }
 
-const VARIABLE_REGEX = /\{\{([a-zA-Z0-9_.]+)\}\}/g;
+const VARIABLE_REGEX = /\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g;
 const GENERIC_PLACEHOLDER_PATTERNS: RegExp[] = [
   /\[(?:PREENCHER|INSERIR|COMPLETAR|TODO|XXX)[^\]]*\]/gi,
   /_{5,}/g,

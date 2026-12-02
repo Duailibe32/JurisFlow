@@ -965,6 +965,144 @@ export const PHASE1_MIGRATIONS: readonly MigrationDefinition[] = [
     name: 'deadline_due_instant',
     sql: 'ALTER TABLE deadlines ADD COLUMN due_instant TEXT;',
   },
+  {
+    version: '0012',
+    name: 'v14_document_studio',
+    sql: `
+      ALTER TABLE document_templates ADD COLUMN purpose TEXT NOT NULL DEFAULT '';
+      ALTER TABLE document_templates ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE document_templates ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE document_templates ADD COLUMN version_number INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE document_templates ADD COLUMN default_letterhead_id TEXT;
+      ALTER TABLE document_templates ADD COLUMN rich_content_json TEXT;
+      ALTER TABLE document_templates ADD COLUMN page_config_json TEXT;
+
+      CREATE TABLE IF NOT EXISTS studio_assets (
+        id TEXT PRIMARY KEY NOT NULL,
+        asset_kind TEXT NOT NULL,
+        name TEXT NOT NULL,
+        original_filename TEXT NOT NULL,
+        mime_type TEXT NOT NULL,
+        extension TEXT NOT NULL,
+        byte_size INTEGER NOT NULL,
+        sha256 TEXT NOT NULL,
+        vault_relpath TEXT NOT NULL,
+        width_px INTEGER,
+        height_px INTEGER,
+        tags_json TEXT NOT NULL DEFAULT '[]',
+        is_archived INTEGER NOT NULL DEFAULT 0,
+        created_by TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS visual_identities (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        is_default INTEGER NOT NULL DEFAULT 0,
+        office_name TEXT NOT NULL DEFAULT '',
+        lawyer_name TEXT NOT NULL DEFAULT '',
+        oab_display TEXT NOT NULL DEFAULT '',
+        cpf_cnpj TEXT NOT NULL DEFAULT '',
+        address TEXT NOT NULL DEFAULT '',
+        phone TEXT NOT NULL DEFAULT '',
+        whatsapp TEXT NOT NULL DEFAULT '',
+        email TEXT NOT NULL DEFAULT '',
+        website TEXT NOT NULL DEFAULT '',
+        social_links_json TEXT NOT NULL DEFAULT '{}',
+        primary_color TEXT NOT NULL DEFAULT '#14263D',
+        secondary_color TEXT NOT NULL DEFAULT '#D7B57A',
+        accent_color TEXT NOT NULL DEFAULT '#1E3A5F',
+        text_color TEXT NOT NULL DEFAULT '#1E293B',
+        font_family TEXT NOT NULL DEFAULT 'Calibri',
+        header_text TEXT NOT NULL DEFAULT '',
+        footer_text TEXT NOT NULL DEFAULT '',
+        institutional_note TEXT NOT NULL DEFAULT '',
+        primary_logo_asset_id TEXT,
+        secondary_logo_asset_id TEXT,
+        transparent_logo_asset_id TEXT,
+        watermark_asset_id TEXT,
+        signature_asset_id TEXT,
+        initial_asset_id TEXT,
+        default_letterhead_id TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS letterhead_templates (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        style_key TEXT NOT NULL DEFAULT 'custom',
+        description TEXT NOT NULL DEFAULT '',
+        is_system INTEGER NOT NULL DEFAULT 0,
+        is_default INTEGER NOT NULL DEFAULT 0,
+        default_for_category TEXT,
+        page_size TEXT NOT NULL DEFAULT 'A4',
+        margins_json TEXT NOT NULL DEFAULT '{"topMm":28,"rightMm":22,"bottomMm":24,"leftMm":25}',
+        header_first_page_only INTEGER NOT NULL DEFAULT 0,
+        different_continuation_header INTEGER NOT NULL DEFAULT 0,
+        show_page_numbers INTEGER NOT NULL DEFAULT 1,
+        background_asset_id TEXT,
+        background_opacity REAL NOT NULL DEFAULT 1.0,
+        background_fit TEXT NOT NULL DEFAULT 'cover',
+        source_asset_id TEXT,
+        source_format TEXT NOT NULL DEFAULT 'canvas',
+        elements_json TEXT NOT NULL DEFAULT '[]',
+        continuation_elements_json TEXT NOT NULL DEFAULT '[]',
+        footer_elements_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS document_template_versions (
+        id TEXT PRIMARY KEY NOT NULL,
+        template_id TEXT NOT NULL REFERENCES document_templates(id) ON DELETE CASCADE,
+        version_number INTEGER NOT NULL,
+        body_template TEXT NOT NULL,
+        rich_content_json TEXT,
+        change_note TEXT NOT NULL DEFAULT '',
+        created_by TEXT,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS document_drafts (
+        id TEXT PRIMARY KEY NOT NULL,
+        template_id TEXT,
+        title TEXT NOT NULL,
+        client_id TEXT,
+        case_id TEXT,
+        process_id TEXT,
+        visual_identity_id TEXT,
+        letterhead_id TEXT,
+        body_text TEXT NOT NULL DEFAULT '',
+        rich_content_json TEXT,
+        page_config_json TEXT,
+        custom_variables_json TEXT NOT NULL DEFAULT '{}',
+        signature_authorized INTEGER NOT NULL DEFAULT 0,
+        updated_by TEXT,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS document_kits (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        category TEXT NOT NULL DEFAULT 'atendimento',
+        template_ids_json TEXT NOT NULL DEFAULT '[]',
+        default_letterhead_id TEXT,
+        default_visual_identity_id TEXT,
+        is_system INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_studio_assets_kind ON studio_assets(asset_kind);
+      CREATE INDEX IF NOT EXISTS idx_letterhead_cat ON letterhead_templates(default_for_category);
+      CREATE INDEX IF NOT EXISTS idx_tpl_versions_tpl ON document_template_versions(template_id, version_number);
+      CREATE INDEX IF NOT EXISTS idx_drafts_updated ON document_drafts(updated_at);
+    `,
+  },
 ];
 
 export interface MigrationRunResult {

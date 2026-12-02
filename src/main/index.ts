@@ -39,6 +39,7 @@ import { BackupService } from '@services/backupService';
 import { UpdateCheckService } from '@services/updateCheckService';
 import { AppointmentsService } from '@modules/appointmentsService';
 import { TemplatesService } from '@modules/templatesService';
+import { DocumentStudioService } from '@modules/documentStudioService';
 import { SearchService } from '@modules/searchService';
 import { CommunicationsService } from '@modules/communicationsService';
 import { ImportersService } from '@modules/importersService';
@@ -133,6 +134,7 @@ function createServices() {
   const backupService = new BackupService(auditService);
   const appointmentsService = new AppointmentsService(vaultService, auditService);
   const templatesService = new TemplatesService(vaultService, auditService);
+  const documentStudioService = new DocumentStudioService(vaultService, auditService, templatesService);
   const searchService = new SearchService();
   const communicationsService = new CommunicationsService(auditService);
   const importersService = new ImportersService(clientsService, auditService);
@@ -274,6 +276,7 @@ function createServices() {
     backupService,
     appointmentsService,
     templatesService,
+    documentStudioService,
     searchService,
     communicationsService,
     importersService,
@@ -584,6 +587,7 @@ if (!gotSingleInstanceLock) {
       backupService,
       appointmentsService,
       templatesService,
+      documentStudioService,
       searchService,
       communicationsService,
       importersService,
@@ -633,6 +637,7 @@ if (!gotSingleInstanceLock) {
         backupService,
         appointmentsService,
         templatesService,
+        documentStudioService,
         searchService,
         communicationsService,
         importersService,
@@ -719,6 +724,22 @@ if (!gotSingleInstanceLock) {
           const opts: Electron.OpenDialogOptions = {
             properties: ['openFile'],
             title: 'Selecionar arquivo',
+            filters: filtersByKind[kind],
+          };
+          const result = mainWindow
+            ? await dialog.showOpenDialog(mainWindow, opts)
+            : await dialog.showOpenDialog(opts);
+          return result.canceled ? null : (result.filePaths[0] ?? null);
+        },
+        selectStudioFile: async (kind: 'image_svg' | 'letterhead' | 'template') => {
+          const filtersByKind: Record<'image_svg' | 'letterhead' | 'template', Electron.FileFilter[]> = {
+            image_svg: [{ name: 'Imagens e SVG (*.png, *.jpg, *.jpeg, *.svg)', extensions: ['png', 'jpg', 'jpeg', 'svg'] }],
+            letterhead: [{ name: 'Papel Timbrado (*.pdf, *.docx, *.png, *.jpg, *.svg)', extensions: ['pdf', 'docx', 'png', 'jpg', 'jpeg', 'svg'] }],
+            template: [{ name: 'Modelos (*.docx, *.txt, *.md)', extensions: ['docx', 'txt', 'md'] }],
+          };
+          const opts: Electron.OpenDialogOptions = {
+            properties: ['openFile'],
+            title: 'Selecionar arquivo para o Estúdio',
             filters: filtersByKind[kind],
           };
           const result = mainWindow

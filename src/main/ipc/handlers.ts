@@ -92,6 +92,7 @@ import type { BackupService } from '@services/backupService';
 import type { BootstrapConfigStore } from '@services/bootstrapConfig';
 import type { AppointmentsService } from '@modules/appointmentsService';
 import type { TemplatesService } from '@modules/templatesService';
+import type { DocumentStudioService } from '@modules/documentStudioService';
 import type { SearchService } from '@modules/searchService';
 import { CommunicationsService } from '@modules/communicationsService';
 import { ClientReportService } from '@modules/clientReportService';
@@ -145,6 +146,18 @@ import {
   trelloImportSchema,
   trelloPreviewSchema,
 } from '@shared/schemas/productivity';
+import {
+  documentDraftSaveSchema,
+  documentKitSaveSchema,
+  letterheadImportSchema,
+  letterheadSaveSchema,
+  studioAssetImportSchema,
+  studioBatchGenerateSchema,
+  studioBatchPreviewSchema,
+  studioGenerateSchema,
+  studioTemplateSaveSchema,
+  visualIdentitySaveSchema,
+} from '@shared/schemas/studio';
 import {
   backupScheduleConfigSchema,
   createBackupSchema,
@@ -200,6 +213,7 @@ export interface MainIpcServices {
   configStore: BootstrapConfigStore;
   appointmentsService?: AppointmentsService;
   templatesService?: TemplatesService;
+  documentStudioService?: DocumentStudioService;
   searchService?: SearchService;
   communicationsService?: CommunicationsService;
   importersService?: ImportersService;
@@ -224,6 +238,7 @@ export interface MainIpcServices {
   selectImportFiles: () => Promise<string[]>;
   selectBackupFile: () => Promise<string | null>;
   selectProductivityFile?: (kind: 'docx' | 'trello' | 'clients' | 'audio') => Promise<string | null>;
+  selectStudioFile?: (kind: 'image_svg' | 'letterhead' | 'template') => Promise<string | null>;
   selectSaveFile?: (
     defaultName: string,
     ext: 'docx' | 'pdf' | 'csv' | 'xlsx',
@@ -2894,6 +2909,544 @@ export function createHandlersRegistry(services: MainIpcServices) {
       handler: ({ input }) => {
         services.authService.resetTeamUserPassword(input);
         return true;
+      },
+    }),
+
+    // === v1.4.0-rc.1: Estúdio de Documentos e Identidade Visual ===
+    [IPC_CHANNELS.SYSTEM_SELECT_STUDIO_FILE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: z.object({ kind: z.enum(['image_svg', 'letterhead', 'template']) }),
+      handler: async ({ input }) => {
+        if (!services.selectStudioFile) return null;
+        return services.selectStudioFile(input.kind);
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_IDENTITIES_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'office:read',
+      schema: emptySchema,
+      handler: ({ conn }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.listVisualIdentities(requireConn(conn).sqlite);
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_IDENTITIES_SAVE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'office:write',
+      schema: visualIdentitySaveSchema,
+      handler: ({ input, conn, userId }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.saveVisualIdentity(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        );
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_IDENTITIES_SET_DEFAULT]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'office:write',
+      schema: z.object({ id: z.string().min(1) }),
+      handler: ({ input, conn, userId }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.setDefaultVisualIdentity(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.id,
+        );
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_IDENTITIES_DELETE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'office:write',
+      schema: z.object({ id: z.string().min(1) }),
+      handler: ({ input, conn, userId }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.deleteVisualIdentity(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.id,
+        );
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_ASSETS_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'office:read',
+      schema: z
+        .object({
+          assetKind: z.string().optional(),
+          search: z.string().optional(),
+          includeArchived: z.boolean().optional(),
+        })
+        .optional(),
+      handler: ({ input, conn }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.listStudioAssets(
+          requireConn(conn).sqlite,
+          input ?? {},
+        );
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_ASSETS_IMPORT]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'office:write',
+      schema: studioAssetImportSchema,
+      handler: async ({ input, conn, userId }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        const dek = services.session.getDekCopy();
+        if (!vaultRoot || !dek) throw new AppError('UNAUTHORIZED', 'Cofre documental bloqueado.');
+        try {
+          return await services.documentStudioService.importStudioAsset(
+            requireConn(conn).sqlite,
+            vaultRoot,
+            dek,
+            requireUserId(userId),
+            input,
+          );
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_ASSETS_DATA_URL]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'office:read',
+      schema: z.object({ assetId: z.string().min(1) }),
+      handler: ({ input, conn }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        const dek = services.session.getDekCopy();
+        if (!vaultRoot || !dek) throw new AppError('UNAUTHORIZED', 'Cofre documental bloqueado.');
+        try {
+          return services.documentStudioService.getStudioAssetDataUrl(
+            requireConn(conn).sqlite,
+            vaultRoot,
+            dek,
+            input.assetId,
+          );
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_ASSETS_ARCHIVE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'office:write',
+      schema: z.object({ assetId: z.string().min(1), archived: z.boolean().optional() }),
+      handler: ({ input, conn, userId }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.archiveStudioAsset(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.assetId,
+          input.archived ?? true,
+        );
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_LETTERHEADS_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: emptySchema,
+      handler: ({ conn }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.listLetterheads(requireConn(conn).sqlite);
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_LETTERHEADS_SAVE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: letterheadSaveSchema,
+      handler: ({ input, conn, userId }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.saveLetterhead(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        );
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_LETTERHEADS_DUPLICATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: z.object({ id: z.string().min(1) }),
+      handler: ({ input, conn, userId }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.duplicateLetterhead(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.id,
+        );
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_LETTERHEADS_DELETE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: z.object({ id: z.string().min(1) }),
+      handler: ({ input, conn, userId }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.deleteLetterhead(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.id,
+        );
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_LETTERHEADS_IMPORT]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: letterheadImportSchema,
+      handler: async ({ input, conn, userId }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        const dek = services.session.getDekCopy();
+        if (!vaultRoot || !dek) throw new AppError('UNAUTHORIZED', 'Cofre documental bloqueado.');
+        try {
+          return await services.documentStudioService.importCustomLetterhead(
+            requireConn(conn).sqlite,
+            vaultRoot,
+            dek,
+            requireUserId(userId),
+            input,
+          );
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_TEMPLATES_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: z
+        .object({
+          category: z.string().optional(),
+          search: z.string().optional(),
+          onlyFavorites: z.boolean().optional(),
+          includeArchived: z.boolean().optional(),
+          kind: z.enum(['template', 'snippet']).optional(),
+        })
+        .optional(),
+      handler: ({ input, conn }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.listStudioTemplates(
+          requireConn(conn).sqlite,
+          input ?? {},
+        );
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_TEMPLATES_SAVE_VERSIONED]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: studioTemplateSaveSchema,
+      handler: ({ input, conn, userId }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.saveTemplateWithVersion(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        );
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_TEMPLATES_TOGGLE_FAVORITE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: z.object({ id: z.string().min(1), favorite: z.boolean() }),
+      handler: ({ input, conn }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.toggleTemplateFavorite(
+          requireConn(conn).sqlite,
+          input.id,
+          input.favorite,
+        );
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_TEMPLATES_SET_ARCHIVED]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: z.object({ id: z.string().min(1), archived: z.boolean() }),
+      handler: ({ input, conn, userId }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.setTemplateArchived(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.id,
+          input.archived,
+        );
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_TEMPLATES_DUPLICATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: z.object({ id: z.string().min(1) }),
+      handler: ({ input, conn, userId }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.duplicateTemplate(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.id,
+        );
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_TEMPLATES_VERSIONS]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: z.object({ templateId: z.string().min(1) }),
+      handler: ({ input, conn }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.listTemplateVersions(
+          requireConn(conn).sqlite,
+          input.templateId,
+        );
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_TEMPLATES_RESTORE_VERSION]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: z.object({ templateId: z.string().min(1), versionId: z.string().min(1) }),
+      handler: ({ input, conn, userId }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.restoreTemplateVersion(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.templateId,
+          input.versionId,
+        );
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_TEMPLATES_IMPORT_PERSONAL]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: z.object({
+        filePath: z.string().min(1),
+        name: z.string().trim().min(2).max(200).optional(),
+        category: z.enum([
+          'procuracao',
+          'substabelecimento',
+          'declaracao',
+          'contrato',
+          'honorarios',
+          'peticao',
+          'requerimento',
+          'notificar',
+          'administrativo',
+          'financeiro',
+          'atendimento',
+          'relatorio',
+          'checklist',
+          'termo_acordo',
+          'snippet',
+        ]).default('peticao'),
+      }),
+      handler: ({ input, conn, userId }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.importPersonalTemplate(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        );
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_DRAFTS_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: emptySchema,
+      handler: ({ conn }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.listDrafts(requireConn(conn).sqlite);
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_DRAFTS_SAVE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: documentDraftSaveSchema,
+      handler: ({ input, conn, userId }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.saveDraft(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        );
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_DRAFTS_DELETE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: z.object({ id: z.string().min(1) }),
+      handler: ({ input, conn }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.deleteDraft(requireConn(conn).sqlite, input.id);
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_VARIABLES_RESOLVE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: z.object({
+        clientId: z.string().min(1).nullable().optional(),
+        caseId: z.string().min(1).nullable().optional(),
+        processId: z.string().min(1).nullable().optional(),
+        visualIdentityId: z.string().min(1).nullable().optional(),
+        customVariables: z.record(z.string(), z.string()).optional(),
+      }),
+      handler: ({ input, conn }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.buildStudioVariables(requireConn(conn).sqlite, input);
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_GENERATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: studioGenerateSchema,
+      handler: async ({ input, conn, userId }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        if (input.exportToPath) assertSafeExportPath(input.exportToPath);
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        const dek = services.session.getDekCopy();
+        if (!vaultRoot || !dek) throw new AppError('UNAUTHORIZED', 'Cofre documental bloqueado.');
+        try {
+          return await services.documentStudioService.generateStudioDocument(
+            requireConn(conn).sqlite,
+            vaultRoot,
+            dek,
+            requireUserId(userId),
+            input,
+          );
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_KITS_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: emptySchema,
+      handler: ({ conn }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.listDocumentKits(requireConn(conn).sqlite);
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_KITS_SAVE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: documentKitSaveSchema,
+      handler: ({ input, conn, userId }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.saveDocumentKit(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        );
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_KITS_DELETE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: z.object({ id: z.string().min(1) }),
+      handler: ({ input, conn, userId }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.deleteDocumentKit(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input.id,
+        );
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_BATCH_PREVIEW]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: studioBatchPreviewSchema,
+      handler: ({ input, conn }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        return services.documentStudioService.previewBatchGeneration(
+          requireConn(conn).sqlite,
+          input,
+        );
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_BATCH_GENERATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: studioBatchGenerateSchema,
+      handler: async ({ input, conn, userId }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        if (input.exportMergedPath) assertSafeExportPath(input.exportMergedPath);
+        if (input.exportDirPath) assertSafeExportPath(input.exportDirPath);
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        const dek = services.session.getDekCopy();
+        if (!vaultRoot || !dek) throw new AppError('UNAUTHORIZED', 'Cofre documental bloqueado.');
+        try {
+          return await services.documentStudioService.generateBatchDocuments(
+            requireConn(conn).sqlite,
+            vaultRoot,
+            dek,
+            requireUserId(userId),
+            input,
+          );
+        } finally {
+          dek.fill(0);
+        }
       },
     }),
   };

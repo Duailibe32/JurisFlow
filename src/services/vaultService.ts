@@ -180,6 +180,24 @@ export class VaultService {
     return relPath.replace(/\\/g, '/');
   }
 
+  public storeStudioAsset(
+    vaultRootPath: string,
+    dek: Buffer,
+    plainBuffer: Buffer,
+    assetKind: string,
+    assetId: string,
+  ): string {
+    const safeKind = assetKind.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const relPath = path.join('vault', 'studio', safeKind, `${assetId}.enc`);
+    const absPath = assertPathInsideRoot(vaultRootPath, relPath);
+    fs.mkdirSync(path.dirname(absPath), { recursive: true });
+    const encrypted = encryptBuffer(plainBuffer, dek);
+    const tmpPath = `${absPath}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tmpPath, encrypted);
+    fs.renameSync(tmpPath, absPath);
+    return relPath.replace(/\\/g, '/');
+  }
+
   public readDecrypted(vaultRootPath: string, dek: Buffer, relPath: string, expectedHash?: string): Buffer {
     const absPath = assertPathInsideRoot(vaultRootPath, relPath);
     if (!fs.existsSync(absPath)) {

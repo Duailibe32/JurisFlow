@@ -87,13 +87,23 @@ export interface AppointmentRecordDto {
 
 export const templateCategorySchema = z.enum([
   'procuracao',
+  'substabelecimento',
   'declaracao',
   'contrato',
+  'honorarios',
   'peticao',
   'requerimento',
   'notificar',
+  'administrativo',
+  'financeiro',
+  'atendimento',
+  'relatorio',
+  'checklist',
+  'termo_acordo',
   'snippet',
 ]);
+
+export type TemplateCategory = z.infer<typeof templateCategorySchema>;
 
 export const templateKindSchema = z.enum(['template', 'snippet']);
 
@@ -147,16 +157,23 @@ export const checkConsistencyRequestSchema = z.object({
 export interface DocumentTemplateDto {
   id: string;
   name: string;
-  category: 'procuracao' | 'declaracao' | 'contrato' | 'peticao' | 'requerimento' | 'notificar' | 'snippet';
+  category: TemplateCategory;
   kind: 'template' | 'snippet';
   legalAreaCode: string;
   description: string;
+  purpose?: string;
   bodyTemplate: string;
   sourceFormat: 'text' | 'docx';
   sourceVaultPath: string | null;
   variables: string[];
   isSystem: boolean;
   isActive: boolean;
+  isFavorite?: boolean;
+  isArchived?: boolean;
+  versionNumber?: number;
+  defaultLetterheadId?: string | null;
+  richContentJson?: string | null;
+  pageConfigJson?: string | null;
   createdAt: string;
   updatedAt: string;
 }

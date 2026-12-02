@@ -22,6 +22,20 @@ import type {
   TeamUserUpdateInput,
   ThemeMode,
 } from '@shared/schemas/auth';
+import type { TemplateCategory } from '@shared/schemas/productivity';
+import type {
+  DocumentDraftDto,
+  DocumentKitDto,
+  DocumentTemplateVersionDto,
+  LetterheadTemplateDto,
+  StudioAssetDto,
+  StudioAssetKind,
+  StudioBatchGenerateResultDto,
+  StudioBatchPreviewDto,
+  VisualIdentityDto,
+} from '@shared/schemas/studio';
+import type { StudioDocumentAst, StudioPageConfig } from '@shared/templates/studioDocument';
+import type { LetterheadElement } from '@shared/templates/letterheadModel';
 import type { OfficeSettingsUpdate } from '@shared/schemas/office';
 import type {
   CaseCreateInput,
@@ -1203,6 +1217,194 @@ const api = {
       ipcRenderer.invoke(IPC_CHANNELS.USERS_UPDATE, input),
     resetPassword: (input: TeamUserResetPasswordInput): Promise<IpcResponse<boolean>> =>
       ipcRenderer.invoke(IPC_CHANNELS.USERS_RESET_PASSWORD, input),
+  },
+  studio: {
+    selectStudioFile: (kind: 'image_svg' | 'letterhead' | 'template'): Promise<IpcResponse<string | null>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_SELECT_STUDIO_FILE, { kind }),
+    listIdentities: (): Promise<IpcResponse<VisualIdentityDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_IDENTITIES_LIST),
+    saveIdentity: (input: Partial<VisualIdentityDto> & { name: string }): Promise<IpcResponse<VisualIdentityDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_IDENTITIES_SAVE, input),
+    setDefaultIdentity: (id: string): Promise<IpcResponse<VisualIdentityDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_IDENTITIES_SET_DEFAULT, { id }),
+    deleteIdentity: (id: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_IDENTITIES_DELETE, { id }),
+    listAssets: (filters?: {
+      assetKind?: string;
+      search?: string;
+      includeArchived?: boolean;
+    }): Promise<IpcResponse<StudioAssetDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_ASSETS_LIST, filters ?? {}),
+    importAsset: (input: {
+      filePath: string;
+      assetKind: StudioAssetKind;
+      name?: string;
+      tags?: string[];
+      replaceAssetId?: string;
+    }): Promise<IpcResponse<StudioAssetDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_ASSETS_IMPORT, input),
+    getAssetDataUrl: (assetId: string): Promise<IpcResponse<{ dataUrl: string; mimeType: string }>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_ASSETS_DATA_URL, { assetId }),
+    archiveAsset: (assetId: string, archived = true): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_ASSETS_ARCHIVE, { assetId, archived }),
+    listLetterheads: (): Promise<IpcResponse<LetterheadTemplateDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_LETTERHEADS_LIST),
+    saveLetterhead: (input: {
+      id?: string;
+      name: string;
+      styleKey?: string;
+      description?: string;
+      isDefault?: boolean;
+      defaultForCategory?: TemplateCategory | null;
+      margins?: { topMm: number; rightMm: number; bottomMm: number; leftMm: number };
+      headerFirstPageOnly?: boolean;
+      differentContinuationHeader?: boolean;
+      showPageNumbers?: boolean;
+      backgroundAssetId?: string | null;
+      backgroundOpacity?: number;
+      backgroundFit?: 'cover' | 'contain' | 'header_only';
+      elements: LetterheadElement[];
+      continuationElements?: LetterheadElement[];
+      footerElements?: LetterheadElement[];
+    }): Promise<IpcResponse<LetterheadTemplateDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_LETTERHEADS_SAVE, input),
+    duplicateLetterhead: (id: string): Promise<IpcResponse<LetterheadTemplateDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_LETTERHEADS_DUPLICATE, { id }),
+    deleteLetterhead: (id: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_LETTERHEADS_DELETE, { id }),
+    importLetterhead: (input: {
+      filePath: string;
+      name?: string;
+      backgroundOpacity?: number;
+      backgroundFit?: 'cover' | 'contain' | 'header_only';
+      margins?: { topMm: number; rightMm: number; bottomMm: number; leftMm: number };
+    }): Promise<IpcResponse<LetterheadTemplateDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_LETTERHEADS_IMPORT, input),
+    listTemplates: (filters?: {
+      category?: string;
+      search?: string;
+      onlyFavorites?: boolean;
+      includeArchived?: boolean;
+      kind?: 'template' | 'snippet';
+    }): Promise<IpcResponse<DocumentTemplateDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_TEMPLATES_LIST, filters ?? {}),
+    saveTemplateVersioned: (input: {
+      id?: string;
+      name: string;
+      category: TemplateCategory;
+      kind?: 'template' | 'snippet';
+      legalAreaCode?: string;
+      description?: string;
+      purpose?: string;
+      bodyTemplate: string;
+      richContentJson?: string | null;
+      pageConfigJson?: string | null;
+      defaultLetterheadId?: string | null;
+      changeNote?: string;
+    }): Promise<IpcResponse<DocumentTemplateDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_TEMPLATES_SAVE_VERSIONED, input),
+    toggleTemplateFavorite: (id: string, favorite: boolean): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_TEMPLATES_TOGGLE_FAVORITE, { id, favorite }),
+    setTemplateArchived: (id: string, archived: boolean): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_TEMPLATES_SET_ARCHIVED, { id, archived }),
+    duplicateTemplate: (id: string): Promise<IpcResponse<DocumentTemplateDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_TEMPLATES_DUPLICATE, { id }),
+    listTemplateVersions: (templateId: string): Promise<IpcResponse<DocumentTemplateVersionDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_TEMPLATES_VERSIONS, { templateId }),
+    restoreTemplateVersion: (templateId: string, versionId: string): Promise<IpcResponse<DocumentTemplateDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_TEMPLATES_RESTORE_VERSION, { templateId, versionId }),
+    importPersonalTemplate: (input: {
+      filePath: string;
+      name?: string;
+      category: TemplateCategory;
+    }): Promise<IpcResponse<DocumentTemplateDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_TEMPLATES_IMPORT_PERSONAL, input),
+    listDrafts: (): Promise<IpcResponse<DocumentDraftDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_DRAFTS_LIST),
+    saveDraft: (input: {
+      id?: string;
+      templateId?: string | null;
+      title: string;
+      clientId?: string | null;
+      caseId?: string | null;
+      processId?: string | null;
+      visualIdentityId?: string | null;
+      letterheadId?: string | null;
+      bodyText?: string;
+      richContentJson?: string | null;
+      pageConfigJson?: string | null;
+      customVariables?: Record<string, string>;
+      signatureAuthorized?: boolean;
+    }): Promise<IpcResponse<DocumentDraftDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_DRAFTS_SAVE, input),
+    deleteDraft: (id: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_DRAFTS_DELETE, { id }),
+    resolveVariables: (input: {
+      clientId?: string | null;
+      caseId?: string | null;
+      processId?: string | null;
+      visualIdentityId?: string | null;
+      customVariables?: Record<string, string>;
+    }): Promise<IpcResponse<{ variables: Record<string, string>; visualIdentity: VisualIdentityDto | null }>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_VARIABLES_RESOLVE, input),
+    generateDocument: (input: {
+      templateId?: string | null;
+      title: string;
+      clientId?: string | null;
+      caseId?: string | null;
+      processId?: string | null;
+      visualIdentityId?: string | null;
+      letterheadId?: string | null;
+      outputFormat: 'docx' | 'pdf' | 'pdf_print';
+      ast?: StudioDocumentAst;
+      overrideBodyText?: string;
+      pageConfig?: StudioPageConfig;
+      customVariables?: Record<string, string>;
+      authorizeVisualSignature?: boolean;
+      exportToPath?: string;
+    }): Promise<IpcResponse<GeneratedDocumentDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_GENERATE, input),
+    listKits: (): Promise<IpcResponse<DocumentKitDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_KITS_LIST),
+    saveKit: (input: {
+      id?: string;
+      name: string;
+      description?: string;
+      category?: string;
+      templateIds: string[];
+      defaultLetterheadId?: string | null;
+      defaultVisualIdentityId?: string | null;
+    }): Promise<IpcResponse<DocumentKitDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_KITS_SAVE, input),
+    deleteKit: (id: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_KITS_DELETE, { id }),
+    previewBatch: (input: {
+      kitId?: string | null;
+      templateIds?: string[];
+      clientId: string;
+      caseId?: string | null;
+      processId?: string | null;
+      visualIdentityId?: string | null;
+      customVariables?: Record<string, string>;
+    }): Promise<IpcResponse<StudioBatchPreviewDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_BATCH_PREVIEW, input),
+    generateBatch: (input: {
+      kitId?: string | null;
+      templateIds: string[];
+      clientId: string;
+      caseId?: string | null;
+      processId?: string | null;
+      visualIdentityId?: string | null;
+      letterheadId?: string | null;
+      outputFormat?: 'docx' | 'pdf' | 'pdf_print';
+      mergeIntoSinglePdf?: boolean;
+      mergedTitle?: string;
+      customVariables?: Record<string, string>;
+      authorizeVisualSignature?: boolean;
+      exportMergedPath?: string;
+      exportDirPath?: string;
+    }): Promise<IpcResponse<StudioBatchGenerateResultDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.STUDIO_BATCH_GENERATE, input),
   },
 } as const;
 

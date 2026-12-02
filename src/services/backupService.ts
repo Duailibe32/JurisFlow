@@ -167,6 +167,10 @@ function verifyVaultDocuments(sqlite: Database.Database, dek: Buffer, read: (rel
     references.push(...sqlite.prepare('SELECT vault_relpath AS relpath, sha256 FROM document_versions')
       .all() as typeof references);
   }
+  if (sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'studio_assets'").get()) {
+    references.push(...sqlite.prepare('SELECT vault_relpath AS relpath, sha256 FROM studio_assets')
+      .all() as typeof references);
+  }
   const verified = new Map<string, string>();
   for (const record of references) {
     const relative = record.relpath.replace(/\\/g, '/');
