@@ -17,6 +17,7 @@ import {
   Search,
   Settings2,
   ShieldCheck,
+  Trash2,
   UserRound,
   X,
 } from 'lucide-react';
@@ -66,6 +67,18 @@ export function ProcessesPage({
   const [clientFilter, setClientFilter] = useState('all');
   const [selectedProcess, setSelectedProcess] = useState<ProcessDto | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+
+  // Exclusão (lixeira) com confirmação e "Desfazer"
+  const [deleteTarget, setDeleteTarget] = useState<ProcessDto | null>(null);
+  const [deleteImpact, setDeleteImpact] = useState<{
+    pendingDeadlines: number;
+    upcomingHearings: number;
+    linkedDocuments: number;
+    movements: number;
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletedNotice, setDeletedNotice] = useState<{ id: string; label: string } | null>(null);
 
   // DataJud CNJ (Opt-in)
   const [syncingDatajud, setSyncingDatajud] = useState(false);
@@ -208,6 +221,52 @@ export function ProcessesPage({
       });
     } finally {
       setSyncingDatajud(false);
+    }
+  };
+
+  const processLabel = (p: ProcessDto): string =>
+    p.cnjNumber ? formatCnj(p.cnjNumber) : p.adminNumber || 'sem número';
+
+  const openDeleteProcess = async (p: ProcessDto) => {
+    setDeleteTarget(p);
+    setDeleteImpact(null);
+    setDeleteError(null);
+    try {
+      setDeleteImpact(await unwrapIpc(window.jurisflow.processes.deleteImpact(p.id)));
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Não foi possível verificar os vínculos.');
+    }
+  };
+
+  const confirmDeleteProcess = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await unwrapIpc(window.jurisflow.processes.delete(deleteTarget.id));
+      setDeletedNotice({ id: deleteTarget.id, label: processLabel(deleteTarget) });
+      if (selectedProcess?.id === deleteTarget.id) setSelectedProcess(null);
+      setDeleteTarget(null);
+      setSyncFeedback(null);
+      await queryClient.invalidateQueries({ queryKey: ['processes'] });
+      await queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Não foi possível excluir o processo.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const undoDeleteProcess = async () => {
+    if (!deletedNotice) return;
+    try {
+      const restored = await unwrapIpc(window.jurisflow.processes.restore(deletedNotice.id));
+      setDeletedNotice(null);
+      setSelectedProcess(restored);
+      await queryClient.invalidateQueries({ queryKey: ['processes'] });
+      await queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Não foi possível restaurar o processo.');
     }
   };
 
@@ -485,6 +544,75 @@ export function ProcessesPage({
         }
       />
 
+      {deletedNotice && (
+        <Alert variant="warning">
+          <div className="flex flex-wrap items-center justify-between gap-2" data-testid="process-deleted-notice">
+            <span>Processo {deletedNotice.label} excluído. Prazos, audiências e documentos continuam guardados.</span>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="outline" onClick={() => void undoDeleteProcess()}>
+                Desfazer
+              </Button>
+              <Button size="sm" variant="ghost" aria-label="Fechar aviso" onClick={() => setDeletedNotice(null)}>
+                <X className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </div>
+        </Alert>
+      )}
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="process-delete-title"
+            data-testid="process-delete-dialog"
+            className="w-full max-w-md rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl p-5 space-y-4"
+          >
+            <div className="flex items-center gap-2">
+              <Trash2 className="h-5 w-5 text-[#B91C1C]" />
+              <h3 id="process-delete-title" className="text-sm font-semibold">
+                Excluir processo {processLabel(deleteTarget)}?
+              </h3>
+            </div>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Cliente: {deleteTarget.clientName}. O processo sai da lista, mas nada é apagado de vez: os itens abaixo
+              continuam guardados e você pode desfazer logo em seguida.
+            </p>
+            {deleteImpact ? (
+              <ul className="text-xs space-y-1">
+                <li>{deleteImpact.pendingDeadlines} prazo(s) em aberto</li>
+                <li>{deleteImpact.upcomingHearings} audiência(s) futura(s)</li>
+                <li>{deleteImpact.linkedDocuments} documento(s) vinculado(s)</li>
+                <li>{deleteImpact.movements} movimentação(ões)</li>
+              </ul>
+            ) : (
+              !deleteError && <p className="text-xs text-[var(--text-secondary)]">Verificando vínculos...</p>
+            )}
+            {deleteImpact && deleteImpact.pendingDeadlines + deleteImpact.upcomingHearings > 0 && (
+              <Alert variant="warning">
+                Há prazos ou audiências em aberto ligados a este processo. Confira antes de excluir.
+              </Alert>
+            )}
+            {deleteError && <Alert variant="danger">{deleteError}</Alert>}
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="outline" onClick={() => setDeleteTarget(null)} disabled={deleting}>
+                Cancelar
+              </Button>
+              <Button
+                size="sm"
+                variant="danger"
+                data-testid="process-delete-confirm"
+                onClick={() => void confirmDeleteProcess()}
+                disabled={deleting || !deleteImpact}
+              >
+                {deleting ? 'Excluindo...' : 'Excluir processo'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-60 max-w-md flex-1">
           <Search className="h-3.5 w-3.5 absolute left-3 top-2.5 text-[var(--text-secondary)]" />
@@ -640,6 +768,17 @@ export function ProcessesPage({
                     <Badge variant="accent">
                       Valor: {formatCentsToBrl(selectedProcess.causeValueCents)}
                     </Badge>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      data-testid="process-delete-button"
+                      onClick={() => void openDeleteProcess(selectedProcess)}
+                      title="Excluir processo (vai para a lixeira e pode ser desfeito)"
+                      aria-label="Excluir processo"
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-[#B91C1C]" />
+                      Excluir
+                    </Button>
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-3 text-xs">

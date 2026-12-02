@@ -635,6 +635,28 @@ export function createHandlersRegistry(services: MainIpcServices) {
       handler: ({ input, conn, userId }) =>
         services.processesService.update(requireConn(conn).sqlite, requireUserId(userId), input),
     }),
+    [IPC_CHANNELS.PROCESSES_DELETE_IMPACT]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'processes:write',
+      schema: z.object({ id: z.string().min(1).max(80) }),
+      handler: ({ input, conn }) => services.processesService.getDeletionImpact(requireConn(conn).sqlite, input.id),
+    }),
+    [IPC_CHANNELS.PROCESSES_DELETE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'processes:write',
+      schema: z.object({ id: z.string().min(1).max(80) }),
+      handler: ({ input, conn, userId }) => {
+        services.processesService.softDelete(requireConn(conn).sqlite, requireUserId(userId), input.id);
+        return { deleted: true };
+      },
+    }),
+    [IPC_CHANNELS.PROCESSES_RESTORE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'processes:write',
+      schema: z.object({ id: z.string().min(1).max(80) }),
+      handler: ({ input, conn, userId }) =>
+        services.processesService.restore(requireConn(conn).sqlite, requireUserId(userId), input.id),
+    }),
     [IPC_CHANNELS.PROCESSES_REGISTER_FILING]: defineSecureHandler({
       requireAuth: true,
       permission: 'processes:write',

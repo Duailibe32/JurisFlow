@@ -296,6 +296,15 @@ const api = {
       ipcRenderer.invoke(IPC_CHANNELS.PROCESSES_LIST, query),
     get: (id: string): Promise<IpcResponse<ProcessDto>> =>
       ipcRenderer.invoke(IPC_CHANNELS.PROCESSES_GET, { id }),
+    deleteImpact: (
+      id: string,
+    ): Promise<
+      IpcResponse<{ pendingDeadlines: number; upcomingHearings: number; linkedDocuments: number; movements: number }>
+    > => ipcRenderer.invoke(IPC_CHANNELS.PROCESSES_DELETE_IMPACT, { id }),
+    delete: (id: string): Promise<IpcResponse<{ deleted: boolean }>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.PROCESSES_DELETE, { id }),
+    restore: (id: string): Promise<IpcResponse<ProcessDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.PROCESSES_RESTORE, { id }),
     create: (input: ProcessCreateInput): Promise<IpcResponse<ProcessDto>> =>
       ipcRenderer.invoke(IPC_CHANNELS.PROCESSES_CREATE, input),
     update: (input: ProcessCreateInput & { id: string }): Promise<IpcResponse<ProcessDto>> =>

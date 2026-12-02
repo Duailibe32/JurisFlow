@@ -400,6 +400,72 @@ export class ProcessesService {
     return this.getById(sqlite, input.processId);
   }
 
+  /** O que continua vinculado ao processo (mostrado na confirmação de exclusão). */
+  public getDeletionImpact(
+    sqlite: Database.Database,
+    id: string,
+  ): { pendingDeadlines: number; upcomingHearings: number; linkedDocuments: number; movements: number } {
+    const proc = sqlite
+      .prepare('SELECT id FROM processes WHERE id = ? AND deleted_at IS NULL')
+      .get(id) as { id: string } | undefined;
+    if (!proc) throw new AppError('NOT_FOUND', 'Processo não encontrado.');
+    const count = (sql: string): number =>
+      (sqlite.prepare(sql).get(id) as { total: number } | undefined)?.total ?? 0;
+    return {
+      pendingDeadlines: count(
+        "SELECT COUNT(*) AS total FROM deadlines WHERE process_id = ? AND deleted_at IS NULL AND status NOT IN ('completed','canceled')",
+      ),
+      upcomingHearings: count(
+        "SELECT COUNT(*) AS total FROM hearings WHERE process_id = ? AND deleted_at IS NULL AND date(scheduled_at) >= date('now')",
+      ),
+      linkedDocuments: count(
+        'SELECT COUNT(DISTINCT document_id) AS total FROM document_links WHERE process_id = ? AND deleted_at IS NULL',
+      ),
+      movements: count('SELECT COUNT(*) AS total FROM process_movements WHERE process_id = ?'),
+    };
+  }
+
+  /**
+   * Exclusão lógica (lixeira): o processo sai das listas, mas nada é apagado do banco.
+   * Prazos, audiências, documentos e movimentações continuam guardados e podem ser restaurados com `restore`.
+   */
+  public softDelete(sqlite: Database.Database, userId: string, id: string): void {
+    const proc = sqlite
+      .prepare('SELECT id, cnj_number, admin_number FROM processes WHERE id = ? AND deleted_at IS NULL')
+      .get(id) as { id: string; cnj_number: string; admin_number: string } | undefined;
+    if (!proc) throw new AppError('NOT_FOUND', 'Processo não encontrado.');
+    const now = new Date().toISOString();
+    sqlite.transaction(() => {
+      sqlite.prepare('UPDATE processes SET deleted_at = ?, updated_at = ? WHERE id = ?').run(now, now, id);
+      this.audit.append(sqlite, {
+        userId,
+        action: 'process.deleted',
+        entityType: 'processes',
+        entityId: id,
+        summary: { soft: true },
+      });
+    })();
+  }
+
+  public restore(sqlite: Database.Database, userId: string, id: string): ProcessDto {
+    const proc = sqlite
+      .prepare('SELECT id FROM processes WHERE id = ? AND deleted_at IS NOT NULL')
+      .get(id) as { id: string } | undefined;
+    if (!proc) throw new AppError('NOT_FOUND', 'Processo excluído não encontrado.');
+    const now = new Date().toISOString();
+    sqlite.transaction(() => {
+      sqlite.prepare('UPDATE processes SET deleted_at = NULL, updated_at = ? WHERE id = ?').run(now, id);
+      this.audit.append(sqlite, {
+        userId,
+        action: 'process.restored',
+        entityType: 'processes',
+        entityId: id,
+        summary: {},
+      });
+    })();
+    return this.getById(sqlite, id);
+  }
+
   private loadMovementsMap(sqlite: Database.Database): Map<string, ProcessMovementDto[]> {
     const rows = sqlite
       .prepare(
