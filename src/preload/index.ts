@@ -23,6 +23,8 @@ import type {
   CaseUpdateInput,
   ClientCreateInput,
   ClientDetailDto,
+  ClientReportGenerateInput,
+  ClientReportResultDto,
   ClientSummaryDto,
   ClientUpdateInput,
   ConflictAlertDto,
@@ -269,6 +271,10 @@ const api = {
       requiresDeadline?: boolean;
     }): Promise<IpcResponse<ProcessDto>> =>
       ipcRenderer.invoke(IPC_CHANNELS.PROCESSES_ADD_MOVEMENT, input),
+    generateClientReport: (
+      input: ClientReportGenerateInput,
+    ): Promise<IpcResponse<ClientReportResultDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.PROCESSES_GENERATE_CLIENT_REPORT, input),
   },
   datajud: {
     getConfig: (): Promise<IpcResponse<DatajudConfigDto>> =>

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { CountingRegime } from '@core/deadlines/calculator';
+import type { CommunicationRecordDto } from './productivity';
 
 export const personTypeSchema = z.enum(['PF', 'PJ']);
 export const prioritySchema = z.enum(['low', 'medium', 'high', 'urgent']);
@@ -329,4 +330,31 @@ export interface DatajudSyncResultDto {
   deadlineSuggestionsCount: number;
   updatedMetadataFields: string[];
   message: string;
+}
+
+export const clientReportGenerateSchema = z.object({
+  processId: z.string().min(1),
+  maxMovements: z.number().int().min(1).max(50).default(12),
+  includeUpcomingHearings: z.boolean().default(true),
+  includeTechnicalReference: z.boolean().default(true),
+  customNote: z.string().trim().max(1000).default(''),
+  saveToVault: z.boolean().default(true),
+  exportTargetPath: z.string().nullable().default(null),
+  prepareCommunicationChannel: z.enum(['whatsapp', 'email']).nullable().default(null),
+});
+export type ClientReportGenerateInput = z.input<typeof clientReportGenerateSchema>;
+
+export interface ClientReportResultDto {
+  processId: string;
+  clientId: string;
+  caseId: string;
+  filename: string;
+  byteSize: number;
+  pageCount: number;
+  documentId: string | null;
+  exportedPath: string | null;
+  plainSummaryText: string;
+  translatedMovementsCount: number;
+  upcomingHearingsCount: number;
+  communication: CommunicationRecordDto | null;
 }

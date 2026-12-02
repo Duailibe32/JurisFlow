@@ -223,6 +223,19 @@
 
 ---
 
+## Melhoria 4 (`v1.2.0-dev`) — Relatório de Andamento para o Cliente em PDF (Linguagem Simples) (01/12/2026)
+
+| Verificação / Comando | Resultado Real Observado |
+|---|---|
+| `npm run typecheck` | Exit code `0` (`tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json`). |
+| `npm run lint` | Exit code `0` (`eslint .`, 0 erros e 0 warnings). |
+| `npm run test` (`node scripts/run-vitest.mjs run`) | Exit code `0` — **29/29 arquivos passaram, 64/64 testes passaram** (`23.74s`), incluindo `tests/unit/plainLanguageTranslator.test.ts` (3 testes) e `tests/integration/client-progress-report.test.ts` (PDF gerado validado via `PDFDocument.load` e `extractPdfTextPages`, salvo cifrado no cofre como `client_progress_report`, rascunho WhatsApp preparado e `audit.verifyChain`). |
+| `npm run build` (`electron-vite build`) | Exit code `0` — Main (`out/main/index.js` `810.37 kB`), Preload (`out/preload/index.cjs` `28.66 kB`), Renderer (`ProcessesPage` `57.04 kB`, `CommunicationPage` `18.97 kB`). |
+| `npm run test:e2e` (`playwright test`) | Exit code `0` — **1/1 teste E2E Electron passou** (`15.0s` / `16.0s` total). |
+| `npm audit --omit=dev` | Exit code `0` — `found 0 vulnerabilities`. |
+
+---
+
 ## Template para Próximas Fases
 ```markdown
 ## Fase X — <Nome> (DD/MM/AAAA)

@@ -1,6 +1,14 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCheck, Copy, ExternalLink, MessageSquarePlus, Send } from 'lucide-react';
+import {
+  CheckCheck,
+  Copy,
+  ExternalLink,
+  FileText,
+  FolderOpen,
+  MessageSquarePlus,
+  Send,
+} from 'lucide-react';
 import type { CommunicationRecordDto } from '@shared/schemas/productivity';
 import { Alert, Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -23,6 +31,9 @@ export function CommunicationPage() {
   const [recipient, setRecipient] = useState('');
   const [subject, setSubject] = useState('');
   const [messageBody, setMessageBody] = useState('');
+  const [selectedReportProcessId, setSelectedReportProcessId] = useState('');
+  const [generatingPdfShortcut, setGeneratingPdfShortcut] = useState(false);
+  const [lastGeneratedPdfPath, setLastGeneratedPdfPath] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'danger'; msg: string } | null>(null);
 
   const clientsQuery = useQuery({
@@ -33,6 +44,14 @@ export function CommunicationPage() {
   const casesQuery = useQuery({
     queryKey: ['cases-mini'],
     queryFn: () => unwrapIpc(window.jurisflow.cases.list({ search: '', status: 'all' })),
+  });
+
+  const processesQuery = useQuery({
+    queryKey: ['processes-mini'],
+    queryFn: () =>
+      unwrapIpc(
+        window.jurisflow.processes.list({ processKind: 'all', search: '', status: 'all' }),
+      ),
   });
 
   const templatesQuery = useQuery({
@@ -139,6 +158,56 @@ export function CommunicationPage() {
     }
   };
 
+  const clientProcesses = (processesQuery.data ?? []).filter((p) => p.clientId === clientId);
+  const effectiveReportProcessId =
+    selectedReportProcessId && clientProcesses.some((p) => p.id === selectedReportProcessId)
+      ? selectedReportProcessId
+      : clientProcesses[0]?.id ?? '';
+
+  const handleGeneratePdfShortcut = async () => {
+    const proc = clientProcesses.find((p) => p.id === effectiveReportProcessId);
+    if (!proc) return;
+    setFeedback(null);
+    const dateStr = new Date().toISOString().slice(0, 10);
+    const savePath = await unwrapIpc(
+      window.jurisflow.system.selectSaveFile(
+        `Relatorio Andamento - ${proc.clientName} - ${dateStr}.pdf`,
+        'pdf',
+      ),
+    );
+    setGeneratingPdfShortcut(true);
+    try {
+      const res = await unwrapIpc(
+        window.jurisflow.processes.generateClientReport({
+          processId: proc.id,
+          maxMovements: 12,
+          includeUpcomingHearings: true,
+          includeTechnicalReference: true,
+          saveToVault: true,
+          exportTargetPath: savePath,
+          prepareCommunicationChannel: null,
+        }),
+      );
+      if (!caseId) setCaseId(proc.caseId);
+      setTemplateCode('relatorio_andamento_cliente');
+      setSubject(`Atualização do seu processo — ${proc.caseTitle}`);
+      setMessageBody(res.plainSummaryText);
+      setLastGeneratedPdfPath(res.exportedPath);
+      await queryClient.invalidateQueries({ queryKey: ['documents-list'] });
+      setFeedback({
+        type: 'success',
+        msg: `Relatório PDF "${res.filename}" gerado no cofre e resumo em linguagem simples preenchido na mensagem.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'danger',
+        msg: err instanceof Error ? err.message : 'Erro ao gerar relatório do processo.',
+      });
+    } finally {
+      setGeneratingPdfShortcut(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div>
@@ -167,6 +236,8 @@ export function CommunicationPage() {
                   onChange={(e) => {
                     const nextId = e.target.value;
                     setClientId(nextId);
+                    setSelectedReportProcessId('');
+                    setLastGeneratedPdfPath(null);
                     const cli = clientsQuery.data?.find((c) => c.id === nextId);
                     if (cli) {
                       setRecipient(channel === 'email' ? cli.primaryEmail : cli.primaryPhone);
@@ -233,6 +304,51 @@ export function CommunicationPage() {
                 <div>
                   <FieldLabel>Assunto</FieldLabel>
                   <Input value={subject} onChange={(e) => setSubject(e.target.value)} />
+                </div>
+              )}
+
+              {clientProcesses.length > 0 && (
+                <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 p-2.5 space-y-2">
+                  <div className="text-[11px] font-semibold flex items-center gap-1.5 text-[#14263D] dark:text-[#D6B47A]">
+                    <FileText className="h-3.5 w-3.5" />
+                    Relatório de Andamento em 1 Clique (Linguagem Simples)
+                  </div>
+                  <div className="flex flex-wrap gap-2 items-center">
+                    <Select
+                      value={effectiveReportProcessId}
+                      onChange={(e) => setSelectedReportProcessId(e.target.value)}
+                      className="flex-1 min-w-[180px]"
+                    >
+                      {clientProcesses.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {(p.cnjNumber || p.adminNumber || p.caseTitle).slice(0, 48)}
+                        </option>
+                      ))}
+                    </Select>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={generatingPdfShortcut}
+                      onClick={() => void handleGeneratePdfShortcut()}
+                    >
+                      {generatingPdfShortcut ? 'Gerando...' : 'Gerar PDF & Preencher'}
+                    </Button>
+                    {lastGeneratedPdfPath && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          const parent = lastGeneratedPdfPath.replace(/[\\/][^\\/]+$/, '');
+                          if (parent) void unwrapIpc(window.jurisflow.system.openFolder(parent));
+                        }}
+                      >
+                        <FolderOpen className="h-3.5 w-3.5" />
+                        Abrir Pasta
+                      </Button>
+                    )}
+                  </div>
                 </div>
               )}
 

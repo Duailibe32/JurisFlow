@@ -3,9 +3,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   Clock,
+  Copy,
+  ExternalLink,
   FileCheck2,
+  FileText,
+  FolderOpen,
   Gavel,
   Landmark,
+  Mail,
+  MessageCircle,
   Plus,
   RefreshCw,
   Search,
@@ -16,7 +22,12 @@ import {
 import { formatCentsToBrl, formatCnj, onlyDigits, parseBrlToCents } from '@core/validators';
 import type { CountingRegime } from '@core/deadlines/calculator';
 import type { ModuleId } from '@shared/navigation';
-import type { DatajudSyncResultDto, ProcessDto, ProcessMovementDto } from '@shared/schemas/legal';
+import type {
+  ClientReportResultDto,
+  DatajudSyncResultDto,
+  ProcessDto,
+  ProcessMovementDto,
+} from '@shared/schemas/legal';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader } from '../../components/ui/Card';
 import { FieldLabel, Input, Select } from '../../components/ui/Input';
@@ -66,6 +77,17 @@ export function ProcessesPage({
   const [dlPriority, setDlPriority] = useState<'low' | 'medium' | 'high' | 'urgent'>('high');
   const [dlSaving, setDlSaving] = useState(false);
   const [dlCreatedNotice, setDlCreatedNotice] = useState<string | null>(null);
+
+  // Relatório de Andamento para o Cliente (PDF Linguagem Simples)
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [reportMaxMovements, setReportMaxMovements] = useState(12);
+  const [reportIncludeHearings, setReportIncludeHearings] = useState(true);
+  const [reportIncludeTechRef, setReportIncludeTechRef] = useState(true);
+  const [reportExportCopy, setReportExportCopy] = useState(true);
+  const [reportCustomNote, setReportCustomNote] = useState('');
+  const [generatingReport, setGeneratingReport] = useState(false);
+  const [reportResult, setReportResult] = useState<ClientReportResultDto | null>(null);
+  const [reportFeedback, setReportFeedback] = useState<string | null>(null);
 
   // Novo processo
   const [caseId, setCaseId] = useState('');
@@ -250,6 +272,80 @@ export function ProcessesPage({
     } finally {
       setDlSaving(false);
     }
+  };
+
+  const openClientReportModal = () => {
+    if (!selectedProcess) return;
+    setReportResult(null);
+    setReportFeedback(null);
+    setReportCustomNote('');
+    setReportModalOpen(true);
+  };
+
+  const handleGenerateClientReport = async (
+    channel: 'whatsapp' | 'email' | null,
+  ) => {
+    if (!selectedProcess) return;
+    setReportFeedback(null);
+    let exportPath: string | null = null;
+    if (reportExportCopy) {
+      const dateStr = new Date().toISOString().slice(0, 10);
+      exportPath = await unwrapIpc(
+        window.jurisflow.system.selectSaveFile(
+          `Relatorio Andamento - ${selectedProcess.clientName} - ${dateStr}.pdf`,
+          'pdf',
+        ),
+      );
+      if (!exportPath) return;
+    }
+
+    setGeneratingReport(true);
+    try {
+      const res = await unwrapIpc(
+        window.jurisflow.processes.generateClientReport({
+          processId: selectedProcess.id,
+          maxMovements: reportMaxMovements,
+          includeUpcomingHearings: reportIncludeHearings,
+          includeTechnicalReference: reportIncludeTechRef,
+          customNote: reportCustomNote,
+          saveToVault: true,
+          exportTargetPath: exportPath,
+          prepareCommunicationChannel: channel,
+        }),
+      );
+      setReportResult(res);
+      await queryClient.invalidateQueries({ queryKey: ['documents-list'] });
+      await queryClient.invalidateQueries({ queryKey: ['communications-history'] });
+    } catch (err) {
+      setReportFeedback(
+        err instanceof Error ? err.message : 'Erro ao gerar relatório em linguagem simples.',
+      );
+    } finally {
+      setGeneratingReport(false);
+    }
+  };
+
+  const handleOpenReportFolder = async (filePath: string) => {
+    const parent = filePath.replace(/[\\/][^\\/]+$/, '');
+    if (parent) {
+      await unwrapIpc(window.jurisflow.system.openFolder(parent));
+    }
+  };
+
+  const handleOpenPreparedCommunication = async () => {
+    if (!reportResult?.communication) return;
+    if (reportResult.communication.externalUrl) {
+      await unwrapIpc(
+        window.jurisflow.system.openExternalUrl(reportResult.communication.externalUrl),
+      );
+    }
+    await unwrapIpc(
+      window.jurisflow.communications.markStatus({
+        id: reportResult.communication.id,
+        status: 'aberto',
+      }),
+    );
+    await queryClient.invalidateQueries({ queryKey: ['communications-history'] });
   };
 
   const openCreate = () => {
@@ -460,6 +556,15 @@ export function ProcessesPage({
                         </Button>
                       </>
                     )}
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={openClientReportModal}
+                      title="Gerar Relatório PDF em linguagem simples pronto para enviar ao cliente"
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      Relatório p/ Cliente (PDF)
+                    </Button>
                     <Badge variant="accent">
                       Valor: {formatCentsToBrl(selectedProcess.causeValueCents)}
                     </Badge>
@@ -933,6 +1038,196 @@ export function ProcessesPage({
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {reportModalOpen && selectedProcess && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-2xl rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
+              <div className="flex items-center gap-2 text-sm font-semibold">
+                <FileText className="h-4 w-4 text-[#14263D] dark:text-[#D6B47A]" />
+                Relatório de Andamento para o Cliente (Linguagem Simples)
+              </div>
+              <button
+                type="button"
+                onClick={() => setReportModalOpen(false)}
+                className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="rounded bg-[var(--bg-elevated)] p-2.5 text-xs">
+              <strong>{selectedProcess.clientName}</strong> — {selectedProcess.caseTitle}
+              <div className="text-[11px] text-[var(--text-secondary)] font-mono mt-0.5">
+                {selectedProcess.cnjNumber || selectedProcess.adminNumber || 'Sem número atribuído'}
+              </div>
+            </div>
+
+            {reportFeedback && <Alert variant="danger">{reportFeedback}</Alert>}
+
+            {!reportResult ? (
+              <div className="space-y-3 text-xs">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <FieldLabel>Movimentações na linha do tempo</FieldLabel>
+                    <Select
+                      value={String(reportMaxMovements)}
+                      onChange={(e) => setReportMaxMovements(Number(e.target.value))}
+                    >
+                      <option value="5">Últimas 5 movimentações</option>
+                      <option value="12">Últimas 12 movimentações (Recomendado)</option>
+                      <option value="25">Últimas 25 movimentações</option>
+                    </Select>
+                  </div>
+                  <div className="flex flex-col justify-end gap-1.5">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={reportIncludeHearings}
+                        onChange={(e) => setReportIncludeHearings(e.target.checked)}
+                      />
+                      Destacar próximas audiências agendadas
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={reportIncludeTechRef}
+                        onChange={(e) => setReportIncludeTechRef(e.target.checked)}
+                      />
+                      Exibir registro oficial discreto abaixo da tradução
+                    </label>
+                  </div>
+                </div>
+
+                <div>
+                  <FieldLabel>Recado personalizado para o cliente (opcional)</FieldLabel>
+                  <textarea
+                    rows={3}
+                    value={reportCustomNote}
+                    onChange={(e) => setReportCustomNote(e.target.value)}
+                    placeholder="Ex.: Não precisa comparecer ao fórum por enquanto; assim que sair a perícia avisaremos."
+                    className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 text-xs"
+                  />
+                </div>
+
+                <label className="flex items-center gap-2 cursor-pointer text-xs">
+                  <input
+                    type="checkbox"
+                    checked={reportExportCopy}
+                    onChange={(e) => setReportExportCopy(e.target.checked)}
+                  />
+                  Exportar também arquivo PDF para anexar no WhatsApp / E-mail (além de salvar no Cofre)
+                </label>
+
+                <div className="flex flex-wrap justify-end gap-2 pt-3 border-t border-[var(--border-subtle)]">
+                  <Button variant="outline" onClick={() => setReportModalOpen(false)}>
+                    Cancelar
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    disabled={generatingReport}
+                    onClick={() => void handleGenerateClientReport(null)}
+                  >
+                    <FileText className="h-3.5 w-3.5" />
+                    {generatingReport ? 'Gerando...' : 'Apenas Gerar PDF'}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={generatingReport}
+                    onClick={() => void handleGenerateClientReport('email')}
+                  >
+                    <Mail className="h-3.5 w-3.5" />
+                    Gerar PDF + Preparar E-mail
+                  </Button>
+                  <Button
+                    disabled={generatingReport}
+                    onClick={() => void handleGenerateClientReport('whatsapp')}
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    Gerar PDF + Preparar WhatsApp
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3 text-xs">
+                <Alert variant="success" title="Relatório PDF gerado em linguagem simples!">
+                  <div>
+                    Arquivo: <strong>{reportResult.filename}</strong> ({reportResult.pageCount} pág. •{' '}
+                    {(reportResult.byteSize / 1024).toFixed(1)} KB) — salvo criptografado no Cofre.
+                  </div>
+                  {reportResult.exportedPath && (
+                    <div className="mt-1 font-mono text-[11px]">{reportResult.exportedPath}</div>
+                  )}
+                </Alert>
+
+                <div>
+                  <FieldLabel>Mensagem resumida em linguagem simples (pronta para copiar)</FieldLabel>
+                  <textarea
+                    readOnly
+                    rows={8}
+                    value={reportResult.plainSummaryText}
+                    className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5 text-xs"
+                  />
+                </div>
+
+                <div className="flex flex-wrap justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(reportResult.plainSummaryText);
+                        setReportFeedback(null);
+                      }}
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      Copiar Texto
+                    </Button>
+                    {reportResult.exportedPath && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void handleOpenReportFolder(reportResult.exportedPath!)}
+                      >
+                        <FolderOpen className="h-3.5 w-3.5" />
+                        Abrir Pasta do PDF
+                      </Button>
+                    )}
+                    {reportResult.communication?.externalUrl && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => void handleOpenPreparedCommunication()}
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Abrir{' '}
+                        {reportResult.communication.channel === 'whatsapp'
+                          ? 'WhatsApp'
+                          : 'E-mail'}
+                      </Button>
+                    )}
+                    {onNavigate && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setReportModalOpen(false);
+                          onNavigate('communication');
+                        }}
+                      >
+                        Ir para Comunicação
+                      </Button>
+                    )}
+                  </div>
+                  <Button size="sm" onClick={() => setReportModalOpen(false)}>
+                    Concluir
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

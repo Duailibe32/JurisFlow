@@ -21,6 +21,7 @@ import {
   caseUpdateSchema,
   clientCreateSchema,
   clientListQuerySchema,
+  clientReportGenerateSchema,
   clientUpdateSchema,
   conflictCheckInputSchema,
   datajudConfigUpdateSchema,
@@ -85,7 +86,9 @@ import type { BootstrapConfigStore } from '@services/bootstrapConfig';
 import type { AppointmentsService } from '@modules/appointmentsService';
 import type { TemplatesService } from '@modules/templatesService';
 import type { SearchService } from '@modules/searchService';
-import type { CommunicationsService } from '@modules/communicationsService';
+import { CommunicationsService } from '@modules/communicationsService';
+import { ClientReportService } from '@modules/clientReportService';
+import { VaultService } from '@services/vaultService';
 import type { ImportersService } from '@modules/importersService';
 import type { FinanceService } from '@modules/financeService';
 import type { ReportsService } from '@modules/reportsService';
@@ -192,6 +195,7 @@ export interface MainIpcServices {
   aiRuntimeService?: AiRuntimeService;
   datajudService?: DatajudService;
   intimationReaderService?: IntimationReaderService;
+  clientReportService?: ClientReportService;
   emitAiProgress?: (event: AiProgressEventDto) => void;
   onSessionUnlocked?: () => void;
   onSessionLocked?: () => void;
@@ -2533,6 +2537,36 @@ export function createHandlersRegistry(services: MainIpcServices) {
           requireUserId(userId),
           input.filePath,
         );
+      },
+    }),
+    [IPC_CHANNELS.PROCESSES_GENERATE_CLIENT_REPORT]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: clientReportGenerateSchema,
+      handler: async ({ input, conn, session, userId }) => {
+        const dek = session.getDekCopy();
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        if (!dek || !vaultRoot) throw new AppError('UNAUTHORIZED', 'Cofre bloqueado.');
+        try {
+          const svc =
+            services.clientReportService ??
+            new ClientReportService(
+              services.processesService,
+              services.officeService,
+              new VaultService(),
+              services.communicationsService ?? new CommunicationsService(services.auditService),
+              services.auditService,
+            );
+          return await svc.generateClientReport(
+            requireConn(conn).sqlite,
+            dek,
+            vaultRoot,
+            requireUserId(userId),
+            input,
+          );
+        } finally {
+          dek.fill(0);
+        }
       },
     }),
   };

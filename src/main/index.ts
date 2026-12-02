@@ -40,6 +40,7 @@ import { CommunicationsService } from '@modules/communicationsService';
 import { ImportersService } from '@modules/importersService';
 import { FinanceService } from '@modules/financeService';
 import { ReportsService } from '@modules/reportsService';
+import { ClientReportService } from '@modules/clientReportService';
 import { AutomationsService } from '@modules/automationsService';
 import { AiAssistantService } from '@modules/aiAssistantService';
 import { AiRuntimeService } from '@services/aiRuntimeService';
@@ -125,6 +126,13 @@ function createServices() {
   const aiRuntimeService = new AiRuntimeService();
   const datajudService = new DatajudService(processesService, auditService);
   const intimationReaderService = new IntimationReaderService(auditService);
+  const clientReportService = new ClientReportService(
+    processesService,
+    officeService,
+    vaultService,
+    communicationsService,
+    auditService,
+  );
 
   let reminderTicker: NodeJS.Timeout | null = null;
   const trayManager = new TrayManager({
@@ -219,6 +227,7 @@ function createServices() {
     aiRuntimeService,
     datajudService,
     intimationReaderService,
+    clientReportService,
     trayManager,
     dispatchNativeToast,
     onSessionUnlocked: () => {
