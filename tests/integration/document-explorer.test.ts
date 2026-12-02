@@ -339,7 +339,7 @@ describe('Explorador de Documentos 1.5.0 — pastas virtuais, isolamento e expor
           .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'explorer_%' ORDER BY name")
           .all() as Array<{ name: string }>
       ).map((r) => r.name);
-      expect(tables).toEqual(['explorer_document_favorites', 'explorer_folder_items', 'explorer_folders']);
+      expect(tables).toEqual(['explorer_document_favorites', 'explorer_folder_items', 'explorer_folders', 'explorer_thumbnails']);
       const versions = (ctx.conn.sqlite.prepare('SELECT version FROM _jurisflow_migrations').all() as Array<{ version: string }>).map(
         (r) => r.version,
       );

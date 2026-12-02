@@ -38,6 +38,7 @@ import {
   PanelRightOpen,
   Pencil,
   RotateCcw,
+  Loader2,
   Search,
   ShieldCheck,
   Star,
@@ -59,6 +60,7 @@ import type {
   ExplorerTransferResultDto,
 } from '@shared/schemas/explorer';
 import { Button } from '../../components/ui/Button';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { Dialog } from '../../components/ui/Dialog';
 import { cn } from '../../lib/cn';
 import { unwrapIpc } from '../../lib/ipc';
@@ -85,6 +87,7 @@ type NodeKey = string;
 const PAGE_SIZE = 200;
 const MAX_OPEN_TABS = 6;
 const THUMB_CACHE_LIMIT = 80;
+const THUMB_WIDTH = 180;
 const DOC_DRAG_MIME = 'application/x-jurisflow-docs';
 const FOLDER_DRAG_MIME = 'application/x-jurisflow-folder';
 const PREFS_KEY = 'jurisflow.explorer.prefs.v1';
@@ -250,19 +253,34 @@ function useThumbCache(): ThumbCache {
         if (!supported) return Promise.resolve(null);
         const p = runLimited(async () => {
           if (!aliveRef.current) return null;
+          // 1) Miniatura já persistida no banco cifrado (válida enquanto o SHA-256 do original não mudar).
+          try {
+            const stored = await unwrapIpc(window.jurisflow.explorer.getThumbnails([doc.id], THUMB_WIDTH));
+            const hit = stored[doc.id];
+            if (hit) {
+              if (aliveRef.current) remember(doc.id, hit);
+              return hit;
+            }
+          } catch {
+            /* cache persistente indisponível: gera normalmente */
+          }
           const preview = await unwrapIpc(window.jurisflow.documents.preview(doc.id));
           if (!aliveRef.current) return null;
           let url: string;
           if (kind === 'pdf') {
             const { renderPdfThumbnail } = await import('../../components/pdf/PdfViewer');
-            url = await renderPdfThumbnail(preview.base64Data, 180);
+            url = await renderPdfThumbnail(preview.base64Data, THUMB_WIDTH);
           } else {
             url = await downscaleImage(
               `data:${preview.mimeType};base64,${preview.base64Data}`,
-              180,
+              THUMB_WIDTH,
             );
           }
           if (aliveRef.current) remember(doc.id, url);
+          // 2) Persiste para as próximas aberturas (falha silenciosa: é apenas cache).
+          if (url.length <= 400_000) {
+            void window.jurisflow.explorer.saveThumbnail(doc.id, THUMB_WIDTH, url).catch(() => undefined);
+          }
           return url;
         })
           .catch(() => null)
@@ -272,6 +290,29 @@ function useThumbCache(): ThumbCache {
       },
     };
   }, []);
+}
+
+/** Trecho do conteúdo encontrado; termos vêm entre colchetes do FTS5 e são destacados. */
+function ContentSnippet({ snippet }: { snippet: string }) {
+  const parts = snippet.split(/([[^]]*])/g).filter(Boolean);
+  return (
+    <span
+      className="block truncate text-[10.5px] leading-snug text-[var(--text-secondary)]"
+      title={snippet.replace(/[[]]/g, '')}
+      data-testid="explorer-content-snippet"
+    >
+      <span className="mr-1 font-semibold text-[#9A7B45] dark:text-[#D6B47A]">No conteúdo:</span>
+      {parts.map((p, i) =>
+        p.startsWith('[') && p.endsWith(']') ? (
+          <mark key={i} className="rounded-sm bg-[#D6B47A]/35 px-0.5 text-[var(--text-primary)]">
+            {p.slice(1, -1)}
+          </mark>
+        ) : (
+          <span key={i}>{p}</span>
+        ),
+      )}
+    </span>
+  );
 }
 
 function downscaleImage(src: string, width: number): Promise<string> {
@@ -350,9 +391,35 @@ function DocThumb({ doc, size = 'md' }: { doc: DocumentItemDto; size?: 'md' | 'l
 type Toast = {
   tone: 'ok' | 'warn' | 'err';
   text: string;
-  undo?: ExplorerTransferResultDto['undo'];
+  /** Exibe "Desfazer" (desfaz a ação mais recente do histórico). */
+  canUndo?: boolean;
   openDir?: string;
 };
+
+/** Histórico de "Desfazer" do Explorador (1.5.0): várias ações, da mais recente para a mais antiga. */
+type UndoEntry = { id: number; label: string; run: () => Promise<void> };
+const UNDO_LIMIT = 20;
+let undoCounter = 0;
+
+/** Converte a operação inversa devolvida pelo serviço em uma ação executável. */
+function transferUndoRunner(undo: NonNullable<ExplorerTransferResultDto['undo']>): () => Promise<void> {
+  return async () => {
+    if (undo.kind === 'move') {
+      // O serviço já devolve a operação inversa: aplicar como está.
+      await unwrapIpc(
+        window.jurisflow.explorer.transferDocuments({
+          fromFolderId: undo.fromFolderId,
+          toFolderId: undo.toFolderId,
+          documentIds: undo.documentIds,
+          mode: 'move',
+        }),
+      );
+    } else {
+      // Desfazer uma adição = retirar da pasta.
+      await unwrapIpc(window.jurisflow.explorer.removeDocuments(undo.folderId, undo.documentIds));
+    }
+  };
+}
 type CtxMenu = {
   x: number;
   y: number;
@@ -482,6 +549,24 @@ export function DocumentExplorer({
   const [node, setNodeRaw] = useState<NodeKey>('all');
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(['clients', 'folders']));
   const [search, setSearch] = useState('');
+  const [contentSearch, setContentSearch] = useState(true);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => window.clearTimeout(t);
+  }, [search]);
+  const contentQuery = useQuery({
+    queryKey: ['explorer-content', debouncedSearch],
+    queryFn: () => unwrapIpc(window.jurisflow.explorer.searchContent(debouncedSearch, 1000)),
+    enabled: contentSearch && debouncedSearch.length >= 3,
+    staleTime: 30_000,
+  });
+  const contentHits = useMemo(() => {
+    const m = new Map<string, string>();
+    if (!contentSearch || debouncedSearch.length < 3) return m;
+    for (const h of contentQuery.data ?? []) m.set(h.documentId, h.snippet);
+    return m;
+  }, [contentQuery.data, contentSearch, debouncedSearch]);
   const [formatFilter, setFormatFilter] = useState<FormatFilter>('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -570,6 +655,28 @@ export function DocumentExplorer({
     },
     [refresh],
   );
+
+  /* ---------------------------- histórico de desfazer (várias ações) --------------------------- */
+  const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
+  const pushUndo = useCallback((label: string, run: () => Promise<void>) => {
+    undoCounter += 1;
+    const entry: UndoEntry = { id: undoCounter, label, run };
+    setUndoStack((prev) => [entry, ...prev].slice(0, UNDO_LIMIT));
+  }, []);
+  const undoLast = () => {
+    const [top] = undoStack;
+    if (!top || busy) return;
+    setUndoStack((prev) => prev.filter((e) => e.id !== top.id));
+    void runAction(async () => {
+      await top.run();
+      const left = undoStack.length - 1;
+      setToast({
+        tone: 'ok',
+        text: `Desfeito: ${top.label}.${left > 0 ? ` Ainda é possível desfazer ${left} ação(ões).` : ''}`,
+        canUndo: left > 0,
+      });
+    });
+  };
 
   /* ---------------------------- clientes (com desambiguação de homônimos) ---------------------- */
   const clients = useMemo(() => {
@@ -737,9 +844,11 @@ export function DocumentExplorer({
       if (formatFilter !== 'all' && formatOf(d) !== formatFilter) return false;
       if (categoryFilter !== 'all' && d.subfolderCode !== categoryFilter) return false;
       if (!q) return true;
-      return normalize(
-        `${d.standardizedName} ${d.originalFilename} ${d.clientName ?? ''} ${d.caseTitle ?? ''} ${d.caseCode ?? ''}`,
-      ).includes(q);
+      return (
+        normalize(
+          `${d.standardizedName} ${d.originalFilename} ${d.clientName ?? ''} ${d.caseTitle ?? ''} ${d.caseCode ?? ''}`,
+        ).includes(q) || contentHits.has(d.id)
+      );
     });
     const dir = prefs.sortDir === 'asc' ? 1 : -1;
     list.sort((a, b) => {
@@ -759,7 +868,7 @@ export function DocumentExplorer({
       }
     });
     return list;
-  }, [nodeInfo.nodeDocs, search, formatFilter, categoryFilter, prefs.sortKey, prefs.sortDir]);
+  }, [nodeInfo.nodeDocs, search, formatFilter, categoryFilter, prefs.sortKey, prefs.sortDir, contentHits]);
 
   const filteredFolders = useMemo(() => {
     const q = normalize(search.trim());
@@ -857,7 +966,15 @@ export function DocumentExplorer({
         setSelected(new Set());
         setOpenTabs((prev) => prev.filter((t) => !ids.includes(t)));
         setActiveTab('explorer');
-        setToast({ tone: 'ok', text: `${ids.length} documento(s) movido(s) para a Lixeira.` });
+        const trashed = [...ids];
+        pushUndo(`mover ${trashed.length} documento(s) para a Lixeira`, async () => {
+          for (const id of trashed) await unwrapIpc(window.jurisflow.documents.restore(id));
+        });
+        setToast({
+          tone: 'ok',
+          text: `${ids.length} documento(s) movido(s) para a Lixeira.`,
+          canUndo: true,
+        });
       },
     });
   };
@@ -933,10 +1050,12 @@ export function DocumentExplorer({
             mode,
           }),
         );
+        const label = `${mode === 'move' ? 'mover' : 'adicionar'} ${res.affected} documento(s) para "${foldersById.get(toFolderId)?.name ?? 'pasta'}"`;
+        if (res.undo) pushUndo(label, transferUndoRunner(res.undo));
         setToast({
           tone: 'ok',
           text: `${res.affected} documento(s) ${mode === 'move' ? 'movido(s)' : 'adicionado(s)'} para "${foldersById.get(toFolderId)?.name ?? 'pasta'}".`,
-          undo: res.undo,
+          canUndo: Boolean(res.undo),
         });
       },
     });
@@ -956,10 +1075,12 @@ export function DocumentExplorer({
           mode,
         }),
       );
+      const label = `${mode === 'move' ? 'mover' : 'adicionar'} ${res.affected} documento(s) para "${foldersById.get(toFolderId)?.name ?? 'pasta'}"`;
+      if (res.undo) pushUndo(label, transferUndoRunner(res.undo));
       setToast({
         tone: 'ok',
         text: `${res.affected} documento(s) ${mode === 'move' ? 'movido(s)' : 'adicionado(s)'} para "${foldersById.get(toFolderId)?.name ?? 'pasta'}".`,
-        undo: res.undo,
+        canUndo: Boolean(res.undo),
       });
     });
   };
@@ -970,46 +1091,23 @@ export function DocumentExplorer({
     void runAction(async () => {
       const affected = await unwrapIpc(window.jurisflow.explorer.removeDocuments(folder.id, ids));
       setSelected(new Set());
+      pushUndo(`retirar ${affected} documento(s) de "${folder.name}"`, async () => {
+        await unwrapIpc(
+          window.jurisflow.explorer.transferDocuments({
+            fromFolderId: null,
+            toFolderId: folder.id,
+            documentIds: ids,
+            mode: 'copy',
+          }),
+        );
+      });
       setToast({
         tone: 'ok',
         text: `${affected} documento(s) retirado(s) de "${folder.name}". Os documentos continuam no cofre.`,
-        undo: { kind: 'remove', folderId: folder.id, documentIds: ids },
+        canUndo: true,
       });
     });
   };
-
-  const undoLast = (undo: NonNullable<Toast['undo']>) =>
-    void runAction(async () => {
-      if (undo.kind === 'move') {
-        await unwrapIpc(
-          window.jurisflow.explorer.transferDocuments({
-            // O serviço já devolve a operação inversa: aplicar como está.
-            fromFolderId: undo.fromFolderId,
-            toFolderId: undo.toFolderId,
-            documentIds: undo.documentIds,
-            mode: 'move',
-          }),
-        );
-      } else {
-        // 'remove' → re-adiciona; para desfazer uma adição, o serviço devolve kind 'remove'.
-        const currentlyIn = new Set(folderItems[undo.folderId] ?? []);
-        const allIn = undo.documentIds.every((id) => currentlyIn.has(id));
-        if (allIn)
-          await unwrapIpc(
-            window.jurisflow.explorer.removeDocuments(undo.folderId, undo.documentIds),
-          );
-        else
-          await unwrapIpc(
-            window.jurisflow.explorer.transferDocuments({
-              fromFolderId: null,
-              toFolderId: undo.folderId,
-              documentIds: undo.documentIds,
-              mode: 'copy',
-            }),
-          );
-      }
-      setToast({ tone: 'ok', text: 'Operação desfeita.' });
-    });
 
   /* ------------------------------------ ações de pasta --------------------------------------- */
   const createFolder = (parentId: string | null, clientId: string | null) =>
@@ -1035,6 +1133,12 @@ export function DocumentExplorer({
       confirmLabel: 'Renomear',
       action: async (name) => {
         await unwrapIpc(window.jurisflow.explorer.renameFolder(f.id, name));
+        if (name.trim() !== f.name) {
+          pushUndo(`renomear "${f.name}" para "${name.trim()}"`, async () => {
+            await unwrapIpc(window.jurisflow.explorer.renameFolder(f.id, f.name));
+          });
+          setToast({ tone: 'ok', text: `Pasta renomeada para "${name.trim()}".`, canUndo: true });
+        }
       },
     });
 
@@ -1047,7 +1151,11 @@ export function DocumentExplorer({
       excludeSubtreeOf: f.id,
       action: async (parentId) => {
         await unwrapIpc(window.jurisflow.explorer.moveFolder(f.id, parentId));
-        setToast({ tone: 'ok', text: 'Pasta movida.' });
+        const previousParent = f.parentId;
+        pushUndo(`mover a pasta "${f.name}"`, async () => {
+          await unwrapIpc(window.jurisflow.explorer.moveFolder(f.id, previousParent));
+        });
+        setToast({ tone: 'ok', text: 'Pasta movida.', canUndo: true });
       },
     });
 
@@ -1064,12 +1172,19 @@ export function DocumentExplorer({
         });
       } else if (kind === 'archive' || kind === 'unarchive') {
         await unwrapIpc(window.jurisflow.explorer.setFolderArchived(f.id, kind === 'archive'));
+        pushUndo(`${kind === 'archive' ? 'arquivar' : 'desarquivar'} "${f.name}"`, async () => {
+          await unwrapIpc(window.jurisflow.explorer.setFolderArchived(f.id, kind !== 'archive'));
+        });
         setToast({
           tone: 'ok',
           text: kind === 'archive' ? 'Pasta arquivada.' : 'Pasta desarquivada.',
+          canUndo: true,
         });
       } else if (kind === 'favorite') {
         await unwrapIpc(window.jurisflow.explorer.toggleFolderFavorite(f.id));
+        pushUndo(`favoritar/desfavoritar "${f.name}"`, async () => {
+          await unwrapIpc(window.jurisflow.explorer.toggleFolderFavorite(f.id));
+        });
       } else {
         await unwrapIpc(window.jurisflow.explorer.restoreFolder(f.id));
         setToast({ tone: 'ok', text: 'Pasta restaurada.' });
@@ -1085,7 +1200,10 @@ export function DocumentExplorer({
       action: async () => {
         const n = await unwrapIpc(window.jurisflow.explorer.trashFolder(f.id));
         if (node === `folder:${f.id}`) setNode('folders');
-        setToast({ tone: 'ok', text: `${n} pasta(s) movida(s) para a Lixeira.` });
+        pushUndo(`excluir a pasta "${f.name}"`, async () => {
+          await unwrapIpc(window.jurisflow.explorer.restoreFolder(f.id));
+        });
+        setToast({ tone: 'ok', text: `${n} pasta(s) movida(s) para a Lixeira.`, canUndo: true });
       },
     });
 
@@ -1185,6 +1303,9 @@ export function DocumentExplorer({
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
       e.preventDefault();
       setSelected(new Set(visibleDocs.map((d) => d.id)));
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      undoLast();
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
       e.preventDefault();
       searchRef.current?.focus();
@@ -1242,8 +1363,8 @@ export function DocumentExplorer({
   }, [ctxMenu]);
 
   useEffect(() => {
-    if (!toast || toast.tone === 'err' || toast.undo || toast.openDir) return;
-    const t = window.setTimeout(() => setToast(null), 5000);
+    if (!toast || toast.tone === 'err' || toast.openDir) return;
+    const t = window.setTimeout(() => setToast(null), toast.canUndo ? 12000 : 5000);
     return () => window.clearTimeout(t);
   }, [toast]);
 
@@ -1586,6 +1707,7 @@ export function DocumentExplorer({
               {doc.pageCount > 0 ? `${doc.pageCount} pág. · ` : ''}
               {formatBytesPt(doc.byteSize)}
             </div>
+            {contentHits.get(doc.id) && <ContentSnippet snippet={contentHits.get(doc.id) ?? ''} />}
           </div>
         ))}
       </div>
@@ -1604,7 +1726,9 @@ export function DocumentExplorer({
             )}
           >
             <DocTypeIcon doc={doc} className="h-4 w-4 shrink-0" />
-            <span className="truncate">{doc.standardizedName}</span>
+            <span className="truncate" title={contentHits.get(doc.id)?.replace(/[[]]/g, '') ?? doc.standardizedName}>
+              {doc.standardizedName}
+            </span>
             {favoriteDocs.has(doc.id) && (
               <Star className="h-3 w-3 shrink-0 fill-[#D6B47A] text-[#D6B47A]" />
             )}
@@ -1642,8 +1766,11 @@ export function DocumentExplorer({
           >
             <div className="flex min-w-0 items-center gap-2">
               <DocTypeIcon doc={doc} className="h-4 w-4 shrink-0" />
-              <span className="truncate font-medium" title={doc.standardizedName}>
-                {doc.standardizedName}
+              <span className="flex min-w-0 flex-col">
+                <span className="truncate font-medium" title={doc.standardizedName}>
+                  {doc.standardizedName}
+                </span>
+                {contentHits.get(doc.id) && <ContentSnippet snippet={contentHits.get(doc.id) ?? ''} />}
               </span>
               {favoriteDocs.has(doc.id) && (
                 <Star className="h-3 w-3 shrink-0 fill-[#D6B47A] text-[#D6B47A]" />
@@ -1693,7 +1820,7 @@ export function DocumentExplorer({
       <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] px-3 py-2">
         <nav
           aria-label="Caminho"
-          className="flex min-w-0 flex-1 items-center gap-1 text-xs"
+          className="flex min-w-[9rem] flex-[1_1_100%] items-center gap-1 text-xs xl:flex-1"
           data-testid="explorer-breadcrumbs"
         >
           {nodeInfo.crumbs.map((c, i) => (
@@ -1721,11 +1848,29 @@ export function DocumentExplorer({
               setSearch(e.target.value);
               setVisibleCount(PAGE_SIZE);
             }}
-            placeholder="Buscar nesta pasta (Ctrl+F)"
+            placeholder={contentSearch ? 'Buscar por nome ou conteúdo (Ctrl+F)' : 'Buscar pelo nome (Ctrl+F)'}
             aria-label="Buscar documentos"
-            className="h-8 w-56 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] pl-7 pr-2 text-xs"
+            data-testid="explorer-search"
+            className="h-8 w-64 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] pl-7 pr-2 text-xs"
           />
         </div>
+        <label
+          className="flex h-8 cursor-pointer select-none items-center gap-1.5 rounded-md border border-[var(--border-subtle)] px-2 text-[11px]"
+          title="Inclui o texto dos documentos (camada de texto/OCR) na busca"
+        >
+          <input
+            type="checkbox"
+            checked={contentSearch}
+            onChange={(e) => setContentSearch(e.target.checked)}
+            data-testid="explorer-content-toggle"
+            className="h-3.5 w-3.5 accent-[#B8935A]"
+          />
+          No conteúdo
+          {contentSearch && contentQuery.isFetching && <Loader2 className="h-3 w-3 animate-spin" />}
+          {contentSearch && debouncedSearch.length >= 3 && !contentQuery.isFetching && contentQuery.data && (
+            <span className="tabular-nums text-[var(--text-secondary)]">({contentHits.size})</span>
+          )}
+        </label>
         <select
           aria-label="Filtrar por formato"
           value={formatFilter}
@@ -1879,6 +2024,22 @@ export function DocumentExplorer({
           <>
             <Button
               size="sm"
+              variant="ghost"
+              disabled={busy || undoStack.length === 0}
+              onClick={undoLast}
+              title={
+                undoStack[0]
+                  ? `Desfazer: ${undoStack[0].label} (Ctrl+Z) — ${undoStack.length} ação(ões) no histórico`
+                  : 'Nada para desfazer'
+              }
+              aria-label={undoStack[0] ? `Desfazer: ${undoStack[0].label}` : 'Nada para desfazer'}
+              data-testid="explorer-undo"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+              {undoStack.length > 0 && <span className="tabular-nums">{undoStack.length}</span>}
+            </Button>
+            <Button
+              size="sm"
               variant="outline"
               disabled={busy || isTrashView || node === 'archived'}
               onClick={() =>
@@ -1972,15 +2133,29 @@ export function DocumentExplorer({
               </div>
             )}
             {filteredDocs.length === 0 && filteredFolders.length === 0 ? (
-              <div className="p-10 text-center text-xs text-[var(--text-secondary)]">
-                {node === 'trash'
-                  ? 'A Lixeira está vazia.'
-                  : search || formatFilter !== 'all' || categoryFilter !== 'all'
-                    ? 'Nenhum documento corresponde à busca/filtros.'
-                    : node.startsWith('folder:')
-                      ? 'Pasta vazia. Arraste documentos para cá a partir de "Todos" ou use "Adicionar à pasta".'
-                      : 'Nenhum documento aprovado ainda. Arraste arquivos para esta área ou use "Importar" — eles passam pela Triagem antes de entrar no repositório.'}
-              </div>
+              <EmptyState
+                icon={node === 'trash' ? Trash2 : search || formatFilter !== 'all' || categoryFilter !== 'all' ? Search : FolderOpen}
+                title={
+                  node === 'trash'
+                    ? 'A Lixeira está vazia'
+                    : search || formatFilter !== 'all' || categoryFilter !== 'all'
+                      ? 'Nenhum documento encontrado'
+                      : node.startsWith('folder:')
+                        ? 'Pasta vazia'
+                        : 'Nenhum documento no repositório'
+                }
+                description={
+                  node === 'trash'
+                    ? 'Documentos e pastas excluídos aparecem aqui e podem ser restaurados.'
+                    : search || formatFilter !== 'all' || categoryFilter !== 'all'
+                      ? contentSearch
+                        ? 'Nada encontrado no nome nem no conteúdo. Revise o termo ou os filtros.'
+                        : 'Nada encontrado no nome. Ative "No conteúdo" para procurar também no texto dos documentos.'
+                      : node.startsWith('folder:')
+                        ? 'Arraste documentos para cá a partir de "Todos" ou use "Adicionar à pasta".'
+                        : 'Arraste arquivos para esta área ou use "Importar" — eles passam pela Triagem antes de entrar no repositório.'
+                }
+              />
             ) : (
               docList
             )}
@@ -2039,10 +2214,11 @@ export function DocumentExplorer({
               mode: 'copy',
             }),
           );
+          if (res.undo) pushUndo(`organizar em "${s.folderPath}"`, transferUndoRunner(res.undo));
           setToast({
             tone: 'ok',
             text: `Documento organizado em "${s.folderPath}".`,
-            undo: res.undo,
+            canUndo: Boolean(res.undo),
           });
         })
       }
@@ -2363,12 +2539,13 @@ export function DocumentExplorer({
             )}
           >
             <span className="min-w-0 flex-1">{toast.text}</span>
-            {toast.undo && (
+            {toast.canUndo && undoStack.length > 0 && (
               <Button
                 size="sm"
                 variant="outline"
                 disabled={busy}
-                onClick={() => toast.undo && undoLast(toast.undo)}
+                onClick={undoLast}
+                data-testid="explorer-toast-undo"
               >
                 <Undo2 className="h-3.5 w-3.5" /> Desfazer
               </Button>

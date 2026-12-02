@@ -37,9 +37,10 @@ test('Document Studio: identidade, papéis timbrados, biblioteca, kits, revisão
     await expect(nameInput).toBeVisible({ timeout: 15_000 });
     await nameInput.fill('Identidade E2E Sintética');
     await win.getByRole('button', { name: 'Salvar Identidade Visual' }).click();
-    await expect(win.getByText('Identidade visual "Identidade E2E Sintética" salva', { exact: false }).first()).toBeVisible({
-      timeout: 15_000,
-    });
+    const savedMsg = win.getByText('Identidade visual "Identidade E2E Sintética" salva', { exact: false });
+    await expect(savedMsg.first()).toBeVisible({ timeout: 15_000 });
+    // Regressão: a confirmação aparece uma única vez (antes era exibida pelo painel e pela página).
+    await expect(savedMsg).toHaveCount(1);
 
     // 3. Petições e modelos: barra guiada + Prévia Preenchida
     await openModule(win, 'Petições e modelos');

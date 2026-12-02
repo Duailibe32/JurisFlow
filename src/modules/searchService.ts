@@ -26,7 +26,7 @@ const ENTITY_ROUTE: Record<SearchEntityType, string> = {
   template: '/petitions',
 };
 
-function sanitizeFtsQuery(rawQuery: string): string | null {
+export function sanitizeFtsQuery(rawQuery: string): string | null {
   const tokens = rawQuery
     .normalize('NFKC')
     .replace(/["'*(){}[\]:^\\/-]+/g, ' ')

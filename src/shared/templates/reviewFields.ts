@@ -275,3 +275,14 @@ export function predictGeneratedFileName(title: string, format: 'pdf' | 'pdf_pri
       .slice(0, 120) || 'Documento';
   return `${base}.${format === 'docx' ? 'docx' : 'pdf'}`;
 }
+
+/**
+ * Memória de campos (1.5.0): só lembra dados do documento que NÃO são identificadores pessoais
+ * (CPF/CNPJ/RG) nem datas — minimização LGPD. Ex.: parte contrária, vara, comarca, cidade.
+ */
+export function isRememberableReviewToken(token: string): boolean {
+  const t = token.toLowerCase();
+  if (/(^|[._])(cpf|cnpj|cpf_cnpj|rg|senha|password|token)($|[._])/.test(t)) return false;
+  if (t.startsWith('data.') || t.startsWith('date')) return false;
+  return true;
+}

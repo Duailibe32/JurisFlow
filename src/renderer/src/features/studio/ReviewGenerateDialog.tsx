@@ -5,6 +5,7 @@ import {
   CircleDashed,
   FileText,
   FolderOpen,
+  History,
   Loader2,
   PenLine,
   Printer,
@@ -80,6 +81,8 @@ export function ReviewGenerateDialog(props: {
   saveScopes: Record<string, ReviewSaveScope>;
   onSaveScopeChange: (token: string, scope: ReviewSaveScope) => void;
   suggestions: Record<string, string[]>;
+  /** Valores lembrados de documentos anteriores (sugestões; nada é aplicado sem clique). */
+  remembered?: Record<string, string>;
   outputFormat: ReviewOutputFormat;
   onOutputFormatChange: (f: ReviewOutputFormat) => void;
   exportExternal: boolean;
@@ -107,6 +110,16 @@ export function ReviewGenerateDialog(props: {
     [props.usedTokens, props.baseVariables, props.manualValues],
   );
   const summary = useMemo(() => summarizeReview(states), [states]);
+  const remembered = props.remembered ?? {};
+  // Campos vazios (sem cadastro e sem digitação) para os quais há valor lembrado.
+  const rememberable = states.filter(
+    (s) => s.status === 'pending' && (remembered[s.def.token] ?? '').trim().length > 0,
+  );
+  const applyAllRemembered = () => {
+    for (const s of rememberable) {
+      props.onManualValueChange(s.def.token, applyReviewMask(s.def.mask, remembered[s.def.token] ?? ''));
+    }
+  };
   const filled = summary.auto + summary.manual;
 
   const recordUpdates = states.filter(
@@ -311,6 +324,28 @@ export function ReviewGenerateDialog(props: {
             </div>
           )}
 
+          {rememberable.length > 0 && phase.kind !== 'done' && (
+            <div
+              className="flex flex-wrap items-center gap-2 rounded-lg border border-[#D6B47A]/50 bg-[#D6B47A]/10 px-3 py-2 text-xs"
+              data-testid="review-memory-banner"
+            >
+              <History className="h-4 w-4 shrink-0 text-[#9A7B45] dark:text-[#D6B47A]" />
+              <span className="min-w-0 flex-1">
+                {rememberable.length} campo(s) em branco têm valores usados em documentos anteriores
+                {props.clientName ? ` de ${props.clientName}` : ''}. Revise antes de gerar.
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={applyAllRemembered}
+                data-testid="review-memory-apply-all"
+              >
+                Usar valores lembrados
+              </Button>
+            </div>
+          )}
+
           {states.length === 0 && (
             <div className="rounded-lg border border-dashed border-[var(--border-subtle)] p-6 text-center text-xs text-[var(--text-secondary)]">
               Este documento não utiliza campos dinâmicos.
@@ -386,6 +421,22 @@ export function ReviewGenerateDialog(props: {
                             onClick={() => props.onManualValueChange(st.def.token, '')}
                           >
                             <RotateCcw className="h-3 w-3" /> Restaurar valor do cadastro
+                          </button>
+                        ) : st.status === 'pending' && remembered[st.def.token] ? (
+                          <button
+                            type="button"
+                            data-testid="review-memory-use"
+                            className="inline-flex max-w-full items-center gap-1 truncate text-[#9A7B45] hover:underline dark:text-[#D6B47A]"
+                            title="Valor usado em um documento anterior"
+                            onClick={() =>
+                              props.onManualValueChange(
+                                st.def.token,
+                                applyReviewMask(st.def.mask, remembered[st.def.token] ?? ''),
+                              )
+                            }
+                          >
+                            <History className="h-3 w-3 shrink-0" />
+                            <span className="truncate">Usar o último valor: {remembered[st.def.token]}</span>
                           </button>
                         ) : (
                           <span className="text-[var(--text-secondary)]">{st.def.hint ?? ''}</span>

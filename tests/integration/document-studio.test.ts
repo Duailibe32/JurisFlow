@@ -1366,10 +1366,15 @@ describe('Estúdio de Documentos e Identidade Visual (1.4.0-rc.1)', () => {
       ALTER TABLE document_templates DROP COLUMN default_letterhead_id;
       ALTER TABLE document_templates DROP COLUMN rich_content_json;
       ALTER TABLE document_templates DROP COLUMN page_config_json;
+      DROP TRIGGER IF EXISTS trg_ocr_results_content_fts_ai;
+      DROP TRIGGER IF EXISTS trg_ocr_results_content_fts_ad;
+      DROP TABLE IF EXISTS document_content_fts;
+      DROP TABLE IF EXISTS explorer_thumbnails;
+      DROP TABLE IF EXISTS review_field_memory;
       DROP TABLE IF EXISTS explorer_document_favorites;
       DROP TABLE IF EXISTS explorer_folder_items;
       DROP TABLE IF EXISTS explorer_folders;
-      DELETE FROM _jurisflow_migrations WHERE version IN ('0012', '0013');
+      DELETE FROM _jurisflow_migrations WHERE version IN ('0012', '0013', '0014');
     `);
     const vCountBefore = holder.conn!.sqlite
       .prepare('SELECT COUNT(*) as cnt FROM _jurisflow_migrations')

@@ -1140,6 +1140,51 @@ export const PHASE1_MIGRATIONS: readonly MigrationDefinition[] = [
       );
     `,
   },
+  {
+    version: '0014',
+    name: 'v15_content_search_thumbnails_field_memory',
+    sql: `
+      -- Busca pelo conteúdo: índice FTS5 do texto extraído (camada de texto/OCR) de cada documento,
+      -- mantido automaticamente a cada novo resultado de extração.
+      CREATE VIRTUAL TABLE IF NOT EXISTS document_content_fts USING fts5(
+        document_id UNINDEXED,
+        body,
+        tokenize='unicode61 remove_diacritics 2'
+      );
+      CREATE TRIGGER IF NOT EXISTS trg_ocr_results_content_fts_ai AFTER INSERT ON ocr_results BEGIN
+        DELETE FROM document_content_fts WHERE document_id = NEW.document_id;
+        INSERT INTO document_content_fts (document_id, body) VALUES (NEW.document_id, NEW.full_text);
+      END;
+      CREATE TRIGGER IF NOT EXISTS trg_ocr_results_content_fts_ad AFTER DELETE ON ocr_results BEGIN
+        DELETE FROM document_content_fts WHERE document_id = OLD.document_id
+          AND NOT EXISTS (SELECT 1 FROM ocr_results o WHERE o.document_id = OLD.document_id);
+      END;
+      DELETE FROM document_content_fts;
+      INSERT INTO document_content_fts (document_id, body)
+        SELECT o.document_id, o.full_text FROM ocr_results o
+        WHERE o.rowid = (SELECT o2.rowid FROM ocr_results o2 WHERE o2.document_id = o.document_id
+                         ORDER BY o2.created_at DESC, o2.rowid DESC LIMIT 1);
+
+      -- Miniaturas persistidas no banco cifrado (invalidadas pelo SHA-256 do original).
+      CREATE TABLE IF NOT EXISTS explorer_thumbnails (
+        document_id TEXT PRIMARY KEY NOT NULL REFERENCES documents(id),
+        sha256 TEXT NOT NULL,
+        width INTEGER NOT NULL,
+        data_url TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      -- Memória de campos do modal de revisão (por cliente; '' = geral). Valores ficam no banco cifrado.
+      CREATE TABLE IF NOT EXISTS review_field_memory (
+        client_id TEXT NOT NULL DEFAULT '',
+        token TEXT NOT NULL,
+        value TEXT NOT NULL,
+        use_count INTEGER NOT NULL DEFAULT 1,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (client_id, token)
+      );
+    `,
+  },
 ];
 
 export interface MigrationRunResult {

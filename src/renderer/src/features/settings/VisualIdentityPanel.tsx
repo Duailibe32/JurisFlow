@@ -71,9 +71,10 @@ export function VisualIdentityPanel({
   const [assetKindFilter, setAssetKindFilter] = useState<string>('all');
   const [assetSearch, setAssetSearch] = useState('');
 
+  // Uma única exibição por mensagem: se a página-mãe exibe o retorno, o painel não repete o aviso.
   const notify = (fb: { type: 'success' | 'danger'; msg: string }) => {
-    setLocalMsg(fb);
-    onFeedback?.(fb);
+    if (onFeedback) onFeedback(fb);
+    else setLocalMsg(fb);
   };
 
   const identitiesQuery = useQuery({

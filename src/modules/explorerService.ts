@@ -5,6 +5,7 @@ import type Database from 'better-sqlite3-multiple-ciphers';
 import { AppError } from '@shared/errors';
 import { LOGICAL_SUBFOLDERS } from '@core/triage/documentTypes';
 import { normalizeNameForSearch } from '@core/validators';
+import { sanitizeFtsQuery } from './searchService';
 import { assertPathInsideRoot, assertSafeExportPath, publishNewFile, sanitizeWindowsFilename } from '@security/pathGuard';
 import type {
   ExplorerFolderDto,
@@ -509,24 +510,107 @@ export class ExplorerService {
     const sub = LOGICAL_SUBFOLDERS.find((s) => s.code === doc.subfolder_code);
     const subNorm = sub ? normalizeNameForSearch(sub.name) : '';
     const folders = this.getState(sqlite).folders.filter((f) => !f.deletedAt && !f.archivedAt);
-    const out: ExplorerFolderSuggestionDto[] = [];
+    // Aprendizado: onde documentos do MESMO cliente e do MESMO tipo já foram guardados.
+    const learned = new Map<string, number>();
+    const learnedRows = sqlite
+      .prepare(
+        `SELECT fi.folder_id AS folder_id, COUNT(*) AS n
+         FROM explorer_folder_items fi
+         JOIN document_links dl ON dl.document_id = fi.document_id AND dl.is_primary = 1 AND dl.deleted_at IS NULL
+         JOIN documents d ON d.id = fi.document_id AND d.deleted_at IS NULL
+         WHERE fi.document_id <> ?
+           AND COALESCE(dl.subfolder_code, '05') = ?
+           AND COALESCE(dl.client_id, '') = COALESCE(?, '')
+         GROUP BY fi.folder_id`,
+      )
+      .all(doc.id, doc.subfolder_code, doc.client_id) as Array<{ folder_id: string; n: number }>;
+    for (const r of learnedRows) learned.set(r.folder_id, r.n);
+
+    const out: Array<ExplorerFolderSuggestionDto & { score: number }> = [];
     for (const f of folders) {
       // Nunca sugerir pasta de outro cliente; documento sem cliente só vai para pastas gerais.
       if (f.clientId !== null && f.clientId !== doc.client_id) continue;
       if (f.caseId && doc.case_id && f.caseId !== doc.case_id) continue;
+      // Já está na pasta: nada a sugerir.
+      if (sqlite.prepare('SELECT 1 FROM explorer_folder_items WHERE folder_id = ? AND document_id = ?').get(f.id, doc.id)) continue;
       const nameNorm = normalizeNameForSearch(f.name);
       const nameMatch = subNorm.length > 0 && (nameNorm.includes(subNorm) || subNorm.includes(nameNorm));
       const caseMatch = Boolean(f.caseId && doc.case_id && f.caseId === doc.case_id);
-      if (!nameMatch && !caseMatch) continue;
-      const high = nameMatch && f.clientId === doc.client_id && doc.client_id !== null && (doc.confidence ?? 0) >= 75;
+      const habit = learned.get(f.id) ?? 0;
+      if (!nameMatch && !caseMatch && habit < 2) continue;
+      const sameClient = f.clientId === doc.client_id && doc.client_id !== null;
+      const high = (nameMatch && sameClient && (doc.confidence ?? 0) >= 75) || (habit >= 3 && (sameClient || doc.client_id === null));
+      const reasons: string[] = [];
+      if (habit >= 2) reasons.push(`Você costuma guardar ${sub?.name ?? 'este tipo de documento'} aqui (${habit} documentos)`);
+      if (nameMatch) reasons.push(`Tipo documental: ${sub?.name ?? 'documento'}`);
+      if (caseMatch) reasons.push('Mesmo caso/processo');
       out.push({
         folderId: f.id,
         folderPath: this.folderPath(sqlite, f.id),
         confidence: high ? 'alta' : 'baixa',
-        reason: nameMatch ? `Tipo documental: ${sub?.name ?? 'documento'}` : 'Mesmo caso/processo',
+        reason: reasons.join(' · '),
+        score: (high ? 1000 : 0) + habit * 10 + (nameMatch ? 5 : 0) + (caseMatch ? 3 : 0),
       });
     }
-    return out.sort((a, b) => (a.confidence === b.confidence ? a.folderPath.localeCompare(b.folderPath) : a.confidence === 'alta' ? -1 : 1));
+    return out
+      .sort((a, b) => b.score - a.score || a.folderPath.localeCompare(b.folderPath, 'pt-BR'))
+      .slice(0, 8)
+      .map(({ score: _score, ...s }) => s);
+  }
+
+  /**
+   * Busca pelo conteúdo (texto extraído/OCR) via FTS5. Retorna só documentos ativos, com trecho destacado.
+   * O renderer cruza o resultado com os documentos visíveis na pasta atual.
+   */
+  public searchContent(
+    sqlite: Database.Database,
+    input: { query: string; limit?: number },
+  ): Array<{ documentId: string; snippet: string }> {
+    const fts = sanitizeFtsQuery(input.query);
+    if (!fts) return [];
+    try {
+      const rows = sqlite
+        .prepare(
+          `SELECT f.document_id AS document_id,
+                  snippet(document_content_fts, 1, '[', ']', '…', 14) AS snippet
+           FROM document_content_fts f
+           JOIN documents d ON d.id = f.document_id AND d.deleted_at IS NULL
+           WHERE document_content_fts MATCH ?
+           ORDER BY bm25(document_content_fts) ASC
+           LIMIT ?`,
+        )
+        .all(fts, input.limit ?? 500) as Array<{ document_id: string; snippet: string }>;
+      return rows.map((r) => ({ documentId: r.document_id, snippet: r.snippet.replace(/\s+/g, ' ').trim() }));
+    } catch {
+      throw new AppError('INTERNAL_ERROR', 'A busca pelo conteúdo está indisponível. Tente novamente.');
+    }
+  }
+
+  /** Miniaturas persistidas e ainda válidas (mesmo SHA-256 do original). */
+  public getThumbnails(sqlite: Database.Database, documentIds: string[], width: number): Record<string, string> {
+    const out: Record<string, string> = {};
+    const stmt = sqlite.prepare(
+      `SELECT t.data_url FROM explorer_thumbnails t JOIN documents d ON d.id = t.document_id
+       WHERE t.document_id = ? AND t.sha256 = d.sha256 AND t.width = ?`,
+    );
+    for (const id of documentIds) {
+      const r = stmt.get(id, width) as { data_url: string } | undefined;
+      if (r) out[id] = r.data_url;
+    }
+    return out;
+  }
+
+  public saveThumbnail(sqlite: Database.Database, input: { documentId: string; width: number; dataUrl: string }): boolean {
+    const doc = sqlite.prepare('SELECT sha256 FROM documents WHERE id = ?').get(input.documentId) as { sha256: string } | undefined;
+    if (!doc) throw new AppError('NOT_FOUND', 'Documento não encontrado.');
+    sqlite
+      .prepare(
+        `INSERT INTO explorer_thumbnails (document_id, sha256, width, data_url, created_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(document_id) DO UPDATE SET sha256 = excluded.sha256, width = excluded.width,
+           data_url = excluded.data_url, created_at = excluded.created_at`,
+      )
+      .run(input.documentId, doc.sha256, input.width, input.dataUrl, new Date().toISOString());
+    return true;
   }
 
   /** Exporta um único documento para um diretório escolhido (sem sobrescrever; fora do cofre). */

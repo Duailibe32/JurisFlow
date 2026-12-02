@@ -1,6 +1,7 @@
 import type {
   ExplorerFolderDto,
   ExplorerFolderSuggestionDto,
+  ExplorerContentHitDto,
   ExplorerStateDto,
   ExplorerTransferResultDto,
 } from '@shared/schemas/explorer';
@@ -1260,6 +1261,16 @@ const api = {
     }): Promise<IpcResponse<ExplorerTransferResultDto>> => ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_DOCS_TRANSFER, input),
     removeDocuments: (folderId: string, documentIds: string[]): Promise<IpcResponse<number>> =>
       ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_DOCS_REMOVE, { folderId, documentIds }),
+    searchContent: (query: string, limit?: number): Promise<IpcResponse<ExplorerContentHitDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_CONTENT_SEARCH, { query, limit }),
+    getThumbnails: (documentIds: string[], width: number): Promise<IpcResponse<Record<string, string>>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_THUMBS_GET, { documentIds, width }),
+    saveThumbnail: (documentId: string, width: number, dataUrl: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_THUMB_SAVE, { documentId, width, dataUrl }),
+    getReviewMemory: (clientId: string | null): Promise<IpcResponse<Record<string, string>>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REVIEW_MEMORY_GET, { clientId }),
+    rememberReviewValues: (clientId: string | null, values: Record<string, string>): Promise<IpcResponse<number>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REVIEW_MEMORY_REMEMBER, { clientId, values }),
     suggestFolders: (documentId: string): Promise<IpcResponse<ExplorerFolderSuggestionDto[]>> =>
       ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_SUGGEST, { documentId }),
     exportFolder: (folderId: string, targetDir: string): Promise<IpcResponse<{ rootPath: string; exportedCount: number }>> =>

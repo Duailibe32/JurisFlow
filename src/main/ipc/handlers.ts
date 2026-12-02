@@ -96,7 +96,13 @@ import {
   explorerRenameFolderSchema,
   explorerSetArchivedSchema,
   explorerTransferSchema,
+  explorerContentSearchSchema,
+  explorerThumbnailGetSchema,
+  explorerThumbnailSaveSchema,
+  reviewMemoryGetSchema,
+  reviewMemoryRememberSchema,
 } from '@shared/schemas/explorer';
+import { ReviewMemoryService } from '@modules/reviewMemoryService';
 import type { ChecklistsService } from '@modules/checklistsService';
 import type { DeadlinesService } from '@modules/deadlinesService';
 import { IntimationReaderService } from '@modules/intimationReaderService';
@@ -282,6 +288,8 @@ export function createHandlersRegistry(services: MainIpcServices) {
     }
     return userId;
   }
+
+  const reviewMemory = new ReviewMemoryService();
 
   function requireExplorer(): ExplorerService {
     if (!services.explorerService) {
@@ -3569,6 +3577,37 @@ export function createHandlersRegistry(services: MainIpcServices) {
         const sqlite = requireConn(conn).sqlite;
         return svc.suggestFolders(sqlite, input.documentId);
       },
+    }),
+    [IPC_CHANNELS.EXPLORER_CONTENT_SEARCH]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: explorerContentSearchSchema,
+      handler: ({ input, conn }) => requireExplorer().searchContent(requireConn(conn).sqlite, input),
+    }),
+    [IPC_CHANNELS.EXPLORER_THUMBS_GET]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: explorerThumbnailGetSchema,
+      handler: ({ input, conn }) =>
+        requireExplorer().getThumbnails(requireConn(conn).sqlite, input.documentIds, input.width),
+    }),
+    [IPC_CHANNELS.EXPLORER_THUMB_SAVE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: explorerThumbnailSaveSchema,
+      handler: ({ input, conn }) => requireExplorer().saveThumbnail(requireConn(conn).sqlite, input),
+    }),
+    [IPC_CHANNELS.REVIEW_MEMORY_GET]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: reviewMemoryGetSchema,
+      handler: ({ input, conn }) => reviewMemory.get(requireConn(conn).sqlite, input.clientId),
+    }),
+    [IPC_CHANNELS.REVIEW_MEMORY_REMEMBER]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: reviewMemoryRememberSchema,
+      handler: ({ input, conn }) => reviewMemory.remember(requireConn(conn).sqlite, input.clientId, input.values),
     }),
     [IPC_CHANNELS.EXPLORER_DOC_EXPORT]: defineSecureHandler({
       requireAuth: true,

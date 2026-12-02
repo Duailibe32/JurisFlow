@@ -244,6 +244,12 @@ export function StudioWorkspace({
     queryKey: ['processes-mini'],
     queryFn: () => unwrapIpc(window.jurisflow.processes.list({ search: '', status: 'all' })),
   });
+  // Memória de campos (por cliente): valores digitados em documentos anteriores, oferecidos como sugestão.
+  const reviewMemoryQuery = useQuery({
+    queryKey: ['review-memory', clientId || ''],
+    queryFn: () => unwrapIpc(window.jurisflow.explorer.getReviewMemory(clientId || null)),
+    staleTime: 60_000,
+  });
   const resolvedVarsQuery = useQuery({
     // Causa raiz do bug da revisão (rc.1): a chave incluía customVars, então cada tecla trocava
     // a consulta e recalculava a lista de pendências, desmontando o input em edição.
@@ -554,6 +560,18 @@ export function StudioWorkspace({
 
     setAuthorizeSignature(false);
     setConfirmMissingFields(false);
+    // Lembra apenas o que foi digitado em campos que NÃO vieram do cadastro (o filtro LGPD fica no Main).
+    const toRemember = Object.fromEntries(
+      Object.entries(customVars).filter(([token, v]) => v.trim().length > 0 && !(baseVars[token] ?? '').trim()),
+    );
+    if (Object.keys(toRemember).length > 0) {
+      try {
+        await unwrapIpc(window.jurisflow.explorer.rememberReviewValues(clientId || null, toRemember));
+        await queryClient.invalidateQueries({ queryKey: ['review-memory'] });
+      } catch {
+        /* a memória é apenas conveniência: nunca bloqueia a geração já concluída */
+      }
+    }
     await queryClient.invalidateQueries({ queryKey: ['generated-documents'] });
     await queryClient.invalidateQueries({ queryKey: ['documents'] });
     onFeedback?.({
@@ -619,8 +637,11 @@ export function StudioWorkspace({
     }
     const comarcas = [...new Set(procs.map((p) => p.comarca).filter((v): v is string => Boolean(v)))].slice(0, 20);
     if (comarcas.length) out['processo.comarca'] = comarcas;
+    for (const [token, value] of Object.entries(reviewMemoryQuery.data ?? {})) {
+      out[token] = [value, ...(out[token] ?? []).filter((v) => v !== value)];
+    }
     return out;
-  }, [processesQuery.data, clientId]);
+  }, [processesQuery.data, clientId, reviewMemoryQuery.data]);
 
   const filteredCases = (casesQuery.data ?? []).filter((c) => !clientId || c.clientId === clientId);
   const filteredProcesses = (processesQuery.data ?? []).filter((p) => !caseId || p.caseId === caseId);
@@ -1709,6 +1730,7 @@ export function StudioWorkspace({
         saveScopes={reviewSaveScopes}
         onSaveScopeChange={(token, scope) => setReviewSaveScopes((prev) => ({ ...prev, [token]: scope }))}
         suggestions={reviewSuggestions}
+        remembered={reviewMemoryQuery.data ?? {}}
         outputFormat={outputFormat}
         onOutputFormatChange={setOutputFormat}
         exportExternal={exportExternal}

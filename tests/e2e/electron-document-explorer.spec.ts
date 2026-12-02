@@ -126,6 +126,18 @@ test('Explorador: pastas virtuais, isolamento de cliente, visualizador sem disto
     await win.getByLabel('Buscar documentos').fill('');
     await expect(win.getByTestId('explorer-doc')).toHaveCount(3);
 
+    // 2b. Busca pelo CONTEÚDO (texto extraído/OCR via FTS5): "sintetica" só existe dentro dos PDFs alfa.
+    await expect(win.getByTestId('explorer-content-toggle')).toBeChecked();
+    await win.getByLabel('Buscar documentos').fill('sintetica');
+    await expect(win.getByTestId('explorer-doc')).toHaveCount(2, { timeout: 10_000 });
+    await expect(win.getByTestId('explorer-content-snippet').first()).toContainText(/sintetica/i);
+    // Sem o conteúdo, a busca olha só o nome: nenhum resultado.
+    await win.getByTestId('explorer-content-toggle').uncheck();
+    await expect(win.getByTestId('explorer-doc')).toHaveCount(0);
+    await win.getByTestId('explorer-content-toggle').check();
+    await win.getByLabel('Buscar documentos').fill('');
+    await expect(win.getByTestId('explorer-doc')).toHaveCount(3);
+
     // 3. Criar pasta e subpasta (pastas virtuais no banco criptografado)
     await win.getByTestId('tree-custom-folders').click();
     await win.getByTestId('explorer-new-folder').click();
@@ -157,10 +169,21 @@ test('Explorador: pastas virtuais, isolamento de cliente, visualizador sem disto
     await expect(win.getByTestId('explorer-toast')).toContainText('2 documento(s) adicionado(s)');
     await win.getByTestId('tree-folder-Pasta E2E Geral').click();
     await expect(win.getByTestId('explorer-doc')).toHaveCount(2);
-    // Desfazer
-    await win.getByRole('button', { name: 'Desfazer' }).click();
+    // Desfazer em vários níveis: renomear a pasta (2ª ação) e adicionar documentos (1ª ação).
+    await win.getByTestId('tree-folder-Pasta E2E Geral').click({ button: 'right' });
+    await win.getByRole('menuitem', { name: /Renomear/ }).click();
+    await win.getByTestId('explorer-prompt-input').fill('Pasta E2E Renomeada');
+    await win.getByTestId('explorer-prompt-ok').click();
+    await expect(win.getByTestId('explorer-undo')).toContainText('2');
+    await win.getByTestId('explorer-undo').click(); // desfaz a renomeação
+    await expect(win.getByTestId('explorer-toast')).toContainText('Desfeito: renomear');
+    await expect(win.getByTestId('tree-folder-Pasta E2E Geral')).toBeVisible();
+    await win.getByTestId('tree-folder-Pasta E2E Geral').click();
+    await expect(win.getByTestId('explorer-doc')).toHaveCount(2);
+    await win.getByTestId('explorer-toast-undo').click(); // desfaz a adição (Ctrl+Z também funciona)
     await expect(win.getByTestId('explorer-doc')).toHaveCount(0);
-    await expect(win.getByTestId('explorer-toast')).toContainText('Operação desfeita');
+    await expect(win.getByTestId('explorer-toast')).toContainText('Desfeito: adicionar 2 documento(s)');
+    await expect(win.getByTestId('explorer-undo')).toBeDisabled();
 
     // 5. Isolamento: pasta vinculada ao cliente Alfa recusa documento do cliente Beta
     await win.getByRole('treeitem', { name: /Cliente Explorer Alfa/ }).click();
