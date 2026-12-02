@@ -1,15 +1,16 @@
+<a name="topo"></a>
 <div align="center">
   <img src="./docs/images/hero-banner.png" alt="JurisFlow — Intelligent Legal Workspace" width="100%" />
 
   <h1>JurisFlow</h1>
 
-  <p><strong>Seu escritório jurídico em um aplicativo local para Windows.</strong></p>
-  <p>Organize clientes, casos e processos, acompanhe prazos e transforme arquivos avulsos em um acervo pesquisável. O banco, o cofre e o processamento de documentos ficam no computador do escritório.</p>
+  <p><strong>Gestão jurídica local para Windows</strong></p>
+  <p>Do primeiro atendimento ao protocolo. Reúna clientes, processos, prazos e documentos em um espaço de trabalho, com banco e cofre no próprio computador.</p>
 
   <p>
-    <a href="./INSTALLATION.md"><img alt="Windows 10 e 11 x64" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0078D4?style=flat-square" /></a>
-    <a href="#funcionalidades"><img alt="24 módulos" src="https://img.shields.io/badge/Gest%C3%A3o-24%20m%C3%B3dulos-243B53?style=flat-square" /></a>
-    <a href="#privacidade-e-segurança"><img alt="Dados locais e criptografados" src="https://img.shields.io/badge/Dados-locais%20e%20criptografados-16675A?style=flat-square" /></a>
+    <a href="#instalação-no-windows"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-173653?style=flat-square" /></a>
+    <a href="./docs/definitive-release/RELEASE_CANDIDATE_REPORT.md"><img alt="Versão candidata 1.3.0-rc.1" src="https://img.shields.io/badge/Candidato-1.3.0--rc.1-B08C47?style=flat-square" /></a>
+    <a href="#privacidade-e-segurança"><img alt="Cofre local criptografado" src="https://img.shields.io/badge/Cofre-local%20criptografado-196F68?style=flat-square" /></a>
   </p>
 
   <p>
@@ -17,9 +18,12 @@
     <a href="#galeria">Galeria</a> ·
     <a href="#funcionalidades">Funcionalidades</a> ·
     <a href="#validação-e-limites">Validação</a> ·
-    <a href="#documentação">Documentação</a>
+    <a href="#documentação">Documentação</a> ·
+    <a href="#autoria">Autoria</a>
   </p>
 </div>
+
+---
 
 ## Instalação no Windows
 
@@ -38,14 +42,14 @@ Faça o primeiro ensaio em um ambiente isolado com dados sintéticos. No assiste
 
 ## Como o JurisFlow entra na rotina
 
-1. **Receba o cliente.** Registre o atendimento, verifique alertas de duplicidade e conflito de interesses e vincule o caso ao cliente.
-2. **Organize as provas.** Importe arquivos em lote, revise a triagem e monte um dossiê PDF com os documentos selecionados. O cofre preserva os originais.
-3. **Acompanhe o trabalho.** Distribua tarefas no Kanban, agende audiências e confira o cálculo de cada prazo antes de confirmá-lo.
-4. **Cuide do escritório.** Prepare peças e mensagens, acompanhe honorários e valores de clientes e gere backups criptografados.
+| Da entrada ao andamento | Do controle à entrega |
+| --- | --- |
+| **Atendimento e casos**<br>Registre o cliente, confira alertas de duplicidade e conflito de interesses e reúna o histórico do caso. | **Agenda e prazos**<br>Organize tarefas no Kanban, agende audiências e confira a memória de cálculo antes de confirmar um prazo. |
+| **Provas e dossiês**<br>Importe arquivos em lote, revise a classificação e monte dossiês PDF. O cofre preserva os originais. | **Produção e financeiro**<br>Prepare peças e mensagens, acompanhe honorários e valores de clientes e mantenha backups criptografados. |
 
 ## Galeria
 
-Capturas da versão 1.1.0 com dados sintéticos. Clique nas imagens para explorar a interface.
+*Interface da versão 1.1.0, com dados sintéticos. Clique em uma captura para ampliar.*
 
 <table>
   <tr>
@@ -74,6 +78,11 @@ Capturas da versão 1.1.0 com dados sintéticos. Clique nas imagens para explora
 </details>
 
 ## Funcionalidades
+
+Os 24 módulos são organizados em cinco áreas. Abra o catálogo para consultar cada fluxo.
+
+<details>
+<summary><strong>Ver todos os módulos</strong></summary>
 
 ### Visão geral e rotina
 
@@ -125,6 +134,10 @@ A triagem usa **OCR offline em português nas imagens** e extrai a camada de tex
 | Cofre digital | Consultar originais criptografados, verificar integridade e recuperar itens da lixeira. |
 | Backup e recuperação | Gerar backups criptografados `.jfbackup`, validar a integridade e restaurar com a senha mestre ou o kit de recuperação. |
 | Configurações | Gerenciar dados do escritório, áreas jurídicas, temas, sessão e auditoria. Importar quadros Trello (JSON/CSV) e clientes (CSV/XLSX) com prévia e opção de desfazer lotes. |
+
+</details>
+
+### Atalhos
 
 | Atalho | Ação |
 | --- | --- |
@@ -199,7 +212,17 @@ Para empacotar localmente, execute `npm run dist:win -- --publish never`. A conf
 
 | Quero consultar | Documentos |
 | --- | --- |
-| Usar o aplicativo | [Guia do usuário](./USER_GUIDE.md) · [Instalação no Windows](./INSTALLATION.md) |
+| Usar o aplicativo | [Guia do usuário](./USER_GUIDE.md) · [Relatório do candidato Windows](./docs/definitive-release/RELEASE_CANDIDATE_REPORT.md) |
 | Entender o produto | [Especificação](./PRODUCT_SPEC.md) · [Contexto](./PROJECT_CONTEXT.md) · [Design system](./DESIGN_SYSTEM.md) |
 | Explorar a implementação | [Arquitetura](./ARCHITECTURE.md) · [Banco de dados](./DATABASE_SCHEMA.md) · [Decisões técnicas](./DECISIONS.md) |
 | Acompanhar o desenvolvimento | [Changelog](./CHANGELOG.md) · [Roadmap](./ROADMAP.md) · [Tarefas](./TASKS.md) · [Governança](./AGENTS.md) |
+
+---
+
+## Autoria
+
+<div align="center">
+  <p><strong>JurisFlow · Criado e desenvolvido por Duailibe32</strong></p>
+  <p>Desenvolvi o JurisFlow para reunir em um só lugar a rotina que vivia espalhada entre planilhas, pastas, calendários e ferramentas de PDF.</p>
+  <p><a href="https://github.com/Duailibe32">Duailibe32 no GitHub</a> · <a href="#topo">Voltar ao topo</a></p>
+</div>
