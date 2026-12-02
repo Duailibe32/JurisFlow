@@ -352,6 +352,10 @@ export class TemplatesService {
     if (!fs.existsSync(input.filePath)) {
       throw new AppError('NOT_FOUND', 'Arquivo .docx não encontrado.');
     }
+    const stat = fs.statSync(input.filePath);
+    if (!stat.isFile() || stat.size <= 0 || stat.size > 25 * 1024 * 1024) {
+      throw new AppError('VALIDATION_ERROR', 'Arquivo .docx inválido ou excede 25 MB.');
+    }
     const buf = fs.readFileSync(input.filePath);
     const info = this.vault.validateFileBuffer(path.basename(input.filePath), buf);
     if (info.extension !== '.docx') {

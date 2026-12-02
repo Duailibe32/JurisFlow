@@ -1137,3 +1137,36 @@ export const aiRequests = sqliteTable(
     index('idx_ai_requests_created').on(table.createdAt),
   ],
 );
+
+// =============================================================================
+// Controle de Horas Trabalhadas (v1.2.0 — Migration 0009)
+// =============================================================================
+
+export const timeEntries = sqliteTable(
+  'time_entries',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    clientId: text('client_id').references(() => clients.id, { onDelete: 'set null' }),
+    caseId: text('case_id').references(() => legalCases.id, { onDelete: 'set null' }),
+    taskId: text('task_id').references(() => tasks.id, { onDelete: 'set null' }),
+    description: text('description').notNull().default(''),
+    startedAt: text('started_at').notNull(),
+    endedAt: text('ended_at'),
+    durationSeconds: integer('duration_seconds').notNull().default(0),
+    hourlyRateCents: integer('hourly_rate_cents').notNull().default(0),
+    billable: integer('billable', { mode: 'boolean' }).notNull().default(true),
+    status: text('status').notNull().default('running'),
+    billedEntryId: text('billed_entry_id').references(() => financialEntries.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    index('idx_time_entries_case').on(table.caseId),
+    index('idx_time_entries_status').on(table.status),
+  ],
+);

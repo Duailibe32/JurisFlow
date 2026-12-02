@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   app,
   BrowserWindow,
@@ -35,7 +36,6 @@ import { AgendaService } from '@modules/agendaService';
 import { NotificationService } from '@services/notificationService';
 import { BackupService } from '@services/backupService';
 import { UpdateCheckService } from '@services/updateCheckService';
-import { DemoModeService } from '@modules/demoModeService';
 import { AppointmentsService } from '@modules/appointmentsService';
 import { TemplatesService } from '@modules/templatesService';
 import { SearchService } from '@modules/searchService';
@@ -52,6 +52,7 @@ import { DatajudService } from '@modules/datajudService';
 import { IntimationReaderService } from '@modules/intimationReaderService';
 import { TrayManager } from './trayManager';
 import { registerAllIpcHandlers } from './ipc/handlers';
+import { DiagnosticLogger } from '@services/diagnosticLogger';
 
 if (!app.isPackaged && process.env['JURISFLOW_TEST_USER_DATA_DIR']) {
   app.setPath('userData', process.env['JURISFLOW_TEST_USER_DATA_DIR']);
@@ -63,6 +64,17 @@ let activeDbConnection: DatabaseConnection | null = null;
 
 const sessionManager = new SessionManager();
 const auditService = new AuditService();
+const resolvedAppVersion = (() => {
+  try {
+    return app.getVersion() || '1.2.0';
+  } catch {
+    return '1.2.0';
+  }
+})();
+const diagnosticLogger = new DiagnosticLogger(
+  path.join(app.getPath('userData'), 'logs'),
+  resolvedAppVersion,
+);
 
 function getDefaultDataRoot(): string {
   if (!app.isPackaged && process.env['JURISFLOW_TEST_USER_DATA_DIR']) {
@@ -94,7 +106,7 @@ function createServices() {
     dpapi: dpapiProvider,
     defaultVaultRootPath,
     defaultBackupRootPath,
-    appVersion: app.isPackaged ? app.getVersion() : '1.1.0',
+    appVersion: resolvedAppVersion,
     getConnection: () => activeDbConnection,
     setConnection: (conn) => {
       activeDbConnection = conn;
@@ -140,7 +152,6 @@ function createServices() {
   const brLookupService = new BrLookupService(auditService);
   const timeTrackingService = new TimeTrackingService(auditService);
   const updateCheckService = new UpdateCheckService();
-  const demoModeService = new DemoModeService(auditService);
 
   let reminderTicker: NodeJS.Timeout | null = null;
   const trayManager = new TrayManager({
@@ -156,6 +167,7 @@ function createServices() {
         reminderTicker = null;
       }
       watchedFolderService.stop();
+      trayManager.clearBriefing();
       const status = authService.lock('manual');
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send(IPC_CHANNELS.AUTH_EVENT_LOCKED, status);
@@ -169,6 +181,7 @@ function createServices() {
       reminderTicker = null;
     }
     watchedFolderService.stop();
+    trayManager.clearBriefing();
     const status = authService.lock('inactivity');
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(IPC_CHANNELS.AUTH_EVENT_LOCKED, status);
@@ -271,10 +284,14 @@ function createServices() {
     brLookupService,
     timeTrackingService,
     updateCheckService,
-    demoModeService,
     trayManager,
     dispatchNativeToast,
     onSessionUnlocked: () => {
+      const vaultRoot = configStore.getConfig().vaultRootPath;
+      if (vaultRoot) {
+        diagnosticLogger.setLogDir(path.join(vaultRoot, 'logs'));
+      }
+      diagnosticLogger.info('session.unlocked', { userId: sessionManager.getUser()?.id ?? null });
       if (activeDbConnection) {
         searchService.rebuildIndex(activeDbConnection.sqlite);
       }
@@ -289,6 +306,8 @@ function createServices() {
         clearInterval(reminderTicker);
         reminderTicker = null;
       }
+      watchedFolderService.stop();
+      trayManager.clearBriefing();
     },
     applyNotificationPrefs: (prefs: { minimizeToTray: boolean; launchAtStartup: boolean }) => {
       trayManager.setMinimizeToTray(prefs.minimizeToTray);
@@ -330,9 +349,19 @@ function createSplashWindow(): BrowserWindow {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      nodeIntegrationInSubFrames: false,
+      nodeIntegrationInWorker: false,
       sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      webviewTag: false,
+      devTools: false,
     },
   });
+
+  splash.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  splash.webContents.on('will-navigate', (e) => e.preventDefault());
+  splash.webContents.on('will-attach-webview', (e) => e.preventDefault());
 
   const html = `<!doctype html>
 <html lang="pt-BR">
@@ -373,7 +402,7 @@ function createSplashWindow(): BrowserWindow {
     </svg>
   </div>
   <h1>JurisFlow</h1>
-  <p>Intelligent Legal Workspace • v1.1.0</p>
+  <p>Intelligent Legal Workspace • v${resolvedAppVersion}</p>
   <div class="track"><div class="bar"></div></div>
   <div class="foot">Inicializando cofre criptográfico local...</div>
 </body>
@@ -385,6 +414,9 @@ function createSplashWindow(): BrowserWindow {
 }
 
 function createMainWindow(): BrowserWindow {
+  const rendererHtmlPath = path.join(__dirname, '../renderer/index.html');
+  const rendererFileUrl = pathToFileURL(rendererHtmlPath).href;
+
   const win = new BrowserWindow({
     width: 1360,
     height: 840,
@@ -404,9 +436,12 @@ function createMainWindow(): BrowserWindow {
       preload: path.join(__dirname, '../preload/index.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
+      nodeIntegrationInSubFrames: false,
+      nodeIntegrationInWorker: false,
       sandbox: true,
       webSecurity: true,
       allowRunningInsecureContent: false,
+      webviewTag: false,
       devTools: !app.isPackaged,
     },
   });
@@ -419,21 +454,40 @@ function createMainWindow(): BrowserWindow {
     win.show();
   });
 
-  // Bloqueio rígido contra navegação externa ou abertura de popups dentro do Electron
+  // Bloqueio rígido contra navegação externa, webviews ou abertura de popups dentro do Electron
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-attach-webview', (event) => {
+    event.preventDefault();
+  });
   win.webContents.on('will-navigate', (event, targetUrl) => {
     const devServerUrl = process.env['ELECTRON_RENDERER_URL'];
-    const isAllowedDev = devServerUrl ? targetUrl.startsWith(devServerUrl) : false;
-    const isAllowedFile = targetUrl.startsWith('file://');
-    if (!isAllowedDev && !isAllowedFile) {
+    let allowed: boolean;
+    try {
+      if (devServerUrl) {
+        allowed = new URL(targetUrl).origin === new URL(devServerUrl).origin;
+      } else {
+        const parsedTarget = new URL(targetUrl);
+        const parsedRenderer = new URL(rendererFileUrl);
+        allowed =
+          parsedTarget.protocol === 'file:' &&
+          parsedTarget.pathname.toLowerCase() === parsedRenderer.pathname.toLowerCase();
+      }
+    } catch {
+      allowed = false;
+    }
+    if (!allowed) {
+      diagnosticLogger.warn('electron.navigation_blocked', { targetUrl });
       event.preventDefault();
     }
+  });
+  win.webContents.on('unresponsive', () => {
+    diagnosticLogger.warn('renderer.unresponsive', {});
   });
 
   if (process.env['ELECTRON_RENDERER_URL']) {
     void win.loadURL(process.env['ELECTRON_RENDERER_URL']);
   } else {
-    void win.loadFile(path.join(__dirname, '../renderer/index.html'));
+    void win.loadFile(rendererHtmlPath);
   }
 
   return win;
@@ -443,12 +497,13 @@ function applySecurityPolicies(): void {
   electronSession.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => {
     callback(false);
   });
+  electronSession.defaultSession.setPermissionCheckHandler(() => false);
 
   electronSession.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     const isDev = Boolean(process.env['ELECTRON_RENDERER_URL']);
     const csp = isDev
       ? "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws://localhost:* http://localhost:*; object-src 'none'; base-uri 'none';"
-      : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none';";
+      : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self';";
 
     callback({
       responseHeaders: {
@@ -459,13 +514,46 @@ function applySecurityPolicies(): void {
   });
 }
 
+process.on('uncaughtException', (err) => {
+  diagnosticLogger.fatal('process.uncaughtException', {
+    message: err.message,
+    name: err.name,
+  });
+  sessionManager.lock();
+});
+
+process.on('unhandledRejection', (reason) => {
+  const msg = reason instanceof Error ? reason.message : String(reason);
+  diagnosticLogger.error('process.unhandledRejection', { message: msg });
+});
+
+app.on('render-process-gone', (_event, _webContents, details) => {
+  diagnosticLogger.error('electron.render_process_gone', {
+    reason: details.reason,
+    exitCode: details.exitCode,
+  });
+  sessionManager.lock();
+});
+
+app.on('child-process-gone', (_event, details) => {
+  diagnosticLogger.error('electron.child_process_gone', {
+    type: details.type,
+    reason: details.reason,
+    exitCode: details.exitCode,
+  });
+});
+
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
   app.quit();
 } else {
+  let mainTrayRef: TrayManager | null = null;
   app.on('second-instance', () => {
-    if (mainWindow) {
+    if (mainTrayRef) {
+      mainTrayRef.restoreWindow();
+    } else if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
       mainWindow.focus();
     }
   });
@@ -502,12 +590,17 @@ if (!gotSingleInstanceLock) {
       aiRuntimeService,
       datajudService,
       intimationReaderService,
+      clientReportService,
+      brLookupService,
+      timeTrackingService,
+      updateCheckService,
       trayManager,
       dispatchNativeToast,
       onSessionUnlocked,
       onSessionLocked,
       applyNotificationPrefs,
     } = createServices();
+    mainTrayRef = trayManager;
     nativeTheme.themeSource = configStore.getConfig().theme;
     const disableTray = !app.isPackaged && process.env['JURISFLOW_DISABLE_TRAY'] === '1';
     if (!disableTray) {
@@ -546,6 +639,10 @@ if (!gotSingleInstanceLock) {
         aiRuntimeService,
         datajudService,
         intimationReaderService,
+        clientReportService,
+        brLookupService,
+        timeTrackingService,
+        updateCheckService,
         emitAiProgress: (evt) => {
           if (mainWindow && !mainWindow.isDestroyed()) {
             mainWindow.webContents.send(IPC_CHANNELS.AI_EVENT_PROGRESS, evt);
@@ -640,25 +737,57 @@ if (!gotSingleInstanceLock) {
           return result.canceled ? null : (result.filePath ?? null);
         },
         openExternalUrl: async (rawUrl: string) => {
-          const isAllowed =
-            /^https:\/\/wa\.me\//i.test(rawUrl) ||
-            /^mailto:/i.test(rawUrl) ||
-            /^https:\/\/ollama\.com\/download(\/|$)/i.test(rawUrl);
-          if (!isAllowed) {
+          if ([...rawUrl].some((ch) => ch.charCodeAt(0) < 0x20 || ch.charCodeAt(0) === 0x7f)) {
+            throw new AppError('SECURITY_ERROR', 'URL contém caracteres de controle inválidos.');
+          }
+          let parsed: URL;
+          try {
+            parsed = new URL(rawUrl.trim());
+          } catch {
+            throw new AppError('VALIDATION_ERROR', 'URL externa inválida.');
+          }
+
+          const host = parsed.hostname.toLowerCase();
+          const allowed =
+            (parsed.protocol === 'https:' && host === 'wa.me') ||
+            (parsed.protocol === 'https:' &&
+              host === 'ollama.com' &&
+              (parsed.pathname === '/download' || parsed.pathname.startsWith('/download/'))) ||
+            (parsed.protocol === 'https:' &&
+              host === 'github.com' &&
+              parsed.pathname.startsWith('/Duailibe32/JurisFlow/releases')) ||
+            (parsed.protocol === 'mailto:' && parsed.pathname.includes('@'));
+
+          if (!allowed) {
             throw new AppError(
               'FORBIDDEN',
-              'Abertura externa permitida apenas para URLs assistidas (wa.me, mailto ou ollama.com/download).',
+              'Abertura externa permitida apenas para URLs oficiais autorizadas (WhatsApp, e-mail, Ollama ou releases do JurisFlow no GitHub).',
             );
           }
-          await shell.openExternal(rawUrl);
+          await shell.openExternal(parsed.toString());
           return true;
         },
         openFolderInExplorer: async (folderPath: string) => {
-          const resolved = path.resolve(folderPath);
-          if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
+          const trimmed = folderPath.trim();
+          if (!trimmed || trimmed.includes('\0') || /^[\\/]{2}/.test(trimmed)) {
+            throw new AppError('SECURITY_ERROR', 'Caminho de pasta inválido ou caminho de rede UNC bloqueado.');
+          }
+          if (/\.{[0-9a-f-]+}$/i.test(trimmed)) {
+            throw new AppError('SECURITY_ERROR', 'Sufixo de identificador de shell Windows não permitido.');
+          }
+          const resolved = path.resolve(trimmed);
+          if (!fs.existsSync(resolved)) {
             throw new AppError('NOT_FOUND', 'Pasta não encontrada para abertura no Explorador.');
           }
-          const errMsg = await shell.openPath(resolved);
+          const lstat = fs.lstatSync(resolved);
+          if (lstat.isSymbolicLink() || !lstat.isDirectory()) {
+            throw new AppError('SECURITY_ERROR', 'Somente diretórios locais reais podem ser abertos.');
+          }
+          const realDir = fs.realpathSync(resolved);
+          if (/^[\\/]{2}/.test(realDir)) {
+            throw new AppError('SECURITY_ERROR', 'Destino real de rede UNC não é permitido.');
+          }
+          const errMsg = await shell.openPath(realDir);
           if (errMsg) {
             throw new AppError('INTERNAL_ERROR', `Não foi possível abrir a pasta: ${errMsg}`);
           }
@@ -673,9 +802,10 @@ if (!gotSingleInstanceLock) {
           watchedFolderService.start(resolved, async (paths) => {
             const conn = activeDbConnection;
             const user = sessionManager.getUser();
-            const dek = sessionManager.getDekCopy();
             const vaultRoot = authService.getStatus().vaultRootPath;
-            if (!conn || !user || !dek || !vaultRoot) return;
+            if (!conn || !user || !vaultRoot) return;
+            const dek = sessionManager.getDekCopy();
+            if (!dek) return;
             try {
               await triageService.importPaths(conn.sqlite, dek, vaultRoot, user.id, {
                 paths,
@@ -696,8 +826,9 @@ if (!gotSingleInstanceLock) {
     );
 
     const isTestRun =
-      Boolean(process.env['JURISFLOW_TEST_USER_DATA_DIR']) ||
-      process.env['JURISFLOW_DISABLE_TRAY'] === '1';
+      !app.isPackaged &&
+      (Boolean(process.env['JURISFLOW_TEST_USER_DATA_DIR']) ||
+        process.env['JURISFLOW_DISABLE_TRAY'] === '1');
     if (!isTestRun) {
       splashWindow = createSplashWindow();
     }
@@ -717,16 +848,9 @@ if (!gotSingleInstanceLock) {
     app.on('before-quit', () => {
       trayManager.markQuitting();
       onSessionLocked();
+      authService.lock('manual');
       trayManager.destroy();
     });
-  });
-
-  app.on('before-quit', () => {
-    sessionManager.lock();
-    if (activeDbConnection) {
-      activeDbConnection.close();
-      activeDbConnection = null;
-    }
   });
 
   app.on('window-all-closed', () => {

@@ -178,9 +178,13 @@ export class OfficeService {
     }
 
     const buffer = fs.readFileSync(sourceFilePath);
-    const matched = IMAGE_MAGIC_SIGNATURES.find((sig) =>
-      sig.bytes.every((b, idx) => buffer[idx] === b),
-    );
+    const matched = IMAGE_MAGIC_SIGNATURES.find((sig) => {
+      if (!sig.bytes.every((b, idx) => buffer[idx] === b)) return false;
+      if (sig.ext === '.webp') {
+        return buffer.length >= 12 && buffer.subarray(8, 12).toString('ascii') === 'WEBP';
+      }
+      return true;
+    });
     if (!matched) {
       throw new AppError(
         'VALIDATION_ERROR',

@@ -357,6 +357,7 @@ export function BackupPage() {
                     <Button
                       size="sm"
                       variant="outline"
+                      aria-label="Selecionar pasta de backup agendado"
                       onClick={() => {
                         void unwrapIpc(
                           window.jurisflow.system.selectDirectory(schedTargetDir || undefined),

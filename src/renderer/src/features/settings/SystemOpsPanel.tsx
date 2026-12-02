@@ -1,12 +1,10 @@
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   DownloadCloud,
   ExternalLink,
-  FlaskConical,
   RefreshCw,
   ShieldCheck,
-  Trash2,
 } from 'lucide-react';
 import type { SystemStatusDto, UpdateCheckResultDto } from '@shared/schemas/ipc';
 import { Badge } from '../../components/ui/Badge';
@@ -26,12 +24,6 @@ export function SystemOpsPanel({
   const [updateResult, setUpdateResult] = useState<UpdateCheckResultDto | null>(null);
   const [preUpdateBackupDone, setPreUpdateBackupDone] = useState(false);
   const [creatingBackup, setCreatingBackup] = useState(false);
-  const [busyDemo, setBusyDemo] = useState(false);
-
-  const demoStatusQuery = useQuery({
-    queryKey: ['demo-status'],
-    queryFn: () => unwrapIpc(window.jurisflow.demo.getStatus()),
-  });
 
   const handleCheckUpdates = async () => {
     setCheckingUpdates(true);
@@ -80,60 +72,17 @@ export function SystemOpsPanel({
     }
   };
 
-  const invalidateAllOfficeQueries = async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['demo-status'] }),
-      queryClient.invalidateQueries({ queryKey: ['clients-list'] }),
-      queryClient.invalidateQueries({ queryKey: ['cases-list'] }),
-      queryClient.invalidateQueries({ queryKey: ['processes-list'] }),
-      queryClient.invalidateQueries({ queryKey: ['deadlines-list'] }),
-      queryClient.invalidateQueries({ queryKey: ['hearings-list'] }),
-      queryClient.invalidateQueries({ queryKey: ['tasks-list'] }),
-      queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] }),
-      queryClient.invalidateQueries({ queryKey: ['finance-summary'] }),
-      queryClient.invalidateQueries({ queryKey: ['audit-list'] }),
-    ]);
-  };
-
-  const handleLoadDemo = async () => {
-    setBusyDemo(true);
+  const handleReopenReleaseUrl = async () => {
+    if (!updateResult) return;
     try {
-      await unwrapIpc(window.jurisflow.demo.load());
-      await invalidateAllOfficeQueries();
-      onFeedback({
-        type: 'success',
-        msg: 'Escritório demonstrativo 100% sintético carregado com sucesso!',
-      });
+      await unwrapIpc(window.jurisflow.system.openExternalUrl(updateResult.releaseUrl));
     } catch (err) {
       onFeedback({
         type: 'danger',
-        msg: err instanceof Error ? err.message : 'Erro ao carregar Modo Demonstração.',
+        msg: err instanceof Error ? err.message : 'Não foi possível abrir o link da versão.',
       });
-    } finally {
-      setBusyDemo(false);
     }
   };
-
-  const handleClearDemo = async () => {
-    setBusyDemo(true);
-    try {
-      await unwrapIpc(window.jurisflow.demo.clear());
-      await invalidateAllOfficeQueries();
-      onFeedback({
-        type: 'success',
-        msg: 'Todos os dados de demonstração foram removidos com segurança, preservando seus dados reais.',
-      });
-    } catch (err) {
-      onFeedback({
-        type: 'danger',
-        msg: err instanceof Error ? err.message : 'Erro ao limpar Modo Demonstração.',
-      });
-    } finally {
-      setBusyDemo(false);
-    }
-  };
-
-  const demo = demoStatusQuery.data;
 
   return (
     <div className="space-y-4">
@@ -197,11 +146,7 @@ export function SystemOpsPanel({
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() =>
-                        void unwrapIpc(
-                          window.jurisflow.system.openExternalUrl(updateResult.releaseUrl),
-                        )
-                      }
+                      onClick={() => void handleReopenReleaseUrl()}
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
                       Reabrir Página da Release
@@ -210,72 +155,6 @@ export function SystemOpsPanel({
                 </div>
               )}
             </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <FlaskConical className="h-4 w-4 text-[#D6B47A]" />
-            <span className="text-sm font-semibold">
-              Modo Demonstração Sintético (1 Clique)
-            </span>
-          </div>
-          <Badge variant={demo?.active ? 'warning' : 'neutral'}>
-            {demo?.active ? 'Demonstração Ativa' : 'Inativo'}
-          </Badge>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <p className="text-xs text-[var(--text-secondary)]">
-            Popula o sistema com um escritório fictício completo (clientes PF/PJ com CPFs/CNPJs sintéticos válidos, casos previdenciário/trabalhista/cível, processos, movimentações, prazos, audiência, atendimentos e financeiro) ideal para demonstrar o JurisFlow para sócios ou clientes. Todos os registros são rastreados em manifesto separado e removidos em 1 clique sem tocar nos seus casos reais.
-          </p>
-
-          {demo?.active ? (
-            <div className="space-y-3">
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 text-center">
-                <div className="rounded border border-[var(--border-subtle)] p-2">
-                  <div className="text-sm font-bold">{demo.counts.clients}</div>
-                  <div className="text-[10px] text-[var(--text-secondary)]">Clientes</div>
-                </div>
-                <div className="rounded border border-[var(--border-subtle)] p-2">
-                  <div className="text-sm font-bold">{demo.counts.cases}</div>
-                  <div className="text-[10px] text-[var(--text-secondary)]">Casos</div>
-                </div>
-                <div className="rounded border border-[var(--border-subtle)] p-2">
-                  <div className="text-sm font-bold">{demo.counts.processes}</div>
-                  <div className="text-[10px] text-[var(--text-secondary)]">Processos</div>
-                </div>
-                <div className="rounded border border-[var(--border-subtle)] p-2">
-                  <div className="text-sm font-bold">{demo.counts.deadlines}</div>
-                  <div className="text-[10px] text-[var(--text-secondary)]">Prazos</div>
-                </div>
-                <div className="rounded border border-[var(--border-subtle)] p-2">
-                  <div className="text-sm font-bold">{demo.counts.financialEntries}</div>
-                  <div className="text-[10px] text-[var(--text-secondary)]">Lançamentos</div>
-                </div>
-              </div>
-
-              <Button
-                size="sm"
-                variant="danger"
-                disabled={busyDemo}
-                onClick={() => void handleClearDemo()}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                {busyDemo ? 'Removendo...' : 'Limpar Todos os Dados de Demonstração'}
-              </Button>
-            </div>
-          ) : (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busyDemo}
-              onClick={() => void handleLoadDemo()}
-            >
-              <FlaskConical className="h-3.5 w-3.5" />
-              {busyDemo ? 'Carregando...' : 'Carregar Escritório Demonstrativo (1 Clique)'}
-            </Button>
           )}
         </CardContent>
       </Card>

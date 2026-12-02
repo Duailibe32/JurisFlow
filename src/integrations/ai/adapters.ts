@@ -39,15 +39,19 @@ export function validateOllamaBaseUrl(rawUrl: string): string {
     throw new AppError('VALIDATION_ERROR', 'Protocolo do Ollama deve ser HTTP ou HTTPS.');
   }
 
+  if (parsed.username || parsed.password) {
+    throw new AppError('VALIDATION_ERROR', 'URL do Ollama não deve conter credenciais embutidas.');
+  }
+
   const host = parsed.hostname.toLowerCase();
-  if (host !== '127.0.0.1' && host !== 'localhost' && host !== '::1') {
+  if (host !== '127.0.0.1' && host !== 'localhost' && host !== '::1' && host !== '[::1]') {
     throw new AppError(
       'FORBIDDEN',
       'Por segurança local-first, o Ollama aceita apenas endereço local (127.0.0.1 ou localhost).',
     );
   }
 
-  return parsed.toString().replace(/\/+$/, '');
+  return parsed.origin;
 }
 
 export interface AiProviderAdapter {
@@ -63,6 +67,7 @@ export class OllamaAdapter implements AiProviderAdapter {
     const resp = await fetchFn(`${baseUrl}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      redirect: 'error',
       signal: AbortSignal.timeout(req.timeoutMs ?? 45_000),
       body: JSON.stringify({
         model: req.modelName,

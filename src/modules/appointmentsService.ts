@@ -20,6 +20,36 @@ const AUDIO_MIME_MAP: Record<string, string> = {
 };
 const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
 
+function hasValidAudioMagic(ext: string, buffer: Buffer): boolean {
+  if (buffer.length < 12) return false;
+  if (ext === '.wav') {
+    return (
+      buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buffer.subarray(8, 12).toString('ascii') === 'WAVE'
+    );
+  }
+  if (ext === '.mp3') {
+    const isId3 = buffer.subarray(0, 3).toString('ascii') === 'ID3';
+    const isSync = buffer[0] === 0xff && ((buffer[1] ?? 0) & 0xe0) === 0xe0;
+    return isId3 || isSync;
+  }
+  if (ext === '.m4a') {
+    return buffer.subarray(4, 8).toString('ascii') === 'ftyp';
+  }
+  if (ext === '.ogg') {
+    return buffer.subarray(0, 4).toString('ascii') === 'OggS';
+  }
+  if (ext === '.webm') {
+    return (
+      buffer[0] === 0x1a &&
+      buffer[1] === 0x45 &&
+      buffer[2] === 0xdf &&
+      buffer[3] === 0xa3
+    );
+  }
+  return false;
+}
+
 interface RawAppointmentRow {
   id: string;
   client_id: string | null;
@@ -405,6 +435,10 @@ export class AppointmentsService {
       if (!fs.existsSync(input.filePath)) {
         throw new AppError('NOT_FOUND', 'Arquivo de áudio não encontrado no caminho informado.');
       }
+      const stat = fs.statSync(input.filePath);
+      if (!stat.isFile() || stat.size <= 0 || stat.size > MAX_AUDIO_BYTES) {
+        throw new AppError('VALIDATION_ERROR', 'Áudio vazio, inválido ou excede o limite de 50 MB.');
+      }
       buffer = fs.readFileSync(input.filePath);
       filename = path.basename(input.filePath);
     } else if (input.audioBase64) {
@@ -423,6 +457,13 @@ export class AppointmentsService {
       throw new AppError(
         'VALIDATION_ERROR',
         `Formato de áudio não suportado (${ext || 'sem extensão'}). Use WAV, MP3, M4A, OGG ou WEBM.`,
+      );
+    }
+
+    if (!hasValidAudioMagic(ext, buffer)) {
+      throw new AppError(
+        'SECURITY_ERROR',
+        'A assinatura binária do arquivo não corresponde a um áudio válido.',
       );
     }
 

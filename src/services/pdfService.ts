@@ -511,7 +511,9 @@ export class PdfService {
   }> {
     const hasSig = detectPdfDigitalSignature(pdfBuffer);
     const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
-    const workerFile = require.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs');
+    const rawWorkerFile = require.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs');
+    const unpackedWorkerFile = rawWorkerFile.replace(/app\.asar([\\/])/i, 'app.asar.unpacked$1');
+    const workerFile = fs.existsSync(unpackedWorkerFile) ? unpackedWorkerFile : rawWorkerFile;
     pdfjsLib.GlobalWorkerOptions.workerSrc = pathToFileURL(workerFile).href;
 
     const srcPdfLib = await PDFDocument.load(pdfBuffer);

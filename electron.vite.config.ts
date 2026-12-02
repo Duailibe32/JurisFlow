@@ -68,8 +68,7 @@ export default defineConfig({
                 id.includes('\\react\\') ||
                 id.includes('/react/') ||
                 id.includes('react-dom') ||
-                id.includes('@tanstack/react-query') ||
-                id.includes('zustand')
+                id.includes('@tanstack/react-query')
               ) {
                 return 'vendor-react';
               }
@@ -79,6 +78,21 @@ export default defineConfig({
         },
       },
     },
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      {
+        name: 'inject-production-csp',
+        apply: 'build',
+        transformIndexHtml(html) {
+          const csp =
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self';";
+          return html.replace(
+            '<head>',
+            `<head>\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`,
+          );
+        },
+      },
+    ],
   },
 });

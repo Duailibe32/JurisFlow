@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type DragEvent } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState, type DragEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -26,8 +26,11 @@ import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader } from '../../components/ui/Card';
 import { FieldLabel, Input } from '../../components/ui/Input';
 import { Alert, Badge } from '../../components/ui/Badge';
-import { DocumentPreviewCanvas } from '../../components/pdf/PdfViewer';
 import { unwrapIpc } from '../../lib/ipc';
+
+const DocumentPreviewCanvas = lazy(() =>
+  import('../../components/pdf/PdfViewer').then((m) => ({ default: m.DocumentPreviewCanvas })),
+);
 
 function ReviewEditor({
   detail,
@@ -235,12 +238,20 @@ function ReviewEditor({
         </CardHeader>
         <CardContent className="space-y-3">
           {previewQuery.data ? (
-            <DocumentPreviewCanvas
-              extension={previewQuery.data.extension}
-              mimeType={previewQuery.data.mimeType}
-              base64Data={previewQuery.data.base64Data}
-              ocrText={detail.ocrText}
-            />
+            <Suspense
+              fallback={
+                <div className="text-xs text-[var(--text-secondary)] p-3">
+                  Carregando visualizador de documento...
+                </div>
+              }
+            >
+              <DocumentPreviewCanvas
+                extension={previewQuery.data.extension}
+                mimeType={previewQuery.data.mimeType}
+                base64Data={previewQuery.data.base64Data}
+                ocrText={detail.ocrText}
+              />
+            </Suspense>
           ) : (
             <div className="text-xs text-[var(--text-secondary)]">Carregando pré-visualização...</div>
           )}

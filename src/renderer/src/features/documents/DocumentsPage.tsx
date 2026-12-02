@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Suspense, lazy, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CheckSquare,
@@ -26,8 +26,11 @@ import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader } from '../../components/ui/Card';
 import { FieldLabel, Input } from '../../components/ui/Input';
 import { Alert, Badge } from '../../components/ui/Badge';
-import { DocumentPreviewCanvas } from '../../components/pdf/PdfViewer';
 import { unwrapIpc } from '../../lib/ipc';
+
+const DocumentPreviewCanvas = lazy(() =>
+  import('../../components/pdf/PdfViewer').then((m) => ({ default: m.DocumentPreviewCanvas })),
+);
 
 type DocsTab = 'repository' | 'dossier' | 'checklists';
 
@@ -409,12 +412,20 @@ export function DocumentsPage() {
                   {pdfToolFeedback && <Alert variant="info">{pdfToolFeedback}</Alert>}
 
                   {previewQuery.data && (
-                    <DocumentPreviewCanvas
-                      extension={previewQuery.data.extension}
-                      mimeType={previewQuery.data.mimeType}
-                      base64Data={previewQuery.data.base64Data}
-                      ocrText={previewQuery.data.ocrText}
-                    />
+                    <Suspense
+                      fallback={
+                        <div className="text-xs text-[var(--text-secondary)] p-3">
+                          Carregando visualizador de documento...
+                        </div>
+                      }
+                    >
+                      <DocumentPreviewCanvas
+                        extension={previewQuery.data.extension}
+                        mimeType={previewQuery.data.mimeType}
+                        base64Data={previewQuery.data.base64Data}
+                        ocrText={previewQuery.data.ocrText}
+                      />
+                    </Suspense>
                   )}
 
                   {selectedDoc.extension.toLowerCase() === '.pdf' && (

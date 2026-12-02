@@ -475,7 +475,7 @@ export function SettingsPage({
     { id: 'notifications', label: 'Notificações & Bandeja' },
     { id: 'areas', label: 'Áreas Jurídicas' },
     { id: 'imports', label: 'Importações (Trello & Clientes)' },
-    { id: 'system', label: 'Atualizações & Demo' },
+    { id: 'system', label: 'Atualizações' },
     { id: 'audit', label: 'Auditoria' },
   ];
 

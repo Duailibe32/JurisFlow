@@ -1,6 +1,97 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { AppError } from '@shared/errors';
 import type { CloudPathCheckDto } from '@shared/schemas/ipc';
+
+const DANGEROUS_EXPORT_EXTS = new Set(['.exe', '.bat', '.cmd', '.ps1', '.vbs', '.js', '.mjs', '.lnk', '.msi', '.dll']);
+
+function findDeepestExistingAncestor(target: string): string | null {
+  let curr = target;
+  for (let i = 0; i < 64; i += 1) {
+    if (fs.existsSync(curr)) return curr;
+    const parent = path.dirname(curr);
+    if (parent === curr) break;
+    curr = parent;
+  }
+  return null;
+}
+
+export function assertPathInsideRoot(rootDir: string, targetPath: string): string {
+  if (targetPath.includes('\0') || rootDir.includes('\0')) {
+    throw new AppError('SECURITY_ERROR', 'Caminho contém caractere nulo proibido.');
+  }
+
+  const resolvedRoot = path.resolve(rootDir);
+  const resolvedTarget = path.resolve(resolvedRoot, targetPath);
+
+  const normalizedRoot =
+    process.platform === 'win32' ? resolvedRoot.toLowerCase() : resolvedRoot;
+  const normalizedTarget =
+    process.platform === 'win32' ? resolvedTarget.toLowerCase() : resolvedTarget;
+
+  const rootWithSep = normalizedRoot.endsWith(path.sep)
+    ? normalizedRoot
+    : normalizedRoot + path.sep;
+
+  if (normalizedTarget !== normalizedRoot && !normalizedTarget.startsWith(rootWithSep)) {
+    throw new AppError(
+      'SECURITY_ERROR',
+      'Acesso negado: tentativa de saída do diretório permitido.',
+    );
+  }
+
+  // Se o diretório raiz já existe em disco, valida também via realpath contra symlinks/junctions
+  if (fs.existsSync(resolvedRoot)) {
+    const existingAncestor = findDeepestExistingAncestor(resolvedTarget);
+    if (existingAncestor) {
+      const realRoot = fs.realpathSync(resolvedRoot);
+      const realAncestor = fs.realpathSync(existingAncestor);
+      const normRealRoot = process.platform === 'win32' ? realRoot.toLowerCase() : realRoot;
+      const normRealAnc = process.platform === 'win32' ? realAncestor.toLowerCase() : realAncestor;
+      const realRootSep = normRealRoot.endsWith(path.sep) ? normRealRoot : normRealRoot + path.sep;
+      if (normRealAnc !== normRealRoot && !normRealAnc.startsWith(realRootSep)) {
+        throw new AppError(
+          'SECURITY_ERROR',
+          'Acesso negado: symlink ou junction aponta para fora do diretório permitido.',
+        );
+      }
+    }
+  }
+
+  return resolvedTarget;
+}
+
+/**
+ * Valida caminho de exportação solicitado pela interface, bloqueando UNC, extensões executáveis e pastas internas protegidas.
+ */
+export function assertSafeExportPath(targetPath: string, forbiddenRoots: string[] = []): string {
+  const trimmed = targetPath.trim();
+  if (!trimmed || trimmed.includes('\0')) {
+    throw new AppError('VALIDATION_ERROR', 'Caminho de exportação inválido.');
+  }
+  if (/^[\\/]{2}/.test(trimmed)) {
+    throw new AppError('SECURITY_ERROR', 'Caminhos de rede UNC não são permitidos para exportação direta.');
+  }
+  const resolved = path.resolve(trimmed);
+  const ext = path.extname(resolved).toLowerCase();
+  if (DANGEROUS_EXPORT_EXTS.has(ext)) {
+    throw new AppError('SECURITY_ERROR', `Extensão não permitida para exportação (${ext}).`);
+  }
+  for (const root of forbiddenRoots) {
+    if (!root) continue;
+    const resolvedRoot = path.resolve(root);
+    const normRoot = process.platform === 'win32' ? resolvedRoot.toLowerCase() : resolvedRoot;
+    const normTarget = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+    const rootWithSep = normRoot.endsWith(path.sep) ? normRoot : normRoot + path.sep;
+    if (normTarget === normRoot || normTarget.startsWith(rootWithSep)) {
+      throw new AppError(
+        'SECURITY_ERROR',
+        'Não é permitido exportar diretamente para diretórios internos protegidos do cofre.',
+      );
+    }
+  }
+  return resolved;
+}
 
 const WINDOWS_RESERVED_NAMES = new Set([
   'CON',
@@ -26,36 +117,6 @@ const WINDOWS_RESERVED_NAMES = new Set([
   'LPT8',
   'LPT9',
 ]);
-
-/**
- * Garante que targetPath esteja estritamente contido dentro de rootDir (prevenção a Path Traversal / Zip-Slip).
- */
-export function assertPathInsideRoot(rootDir: string, targetPath: string): string {
-  if (targetPath.includes('\0') || rootDir.includes('\0')) {
-    throw new AppError('SECURITY_ERROR', 'Caminho contém caractere nulo proibido.');
-  }
-
-  const resolvedRoot = path.resolve(rootDir);
-  const resolvedTarget = path.resolve(resolvedRoot, targetPath);
-
-  const normalizedRoot =
-    process.platform === 'win32' ? resolvedRoot.toLowerCase() : resolvedRoot;
-  const normalizedTarget =
-    process.platform === 'win32' ? resolvedTarget.toLowerCase() : resolvedTarget;
-
-  const rootWithSep = normalizedRoot.endsWith(path.sep)
-    ? normalizedRoot
-    : normalizedRoot + path.sep;
-
-  if (normalizedTarget !== normalizedRoot && !normalizedTarget.startsWith(rootWithSep)) {
-    throw new AppError(
-      'SECURITY_ERROR',
-      'Acesso negado: tentativa de saída do diretório permitido.',
-    );
-  }
-
-  return resolvedTarget;
-}
 
 /**
  * Sanitiza nomes de arquivos e pastas para compatibilidade estrita com Windows.

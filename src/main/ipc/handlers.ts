@@ -66,7 +66,8 @@ import {
   toggleCaseChecklistItemSchema,
 } from '@shared/schemas/documents';
 import { generateRecoveryKey } from '@security/crypto';
-import { detectCloudSyncPath } from '@security/pathGuard';
+import { assertSafeExportPath, detectCloudSyncPath } from '@security/pathGuard';
+import { assertPermission } from '@security/rbac';
 import type { SessionManager } from '@security/session';
 import type { DatabaseConnection } from '@database/connection';
 import type { AuthService } from '@services/authService';
@@ -99,7 +100,6 @@ import type { ImportersService } from '@modules/importersService';
 import type { FinanceService } from '@modules/financeService';
 import { TimeTrackingService } from '@modules/timeTrackingService';
 import { UpdateCheckService } from '@services/updateCheckService';
-import { DemoModeService } from '@modules/demoModeService';
 import type { ReportsService } from '@modules/reportsService';
 import type { AutomationsService } from '@modules/automationsService';
 import type { AiAssistantService } from '@modules/aiAssistantService';
@@ -213,7 +213,6 @@ export interface MainIpcServices {
   brLookupService?: BrLookupService;
   timeTrackingService?: TimeTrackingService;
   updateCheckService?: UpdateCheckService;
-  demoModeService?: DemoModeService;
   emitAiProgress?: (event: AiProgressEventDto) => void;
   onSessionUnlocked?: () => void;
   onSessionLocked?: () => void;
@@ -261,10 +260,17 @@ export function createHandlersRegistry(services: MainIpcServices) {
     [IPC_CHANNELS.SYSTEM_SELECT_DIRECTORY]: defineSecureHandler({
       requireAuth: false,
       schema: z.object({ defaultPath: z.string().optional() }).optional(),
-      handler: async ({ input }) => services.selectDirectory(input?.defaultPath),
+      handler: async ({ input }) => {
+        // Permite escolha de pasta antes da inicialização (Onboarding); exige cofre desbloqueado depois
+        if (services.configStore.getConfig().initialized && !services.session.isUnlocked()) {
+          throw new AppError('UNAUTHORIZED', 'Autentique-se para selecionar pastas.');
+        }
+        return services.selectDirectory(input?.defaultPath);
+      },
     }),
     [IPC_CHANNELS.SYSTEM_SELECT_IMAGE]: defineSecureHandler({
-      requireAuth: false,
+      requireAuth: true,
+      permission: 'office:write',
       schema: emptySchema,
       handler: async () => services.selectImageFile(),
     }),
@@ -332,7 +338,7 @@ export function createHandlersRegistry(services: MainIpcServices) {
     }),
     [IPC_CHANNELS.AUTH_CHANGE_PASSWORD]: defineSecureHandler({
       requireAuth: true,
-      permission: 'security:manage',
+      permission: 'settings:read',
       schema: changePasswordInputSchema,
       handler: ({ input }) => {
         services.authService.changePassword(input);
@@ -778,7 +784,8 @@ export function createHandlersRegistry(services: MainIpcServices) {
       requireAuth: true,
       permission: 'office:read',
       schema: emptySchema,
-      handler: ({ conn }) => services.dashboardService.getDashboardSummary(requireConn(conn).sqlite),
+      handler: ({ conn, userId }) =>
+        services.dashboardService.getDashboardSummary(requireConn(conn).sqlite, userId ?? undefined),
     }),
     [IPC_CHANNELS.DASHBOARD_SAVE_WIDGETS]: defineSecureHandler({
       requireAuth: true,
@@ -797,7 +804,8 @@ export function createHandlersRegistry(services: MainIpcServices) {
       requireAuth: true,
       permission: 'tasks:read',
       schema: emptySchema,
-      handler: ({ conn }) => services.dashboardService.getMyDaySummary(requireConn(conn).sqlite),
+      handler: ({ conn, userId }) =>
+        services.dashboardService.getMyDaySummary(requireConn(conn).sqlite, userId ?? undefined),
     }),
 
     // === Fase 3: Triagem, Documentos, PDF e Checklists ===
@@ -1014,9 +1022,11 @@ export function createHandlersRegistry(services: MainIpcServices) {
       permission: 'documents:read',
       schema: exportFoldersSchema,
       handler: ({ input, conn, session, userId }) => {
-        const dek = session.getDekCopy();
         const vaultRoot = services.authService.getStatus().vaultRootPath;
-        if (!dek || !vaultRoot) throw new AppError('UNAUTHORIZED', 'Cofre bloqueado.');
+        if (!vaultRoot) throw new AppError('UNAUTHORIZED', 'Cofre bloqueado.');
+        assertSafeExportPath(input.targetDir, [vaultRoot]);
+        const dek = session.getDekCopy();
+        if (!dek) throw new AppError('UNAUTHORIZED', 'Cofre bloqueado.');
         try {
           return services.documentsService.exportFolderStructure(
             requireConn(conn).sqlite,
@@ -1587,7 +1597,7 @@ export function createHandlersRegistry(services: MainIpcServices) {
     // =========================================================================
     [IPC_CHANNELS.SYSTEM_OPEN_EXTERNAL_URL]: defineSecureHandler({
       requireAuth: true,
-      permission: 'clients:write',
+      permission: 'settings:read',
       schema: z.object({ url: z.string().min(5).max(4000) }),
       handler: async ({ input }) => {
         if (!services.openExternalUrl) {
@@ -2179,6 +2189,8 @@ export function createHandlersRegistry(services: MainIpcServices) {
         if (!services.financeService) {
           throw new AppError('INTERNAL_ERROR', 'Serviço financeiro indisponível.');
         }
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        assertSafeExportPath(input.targetPath, vaultRoot ? [vaultRoot] : []);
         return services.financeService.exportLedger(
           requireConn(conn).sqlite,
           requireUserId(userId),
@@ -2195,8 +2207,12 @@ export function createHandlersRegistry(services: MainIpcServices) {
           throw new AppError('INTERNAL_ERROR', 'Serviço financeiro indisponível.');
         }
         const vaultRoot = services.authService.getStatus().vaultRootPath;
+        if (!vaultRoot) {
+          throw new AppError('UNAUTHORIZED', 'Cofre documental bloqueado.');
+        }
+        assertSafeExportPath(input.targetPath, [vaultRoot]);
         const dek = services.session.getDekCopy();
-        if (!vaultRoot || !dek) {
+        if (!dek) {
           throw new AppError('UNAUTHORIZED', 'Cofre documental bloqueado.');
         }
         try {
@@ -2237,6 +2253,8 @@ export function createHandlersRegistry(services: MainIpcServices) {
         if (!services.reportsService) {
           throw new AppError('INTERNAL_ERROR', 'Serviço de relatórios indisponível.');
         }
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        assertSafeExportPath(input.targetPath, vaultRoot ? [vaultRoot] : []);
         const roleCode = session.getUser()?.roleCode ?? 'viewer';
         return services.reportsService.exportReport(
           requireConn(conn).sqlite,
@@ -2452,6 +2470,15 @@ export function createHandlersRegistry(services: MainIpcServices) {
       requireAuth: false,
       schema: aiRuntimeStatusQuerySchema,
       handler: async ({ input }) => {
+        if (services.configStore.getConfig().initialized) {
+          if (!services.session.isUnlocked()) {
+            throw new AppError('UNAUTHORIZED', 'Autentique-se para inspecionar o ambiente de IA.');
+          }
+          const user = services.session.getUser();
+          if (user) {
+            assertPermission(user.roleCode, 'settings:read');
+          }
+        }
         const runtime = services.aiRuntimeService ?? new AiRuntimeService();
         return runtime.inspectEnvironment(input?.ollamaBaseUrl);
       },
@@ -2498,33 +2525,48 @@ export function createHandlersRegistry(services: MainIpcServices) {
       requireAuth: true,
       permission: 'processes:read',
       schema: emptySchema,
-      handler: ({ conn }) => {
+      handler: ({ conn, session }) => {
         const svc =
           services.datajudService ??
           new DatajudService(services.processesService, services.auditService);
-        return svc.getConfig(requireConn(conn).sqlite);
+        const dek = session.getDekCopy();
+        try {
+          return svc.getConfig(requireConn(conn).sqlite, dek);
+        } finally {
+          dek?.fill(0);
+        }
       },
     }),
     [IPC_CHANNELS.DATAJUD_CONFIG_SAVE]: defineSecureHandler({
       requireAuth: true,
       permission: 'settings:write',
       schema: datajudConfigUpdateSchema,
-      handler: ({ conn, userId, input }) => {
+      handler: ({ conn, session, userId, input }) => {
         const svc =
           services.datajudService ??
           new DatajudService(services.processesService, services.auditService);
-        return svc.saveConfig(requireConn(conn).sqlite, requireUserId(userId), input);
+        const dek = session.getDekCopy();
+        try {
+          return svc.saveConfig(requireConn(conn).sqlite, requireUserId(userId), input, dek);
+        } finally {
+          dek?.fill(0);
+        }
       },
     }),
     [IPC_CHANNELS.DATAJUD_SYNC_PROCESS]: defineSecureHandler({
       requireAuth: true,
       permission: 'processes:write',
       schema: datajudSyncProcessSchema,
-      handler: async ({ conn, userId, input }) => {
+      handler: async ({ conn, session, userId, input }) => {
         const svc =
           services.datajudService ??
           new DatajudService(services.processesService, services.auditService);
-        return svc.syncProcess(requireConn(conn).sqlite, requireUserId(userId), input);
+        const dek = session.getDekCopy();
+        try {
+          return await svc.syncProcess(requireConn(conn).sqlite, requireUserId(userId), input, dek);
+        } finally {
+          dek?.fill(0);
+        }
       },
     }),
     [IPC_CHANNELS.INTIMATION_PARSE_TEXT]: defineSecureHandler({
@@ -2755,39 +2797,6 @@ export function createHandlersRegistry(services: MainIpcServices) {
         return svc.checkLatestRelease(status.appVersion);
       },
     }),
-    [IPC_CHANNELS.DEMO_STATUS]: defineSecureHandler({
-      requireAuth: true,
-      permission: 'settings:read',
-      schema: emptySchema,
-      handler: ({ conn }) => {
-        const svc = services.demoModeService ?? new DemoModeService(services.auditService);
-        return svc.getStatus(requireConn(conn).sqlite);
-      },
-    }),
-    [IPC_CHANNELS.DEMO_LOAD]: defineSecureHandler({
-      requireAuth: true,
-      permission: 'settings:write',
-      schema: emptySchema,
-      handler: ({ conn, userId }) => {
-        const db = requireConn(conn).sqlite;
-        const svc = services.demoModeService ?? new DemoModeService(services.auditService);
-        const res = svc.loadSyntheticDemo(db, requireUserId(userId));
-        services.searchService?.rebuildIndex(db);
-        return res;
-      },
-    }),
-    [IPC_CHANNELS.DEMO_CLEAR]: defineSecureHandler({
-      requireAuth: true,
-      permission: 'settings:write',
-      schema: emptySchema,
-      handler: ({ conn, userId }) => {
-        const db = requireConn(conn).sqlite;
-        const svc = services.demoModeService ?? new DemoModeService(services.auditService);
-        const res = svc.clearSyntheticDemo(db, requireUserId(userId));
-        services.searchService?.rebuildIndex(db);
-        return res;
-      },
-    }),
     [IPC_CHANNELS.USERS_LIST]: defineSecureHandler({
       requireAuth: true,
       permission: 'security:manage',
@@ -2828,7 +2837,12 @@ export function registerAllIpcHandlers(
     ipcMain.removeHandler(channel);
     ipcMain.handle(channel, async (event: IpcMainInvokeEvent, rawInput: unknown) => {
       const win = getMainWindow();
-      if (win && event.sender.id !== win.webContents.id) {
+      if (
+        !win ||
+        win.isDestroyed() ||
+        event.sender.id !== win.webContents.id ||
+        event.senderFrame !== win.webContents.mainFrame
+      ) {
         return {
           ok: false,
           error: {

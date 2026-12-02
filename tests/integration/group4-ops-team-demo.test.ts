@@ -11,7 +11,6 @@ import { ChecklistsService } from '@modules/checklistsService';
 import { ClientsService } from '@modules/clientsService';
 import { DashboardService } from '@modules/dashboardService';
 import { DeadlinesService } from '@modules/deadlinesService';
-import { DemoModeService } from '@modules/demoModeService';
 import { DocumentsService } from '@modules/documentsService';
 import { KanbanService } from '@modules/kanbanService';
 import { ProcessesService } from '@modules/processesService';
@@ -115,7 +114,6 @@ describe('Grupo 4 — Integração: Backup Agendado/Rotação, Modo Demonstraç�
 
     const clientsService = new ClientsService(audit);
     const backupService = new BackupService(audit);
-    const demoModeService = new DemoModeService(audit);
 
     const adminId = session.getUser()!.id;
 
@@ -159,7 +157,7 @@ describe('Grupo 4 — Integração: Backup Agendado/Rotação, Modo Demonstraç�
     });
     expect(dryRun.valid).toBe(true);
 
-    // 2. Modo Demonstração Sintético (1 Clique) — preserva dados reais existentes
+    // 2. Preservação de cliente real existente antes da gestão multi-usuário RBAC
     const realClient = clientsService.create(conn!.sqlite, adminId, {
       personType: 'PF',
       fullName: 'Cliente Real Preservado',
@@ -177,26 +175,11 @@ describe('Grupo 4 — Integração: Backup Agendado/Rotação, Modo Demonstraç�
       leadSource: 'Indicação',
       firstAttendanceAt: null,
       status: 'active',
-      notes: 'Dado real antes do demo',
+      notes: 'Dado real antes do multi-login',
       contacts: [],
     });
-
-    const loadedDemo = demoModeService.loadSyntheticDemo(conn!.sqlite, adminId);
-    expect(loadedDemo.active).toBe(true);
-    expect(loadedDemo.counts.clients).toBe(3);
-    expect(loadedDemo.counts.cases).toBe(3);
-    expect(loadedDemo.counts.processes).toBe(2);
-
-    const afterLoadClients = clientsService.list(conn!.sqlite, { search: '', status: 'all' });
-    expect(afterLoadClients).toHaveLength(4);
-
-    const clearedDemo = demoModeService.clearSyntheticDemo(conn!.sqlite, adminId);
-    expect(clearedDemo.active).toBe(false);
-
-    const afterClearClients = clientsService.list(conn!.sqlite, { search: '', status: 'all' });
-    expect(afterClearClients).toHaveLength(1);
-    expect(afterClearClients[0]!.id).toBe(realClient.id);
-    expect(afterClearClients[0]!.fullName).toBe('Cliente Real Preservado');
+    expect(clientsService.list(conn!.sqlite, { search: '', status: 'all' })).toHaveLength(1);
+    expect(realClient.fullName).toBe('Cliente Real Preservado');
 
     // 3. Gestão Visual de Usuários RBAC + Multi-login no mesmo cofre SQLCipher
     const secretaryPass = 'Secretaria#2026!';
@@ -252,7 +235,6 @@ describe('Grupo 4 — Integração: Backup Agendado/Rotação, Modo Demonstraç�
       agendaService,
       notificationService,
       backupService,
-      demoModeService,
       configStore,
       selectDirectory: async () => null,
       selectImageFile: async () => null,

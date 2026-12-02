@@ -10,6 +10,9 @@ import type {
 } from '@shared/schemas/deadlines';
 import { runOcrExtraction } from '@services/ocrRunner';
 import type { AuditService } from '@services/auditService';
+import { VaultService } from '@services/vaultService';
+
+const vaultValidator = new VaultService();
 
 const SUPPORTED_EXTS = new Set([
   '.pdf',
@@ -137,6 +140,7 @@ export class IntimationReaderService {
     }
 
     const buffer = fs.readFileSync(resolved);
+    vaultValidator.validateFileBuffer(path.basename(resolved), buffer, MAX_INTIMATION_FILE_BYTES);
     const extracted = await runOcrExtraction(buffer, ext);
     if (!extracted.fullText.trim()) {
       throw new AppError(

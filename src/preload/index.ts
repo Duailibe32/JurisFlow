@@ -5,7 +5,6 @@ import {
   type AuditLogDto,
   type AuditVerifyDto,
   type CloudPathCheckDto,
-  type DemoModeStatusDto,
   type IpcResponse,
   type LegalAreaDto,
   type OfficeSettingsDto,
@@ -1191,14 +1190,6 @@ const api = {
     }): Promise<
       IpcResponse<{ financialEntryId: string; totalAmountCents: number; billedCount: number }>
     > => ipcRenderer.invoke(IPC_CHANNELS.TIME_ENTRIES_BILL_TO_FINANCE, input),
-  },
-  demo: {
-    getStatus: (): Promise<IpcResponse<DemoModeStatusDto>> =>
-      ipcRenderer.invoke(IPC_CHANNELS.DEMO_STATUS),
-    load: (): Promise<IpcResponse<DemoModeStatusDto>> =>
-      ipcRenderer.invoke(IPC_CHANNELS.DEMO_LOAD),
-    clear: (): Promise<IpcResponse<DemoModeStatusDto>> =>
-      ipcRenderer.invoke(IPC_CHANNELS.DEMO_CLEAR),
   },
   users: {
     list: (): Promise<IpcResponse<TeamUserDto[]>> =>

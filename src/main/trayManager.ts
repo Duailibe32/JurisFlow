@@ -101,6 +101,12 @@ export class TrayManager {
     this.refreshMenu(briefing);
   }
 
+  public clearBriefing(): void {
+    if (!this.tray) return;
+    this.tray.setToolTip('JurisFlow — Cofre Bloqueado');
+    this.refreshMenu(undefined);
+  }
+
   public showNativeToast(opts: {
     title: string;
     body: string;

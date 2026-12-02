@@ -216,15 +216,18 @@ export class ChecklistsService {
     if (!row) throw new AppError('NOT_FOUND', 'Item de checklist não encontrado.');
 
     const now = new Date().toISOString();
-    sqlite
-      .prepare(
-        `UPDATE case_checklist_items
-         SET status = ?, linked_document_id = COALESCE(?, linked_document_id), updated_at = ?
-         WHERE id = ?`,
-      )
-      .run(status, linkedDocumentId ?? null, now, itemId);
+    const txToggle = sqlite.transaction(() => {
+      sqlite
+        .prepare(
+          `UPDATE case_checklist_items
+           SET status = ?, linked_document_id = COALESCE(?, linked_document_id), updated_at = ?
+           WHERE id = ?`,
+        )
+        .run(status, linkedDocumentId ?? null, now, itemId);
 
-    this.recalculatePercent(sqlite, row.case_checklist_id);
+      this.recalculatePercent(sqlite, row.case_checklist_id);
+    });
+    txToggle();
     const updated = this.getCaseChecklist(sqlite, row.case_id);
     if (!updated) throw new AppError('NOT_FOUND', 'Checklist não encontrado.');
     return updated;
@@ -245,16 +248,19 @@ export class ChecklistsService {
     if (!cc) throw new AppError('NOT_FOUND', 'Checklist do caso não encontrado.');
 
     const now = new Date().toISOString();
-    sqlite
-      .prepare(
-        `INSERT INTO case_checklist_items (
-          id, case_checklist_id, checklist_item_id, title, doc_type_code,
-          requirement_level, status, linked_document_id, updated_at
-        ) VALUES (?, ?, NULL, ?, ?, ?, 'missing', NULL, ?)`,
-      )
-      .run(crypto.randomUUID(), cc.id, input.title, input.docTypeCode, input.requirementLevel, now);
+    const txAdd = sqlite.transaction(() => {
+      sqlite
+        .prepare(
+          `INSERT INTO case_checklist_items (
+            id, case_checklist_id, checklist_item_id, title, doc_type_code,
+            requirement_level, status, linked_document_id, updated_at
+          ) VALUES (?, ?, NULL, ?, ?, ?, 'missing', NULL, ?)`,
+        )
+        .run(crypto.randomUUID(), cc.id, input.title, input.docTypeCode, input.requirementLevel, now);
 
-    this.recalculatePercent(sqlite, cc.id);
+      this.recalculatePercent(sqlite, cc.id);
+    });
+    txAdd();
     const updated = this.getCaseChecklist(sqlite, cc.case_id);
     if (!updated) throw new AppError('NOT_FOUND', 'Checklist não encontrado.');
     return updated;

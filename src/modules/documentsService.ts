@@ -442,75 +442,92 @@ export class DocumentsService {
     const exportedPaths: string[] = [];
     const now = new Date().toISOString();
 
-    for (const vol of built.volumes) {
-      if (input.saveToCaseVault) {
-        const docId = crypto.randomUUID();
-        const verId = crypto.randomUUID();
-        const hash = sha256Hex(vol.buffer);
-        const relPath = this.vault.storeOriginal(vaultRootPath, dek, vol.buffer, docId, hash);
+    const txSave = sqlite.transaction(() => {
+      for (const vol of built.volumes) {
+        if (input.saveToCaseVault) {
+          const docId = crypto.randomUUID();
+          const verId = crypto.randomUUID();
+          const hash = sha256Hex(vol.buffer);
+          const relPath = this.vault.storeOriginal(vaultRootPath, dek, vol.buffer, docId, hash);
 
-        sqlite
-          .prepare(
-            `INSERT INTO documents (
-              id, original_filename, mime_type, extension, byte_size, sha256,
-              vault_original_relpath, is_encrypted, has_digital_signature, has_searchable_text,
-              page_count, status, created_at, updated_at
-            ) VALUES (?, ?, 'application/pdf', '.pdf', ?, ?, ?, 1, 0, 1, ?, 'approved', ?, ?)`,
-          )
-          .run(docId, vol.filename, vol.buffer.length, hash, relPath, vol.pageCount, now, now);
-
-        sqlite
-          .prepare(
-            `INSERT INTO document_versions (
-              id, document_id, version_number, version_kind, vault_relpath, sha256,
-              byte_size, preserves_signature, notes, created_by, created_at
-            ) VALUES (?, ?, 1, 'merged_dossier', ?, ?, ?, ?, ?, ?, ?)`,
-          )
-          .run(
-            verId,
-            docId,
-            relPath,
-            hash,
-            vol.buffer.length,
-            built.signatureWarnings.length === 0 ? 1 : 0,
-            `Dossiê (${input.preset}) gerado a partir de ${input.documentIds.length} documento(s).`,
-            userId,
-            now,
-          );
-
-        if (input.clientId) {
           sqlite
             .prepare(
-              `INSERT INTO document_links (
-                id, document_id, client_id, case_id, legal_area_id, subfolder_code,
-                standardized_name, is_primary, linked_by, created_at
-              ) VALUES (?, ?, ?, ?, ?, '10', ?, 1, ?, ?)`,
+              `INSERT INTO documents (
+                id, original_filename, mime_type, extension, byte_size, sha256,
+                vault_original_relpath, is_encrypted, has_digital_signature, has_searchable_text,
+                page_count, status, created_at, updated_at
+              ) VALUES (?, ?, 'application/pdf', '.pdf', ?, ?, ?, 1, 0, 1, ?, 'approved', ?, ?)`,
+            )
+            .run(docId, vol.filename, vol.buffer.length, hash, relPath, vol.pageCount, now, now);
+
+          sqlite
+            .prepare(
+              `INSERT INTO document_versions (
+                id, document_id, version_number, version_kind, vault_relpath, sha256,
+                byte_size, preserves_signature, notes, created_by, created_at
+              ) VALUES (?, ?, 1, 'merged_dossier', ?, ?, ?, ?, ?, ?, ?)`,
             )
             .run(
-              crypto.randomUUID(),
+              verId,
               docId,
-              input.clientId,
-              input.caseId,
-              caseRow?.legal_area_id ?? null,
-              vol.filename,
+              relPath,
+              hash,
+              vol.buffer.length,
+              built.signatureWarnings.length === 0 ? 1 : 0,
+              `Dossiê (${input.preset}) gerado a partir de ${input.documentIds.length} documento(s).`,
               userId,
               now,
             );
+
+          if (input.clientId) {
+            sqlite
+              .prepare(
+                `INSERT INTO document_links (
+                  id, document_id, client_id, case_id, legal_area_id, subfolder_code,
+                  standardized_name, is_primary, linked_by, created_at
+                ) VALUES (?, ?, ?, ?, ?, '10', ?, 1, ?, ?)`,
+              )
+              .run(
+                crypto.randomUUID(),
+                docId,
+                input.clientId,
+                input.caseId,
+                caseRow?.legal_area_id ?? null,
+                vol.filename,
+                userId,
+                now,
+              );
+          }
+
+          outputDocumentIds.push(docId);
         }
 
-        outputDocumentIds.push(docId);
+        if (input.exportTargetDir) {
+          const safeDir = path.resolve(input.exportTargetDir);
+          fs.mkdirSync(safeDir, { recursive: true });
+          const dest = assertPathInsideRoot(safeDir, sanitizeWindowsFilename(vol.filename, 120));
+          const tmp = `${dest}.${process.pid}.tmp`;
+          fs.writeFileSync(tmp, vol.buffer);
+          fs.renameSync(tmp, dest);
+          exportedPaths.push(dest);
+        }
       }
 
-      if (input.exportTargetDir) {
-        const safeDir = path.resolve(input.exportTargetDir);
-        fs.mkdirSync(safeDir, { recursive: true });
-        const dest = assertPathInsideRoot(safeDir, sanitizeWindowsFilename(vol.filename, 120));
-        const tmp = `${dest}.${process.pid}.tmp`;
-        fs.writeFileSync(tmp, vol.buffer);
-        fs.renameSync(tmp, dest);
-        exportedPaths.push(dest);
-      }
-    }
+      this.audit.append(sqlite, {
+        userId,
+        action: 'pdf.dossier_built',
+        entityType: 'documents',
+        entityId: outputDocumentIds[0] ?? null,
+        summary: {
+          title: input.title,
+          preset: input.preset,
+          volumesCount: built.volumes.length,
+          sourceCount: input.documentIds.length,
+        },
+      });
+    });
+
+    txSave();
 
     let zipPath: string | null = null;
     if (input.preset === 'zip_package' && input.exportTargetDir) {
@@ -525,19 +542,6 @@ export class DocumentsService {
         targetZip,
       );
     }
-
-    this.audit.append(sqlite, {
-      userId,
-      action: 'pdf.dossier_built',
-      entityType: 'documents',
-      entityId: outputDocumentIds[0] ?? null,
-      summary: {
-        title: input.title,
-        preset: input.preset,
-        volumesCount: built.volumes.length,
-        sourceCount: input.documentIds.length,
-      },
-    });
 
     return {
       title: input.title,
@@ -587,76 +591,80 @@ export class DocumentsService {
     const relPath = this.vault.storeOriginal(vaultRootPath, dek, out.buffer, newDocId, hash);
     const now = new Date().toISOString();
 
-    sqlite
-      .prepare(
-        `INSERT INTO documents (
-          id, original_filename, mime_type, extension, byte_size, sha256,
-          vault_original_relpath, is_encrypted, has_digital_signature, has_searchable_text,
-          page_count, status, created_at, updated_at
-        ) VALUES (?, ?, 'application/pdf', '.pdf', ?, ?, ?, 1, 0, 1, ?, 'approved', ?, ?)`,
-      )
-      .run(newDocId, filename, out.buffer.length, hash, relPath, input.pages.length, now, now);
-
-    sqlite
-      .prepare(
-        `INSERT INTO document_versions (
-          id, document_id, version_number, version_kind, vault_relpath, sha256,
-          byte_size, preserves_signature, notes, created_by, created_at
-        ) VALUES (?, ?, 1, 'standardized_copy', ?, ?, ?, ?, 'Extração/rotação preservando original', ?, ?)`,
-      )
-      .run(
-        crypto.randomUUID(),
-        newDocId,
-        relPath,
-        hash,
-        out.buffer.length,
-        out.preservesSignature ? 1 : 0,
-        userId,
-        now,
-      );
-
-    // Copiar vínculo de cliente/caso/área se existir no documento fonte
-    const srcLink = sqlite
-      .prepare(
-        'SELECT client_id, case_id, legal_area_id, subfolder_code FROM document_links WHERE document_id = ? AND is_primary = 1',
-      )
-      .get(src.id) as
-      | {
-          client_id: string | null;
-          case_id: string | null;
-          legal_area_id: string | null;
-          subfolder_code: string;
-        }
-      | undefined;
-
-    if (srcLink) {
+    const txExtract = sqlite.transaction(() => {
       sqlite
         .prepare(
-          `INSERT INTO document_links (
-            id, document_id, client_id, case_id, legal_area_id, subfolder_code,
-            standardized_name, is_primary, linked_by, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+          `INSERT INTO documents (
+            id, original_filename, mime_type, extension, byte_size, sha256,
+            vault_original_relpath, is_encrypted, has_digital_signature, has_searchable_text,
+            page_count, status, created_at, updated_at
+          ) VALUES (?, ?, 'application/pdf', '.pdf', ?, ?, ?, 1, 0, 1, ?, 'approved', ?, ?)`,
+        )
+        .run(newDocId, filename, out.buffer.length, hash, relPath, input.pages.length, now, now);
+
+      sqlite
+        .prepare(
+          `INSERT INTO document_versions (
+            id, document_id, version_number, version_kind, vault_relpath, sha256,
+            byte_size, preserves_signature, notes, created_by, created_at
+          ) VALUES (?, ?, 1, 'standardized_copy', ?, ?, ?, ?, 'Extração/rotação preservando original', ?, ?)`,
         )
         .run(
           crypto.randomUUID(),
           newDocId,
-          srcLink.client_id,
-          srcLink.case_id,
-          srcLink.legal_area_id,
-          srcLink.subfolder_code,
-          filename,
+          relPath,
+          hash,
+          out.buffer.length,
+          out.preservesSignature ? 1 : 0,
           userId,
           now,
         );
-    }
 
-    this.audit.append(sqlite, {
-      userId,
-      action: 'pdf.extracted_rotated',
-      entityType: 'documents',
-      entityId: newDocId,
-      summary: { sourceDocumentId: src.id, pages: input.pages, rotation: input.rotationDegrees },
+      // Copiar vínculo de cliente/caso/área se existir no documento fonte
+      const srcLink = sqlite
+        .prepare(
+          'SELECT client_id, case_id, legal_area_id, subfolder_code FROM document_links WHERE document_id = ? AND is_primary = 1',
+        )
+        .get(src.id) as
+        | {
+            client_id: string | null;
+            case_id: string | null;
+            legal_area_id: string | null;
+            subfolder_code: string;
+          }
+        | undefined;
+
+      if (srcLink) {
+        sqlite
+          .prepare(
+            `INSERT INTO document_links (
+              id, document_id, client_id, case_id, legal_area_id, subfolder_code,
+              standardized_name, is_primary, linked_by, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+          )
+          .run(
+            crypto.randomUUID(),
+            newDocId,
+            srcLink.client_id,
+            srcLink.case_id,
+            srcLink.legal_area_id,
+            srcLink.subfolder_code,
+            filename,
+            userId,
+            now,
+          );
+      }
+
+      this.audit.append(sqlite, {
+        userId,
+        action: 'pdf.extracted_rotated',
+        entityType: 'documents',
+        entityId: newDocId,
+        summary: { sourceDocumentId: src.id, pages: input.pages, rotation: input.rotationDegrees },
+      });
     });
+
+    txExtract();
 
     return { newDocumentId: newDocId, preservesSignature: out.preservesSignature };
   }
@@ -700,75 +708,79 @@ export class DocumentsService {
     const relPath = this.vault.storeOriginal(vaultRootPath, dek, res.buffer, newDocId, hash);
     const now = new Date().toISOString();
 
-    sqlite
-      .prepare(
-        `INSERT INTO documents (
-          id, original_filename, mime_type, extension, byte_size, sha256,
-          vault_original_relpath, is_encrypted, has_digital_signature, has_searchable_text,
-          page_count, status, created_at, updated_at
-        ) VALUES (?, ?, 'application/pdf', '.pdf', ?, ?, ?, 1, 0, 0, ?, 'approved', ?, ?)`,
-      )
-      .run(newDocId, filename, res.buffer.length, hash, relPath, src.page_count, now, now);
-
-    sqlite
-      .prepare(
-        `INSERT INTO document_versions (
-          id, document_id, version_number, version_kind, vault_relpath, sha256,
-          byte_size, preserves_signature, notes, created_by, created_at
-        ) VALUES (?, ?, 1, 'redacted', ?, ?, ?, ?, 'Versão tarjada definitivamente com verificação', ?, ?)`,
-      )
-      .run(
-        crypto.randomUUID(),
-        newDocId,
-        relPath,
-        hash,
-        res.buffer.length,
-        res.preservesSignature ? 1 : 0,
-        userId,
-        now,
-      );
-
-    const srcLink = sqlite
-      .prepare(
-        'SELECT client_id, case_id, legal_area_id, subfolder_code FROM document_links WHERE document_id = ? AND is_primary = 1',
-      )
-      .get(src.id) as
-      | {
-          client_id: string | null;
-          case_id: string | null;
-          legal_area_id: string | null;
-          subfolder_code: string;
-        }
-      | undefined;
-
-    if (srcLink) {
+    const txRedact = sqlite.transaction(() => {
       sqlite
         .prepare(
-          `INSERT INTO document_links (
-            id, document_id, client_id, case_id, legal_area_id, subfolder_code,
-            standardized_name, is_primary, linked_by, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+          `INSERT INTO documents (
+            id, original_filename, mime_type, extension, byte_size, sha256,
+            vault_original_relpath, is_encrypted, has_digital_signature, has_searchable_text,
+            page_count, status, created_at, updated_at
+          ) VALUES (?, ?, 'application/pdf', '.pdf', ?, ?, ?, 1, 0, 0, ?, 'approved', ?, ?)`,
+        )
+        .run(newDocId, filename, res.buffer.length, hash, relPath, src.page_count, now, now);
+
+      sqlite
+        .prepare(
+          `INSERT INTO document_versions (
+            id, document_id, version_number, version_kind, vault_relpath, sha256,
+            byte_size, preserves_signature, notes, created_by, created_at
+          ) VALUES (?, ?, 1, 'redacted', ?, ?, ?, ?, 'Versão tarjada definitivamente com verificação', ?, ?)`,
         )
         .run(
           crypto.randomUUID(),
           newDocId,
-          srcLink.client_id,
-          srcLink.case_id,
-          srcLink.legal_area_id,
-          srcLink.subfolder_code,
-          filename,
+          relPath,
+          hash,
+          res.buffer.length,
+          res.preservesSignature ? 1 : 0,
           userId,
           now,
         );
-    }
 
-    this.audit.append(sqlite, {
-      userId,
-      action: 'pdf.redacted',
-      entityType: 'documents',
-      entityId: newDocId,
-      summary: { sourceDocumentId: src.id, verifiedTextRemoved: res.verifiedTextRemoved },
+      const srcLink = sqlite
+        .prepare(
+          'SELECT client_id, case_id, legal_area_id, subfolder_code FROM document_links WHERE document_id = ? AND is_primary = 1',
+        )
+        .get(src.id) as
+        | {
+            client_id: string | null;
+            case_id: string | null;
+            legal_area_id: string | null;
+            subfolder_code: string;
+          }
+        | undefined;
+
+      if (srcLink) {
+        sqlite
+          .prepare(
+            `INSERT INTO document_links (
+              id, document_id, client_id, case_id, legal_area_id, subfolder_code,
+              standardized_name, is_primary, linked_by, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+          )
+          .run(
+            crypto.randomUUID(),
+            newDocId,
+            srcLink.client_id,
+            srcLink.case_id,
+            srcLink.legal_area_id,
+            srcLink.subfolder_code,
+            filename,
+            userId,
+            now,
+          );
+      }
+
+      this.audit.append(sqlite, {
+        userId,
+        action: 'pdf.redacted',
+        entityType: 'documents',
+        entityId: newDocId,
+        summary: { sourceDocumentId: src.id, verifiedTextRemoved: res.verifiedTextRemoved },
+      });
     });
+
+    txRedact();
 
     return {
       newDocumentId: newDocId,

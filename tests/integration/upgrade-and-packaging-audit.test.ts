@@ -110,7 +110,7 @@ describe('Fase 9 — Preservação de Dados em Upgrade (Teste #27) e Auditoria I
     conn = openEncryptedDatabase(dbPath, dek);
     try {
       const upgradeRun = runDatabaseMigrations(conn.sqlite, dbPath, PHASE1_MIGRATIONS);
-      expect(upgradeRun.appliedVersions).toEqual(['0006', '0007', '0008', '0009']);
+      expect(upgradeRun.appliedVersions).toEqual(['0006', '0007', '0008', '0009', '0010']);
       expect(upgradeRun.preMigrationBackupPath).toBeTruthy();
       expect(fs.existsSync(upgradeRun.preMigrationBackupPath!)).toBe(true);
 
@@ -169,7 +169,7 @@ describe('Fase 9 — Preservação de Dados em Upgrade (Teste #27) e Auditoria I
     expect(mainSrc).toContain('webSecurity: true');
     expect(mainSrc).toContain('allowRunningInsecureContent: false');
 
-    // 3. Varredura estática contra eval / new Function / dangerouslySetInnerHTML
+    // 3. Varredura estática contra eval / new Function / dangerouslySetInnerHTML e ausência de Modo Demonstração
     const srcFiles = walkCodeFiles(path.resolve('src'));
     for (const file of srcFiles) {
       const content = fs.readFileSync(file, 'utf8');
@@ -177,6 +177,13 @@ describe('Fase 9 — Preservação de Dados em Upgrade (Teste #27) e Auditoria I
       expect(content, `${file} não deve usar new Function`).not.toMatch(/\bnew\s+Function\s*\(/);
       expect(content, `${file} não deve usar dangerouslySetInnerHTML`).not.toContain(
         'dangerouslySetInnerHTML',
+      );
+      expect(content, `${file} não deve conter Modo Demonstração em produção`).not.toContain(
+        'demoModeService',
+      );
+      expect(content, `${file} não deve expor DEMO_LOAD em produção`).not.toContain('DEMO_LOAD');
+      expect(content, `${file} não deve conter demo_mode_manifest em produção`).not.toContain(
+        'demo_mode_manifest',
       );
     }
 

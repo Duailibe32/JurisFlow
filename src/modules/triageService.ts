@@ -91,6 +91,16 @@ export class TriageService {
     for (const filePath of filePaths) {
       const originalFilename = path.basename(filePath);
       try {
+        if (!fs.existsSync(filePath)) {
+          throw new AppError('NOT_FOUND', 'Arquivo não encontrado no caminho informado.');
+        }
+        const stat = fs.statSync(filePath);
+        if (!stat.isFile()) {
+          throw new AppError('VALIDATION_ERROR', 'O item selecionado não é um arquivo regular.');
+        }
+        if (stat.size <= 0 || stat.size > 100 * 1024 * 1024) {
+          throw new AppError('VALIDATION_ERROR', 'Arquivo excede o limite de 100 MB ou está vazio.');
+        }
         const buffer = fs.readFileSync(filePath);
         const info = this.vault.validateFileBuffer(originalFilename, buffer);
 
@@ -546,9 +556,12 @@ export class TriageService {
   ): { approvedCount: number; skippedIds: string[] } {
     let approvedCount = 0;
     const skippedIds: string[] = [];
+    const pendingById = new Map(
+      this.listReviewQueue(sqlite, 'pending').map((item) => [item.reviewId, item]),
+    );
 
     for (const reviewId of reviewIds) {
-      const item = this.listReviewQueue(sqlite, 'pending').find((r) => r.reviewId === reviewId);
+      const item = pendingById.get(reviewId);
       if (!item) {
         skippedIds.push(reviewId);
         continue;
@@ -600,22 +613,25 @@ export class TriageService {
     if (!rq) throw new AppError('NOT_FOUND', 'Item não encontrado.');
 
     const now = new Date().toISOString();
-    sqlite
-      .prepare(
-        `UPDATE review_queue SET review_status = 'rejected', reviewed_by = ?, reviewed_at = ? WHERE id = ?`,
-      )
-      .run(userId, now, rq.id);
-    sqlite
-      .prepare("UPDATE documents SET status = 'rejected', updated_at = ? WHERE id = ?")
-      .run(now, rq.document_id);
+    const tx = sqlite.transaction(() => {
+      sqlite
+        .prepare(
+          `UPDATE review_queue SET review_status = 'rejected', reviewed_by = ?, reviewed_at = ? WHERE id = ?`,
+        )
+        .run(userId, now, rq.id);
+      sqlite
+        .prepare("UPDATE documents SET status = 'rejected', updated_at = ? WHERE id = ?")
+        .run(now, rq.document_id);
 
-    this.audit.append(sqlite, {
-      userId,
-      action: 'triage.rejected',
-      entityType: 'documents',
-      entityId: rq.document_id,
-      summary: { reason },
+      this.audit.append(sqlite, {
+        userId,
+        action: 'triage.rejected',
+        entityType: 'documents',
+        entityId: rq.document_id,
+        summary: { reason },
+      });
     });
+    tx();
   }
 
   public async reprocessReviewItem(
@@ -656,61 +672,64 @@ export class TriageService {
       knownAreasByCode: areasByCode,
     });
 
-    sqlite
-      .prepare(
-        `UPDATE ocr_results
-         SET engine = ?, full_text = ?, pages_json = ?, avg_confidence = ?, processing_ms = ?
-         WHERE document_id = ?`,
-      )
-      .run(
-        extraction.engine,
-        extraction.fullText,
-        JSON.stringify(extraction.pages),
-        extraction.avgConfidence,
-        extraction.processingMs,
-        rq.document_id,
-      );
+    const tx = sqlite.transaction(() => {
+      sqlite
+        .prepare(
+          `UPDATE ocr_results
+           SET engine = ?, full_text = ?, pages_json = ?, avg_confidence = ?, processing_ms = ?
+           WHERE document_id = ?`,
+        )
+        .run(
+          extraction.engine,
+          extraction.fullText,
+          JSON.stringify(extraction.pages),
+          extraction.avgConfidence,
+          extraction.processingMs,
+          rq.document_id,
+        );
 
-    sqlite
-      .prepare(
-        `UPDATE document_classifications
-         SET suggested_doc_type = ?, confidence = ?, extracted_entities_json = ?,
-             candidate_holders_json = ?, is_ambiguous = ?, ambiguity_reason = ?
-         WHERE document_id = ?`,
-      )
-      .run(
-        classification.suggestedDocType,
-        classification.confidence,
-        JSON.stringify(classification.extractedEntities),
-        JSON.stringify(classification.candidateHolders),
-        classification.isAmbiguous ? 1 : 0,
-        classification.ambiguityReason,
-        rq.document_id,
-      );
+      sqlite
+        .prepare(
+          `UPDATE document_classifications
+           SET suggested_doc_type = ?, confidence = ?, extracted_entities_json = ?,
+               candidate_holders_json = ?, is_ambiguous = ?, ambiguity_reason = ?
+           WHERE document_id = ?`,
+        )
+        .run(
+          classification.suggestedDocType,
+          classification.confidence,
+          JSON.stringify(classification.extractedEntities),
+          JSON.stringify(classification.candidateHolders),
+          classification.isAmbiguous ? 1 : 0,
+          classification.ambiguityReason,
+          rq.document_id,
+        );
 
-    sqlite
-      .prepare(
-        `UPDATE review_queue
-         SET suggested_client_id = ?, suggested_case_id = ?, suggested_area_id = ?,
-             suggested_subfolder_code = ?, suggested_filename = ?, review_status = 'pending'
-         WHERE id = ?`,
-      )
-      .run(
-        classification.suggestedClientId,
-        classification.suggestedCaseId,
-        classification.suggestedAreaId,
-        classification.suggestedSubfolderCode,
-        classification.suggestedFilename,
-        rq.id,
-      );
+      sqlite
+        .prepare(
+          `UPDATE review_queue
+           SET suggested_client_id = ?, suggested_case_id = ?, suggested_area_id = ?,
+               suggested_subfolder_code = ?, suggested_filename = ?, review_status = 'pending'
+           WHERE id = ?`,
+        )
+        .run(
+          classification.suggestedClientId,
+          classification.suggestedCaseId,
+          classification.suggestedAreaId,
+          classification.suggestedSubfolderCode,
+          classification.suggestedFilename,
+          rq.id,
+        );
 
-    this.audit.append(sqlite, {
-      userId,
-      action: 'triage.reprocessed',
-      entityType: 'documents',
-      entityId: rq.document_id,
-      summary: { suggestedDocType: classification.suggestedDocType },
+      this.audit.append(sqlite, {
+        userId,
+        action: 'triage.reprocessed',
+        entityType: 'documents',
+        entityId: rq.document_id,
+        summary: { suggestedDocType: classification.suggestedDocType },
+      });
     });
+    tx();
 
     return this.getReviewDetail(sqlite, reviewId);
   }

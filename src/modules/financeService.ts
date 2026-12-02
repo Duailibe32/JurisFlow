@@ -569,8 +569,23 @@ export class FinanceService {
       throw new AppError('VALIDATION_ERROR', 'Informe parcela ou lançamento para registrar pagamento.');
     }
 
-    const seqRow = sqlite.prepare('SELECT COUNT(*) AS total FROM payments').get() as { total: number };
-    const receiptNumber = `REC-${paidAt.slice(0, 4)}-${String(seqRow.total + 1).padStart(4, '0')}`;
+    const receiptNumber = sqlite.transaction(() => {
+      const seqRow = sqlite
+        .prepare('SELECT COUNT(*) AS total FROM payments')
+        .get() as { total: number };
+      const year = paidAt.slice(0, 4);
+      let seq = seqRow.total + 1;
+      let candidate = `REC-${year}-${String(seq).padStart(4, '0')}`;
+      while (
+        sqlite
+          .prepare('SELECT 1 FROM payments WHERE receipt_number = ? LIMIT 1')
+          .get(candidate)
+      ) {
+        seq += 1;
+        candidate = `REC-${year}-${String(seq).padStart(4, '0')}`;
+      }
+      return candidate;
+    })();
 
     const officeRow = sqlite
       .prepare('SELECT lawyer_name, oab_number, oab_uf, office_name, address_json FROM office_settings WHERE id = ?')

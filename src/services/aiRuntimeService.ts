@@ -54,9 +54,17 @@ export const RECOMMENDED_LOCAL_MODELS: readonly AiRecommendedModelDto[] = [
 ];
 
 async function findExecutablePath(commandName: string, extraCandidates: string[] = []): Promise<string | null> {
+  // Prioriza caminhos canônicos confiáveis antes de consultar %PATH% (previne CWD/PATH hijacking no Windows)
+  for (const candidate of extraCandidates) {
+    if (candidate && fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+
   try {
     const checker = process.platform === 'win32' ? 'where' : 'which';
-    const { stdout } = await execFileAsync(checker, [commandName], {
+    const target = process.platform === 'win32' ? `$PATH:${commandName}` : commandName;
+    const { stdout } = await execFileAsync(checker, [target], {
       windowsHide: true,
       timeout: 3000,
     });
@@ -68,13 +76,7 @@ async function findExecutablePath(commandName: string, extraCandidates: string[]
       return first;
     }
   } catch {
-    // fallback para caminhos conhecidos abaixo
-  }
-
-  for (const candidate of extraCandidates) {
-    if (candidate && fs.existsSync(candidate)) {
-      return candidate;
-    }
+    // binário ausente no PATH
   }
 
   return null;
@@ -115,6 +117,7 @@ export class AiRuntimeService {
       const response = await this.fetchFn(`${baseUrl}/api/tags`, {
         method: 'GET',
         headers: { 'Content-Type': 'application/json' },
+        redirect: 'error',
         signal: AbortSignal.timeout(2000),
       });
       if (response.ok) {

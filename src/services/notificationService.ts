@@ -96,66 +96,76 @@ export class NotificationService {
 
     const created: NotificationItemDto[] = [];
 
-    for (const rem of dueReminders) {
-      const resolved = this.resolveTargetContent(sqlite, rem.target_type, rem.target_id, rem.offset_rule);
-      if (!resolved) {
-        sqlite.prepare('UPDATE reminders SET is_active = 0 WHERE id = ?').run(rem.id);
-        continue;
-      }
-
-      const scheduledMs = Date.parse(rem.snoozed_until ?? rem.scheduled_for);
-      const recoveredAfterRestart =
-        Boolean(options.isStartupRecovery) &&
-        !Number.isNaN(scheduledMs) &&
-        nowDate.getTime() - scheduledMs > 5 * 60_000;
-
-      const notifId = crypto.randomUUID();
-      const channel = prefs.windowsToastEnabled ? 'windows_toast' : 'in_app';
-
-      sqlite
-        .prepare(
-          `INSERT INTO notifications (
-            id, reminder_id, user_id, title, body, severity, delivery_channel,
-            delivered_at, read_at, acknowledged_at, recovered_after_restart, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)`,
-        )
-        .run(
-          notifId,
-          rem.id,
-          userId,
-          resolved.title,
-          resolved.body,
-          resolved.severity,
-          channel,
-          nowIso,
-          recoveredAfterRestart ? 1 : 0,
-          nowIso,
+    const tx = sqlite.transaction(() => {
+      for (const rem of dueReminders) {
+        const resolved = this.resolveTargetContent(
+          sqlite,
+          rem.target_type,
+          rem.target_id,
+          rem.offset_rule,
         );
+        if (!resolved) {
+          sqlite.prepare('UPDATE reminders SET is_active = 0 WHERE id = ?').run(rem.id);
+          continue;
+        }
 
-      sqlite
-        .prepare(
-          `UPDATE reminders
-           SET last_triggered_at = ?, snoozed_until = NULL,
-               is_active = CASE WHEN offset_rule = 'same_day' AND snoozed_until IS NULL THEN 0 ELSE is_active END
-           WHERE id = ?`,
-        )
-        .run(nowIso, rem.id);
+        const scheduledMs = Date.parse(rem.snoozed_until ?? rem.scheduled_for);
+        const recoveredAfterRestart =
+          Boolean(options.isStartupRecovery) &&
+          !Number.isNaN(scheduledMs) &&
+          nowDate.getTime() - scheduledMs > 5 * 60_000;
 
-      const dto: NotificationItemDto = {
-        id: notifId,
-        reminderId: rem.id,
-        title: resolved.title,
-        body: resolved.body,
-        severity: resolved.severity,
-        deliveryChannel: channel,
-        deliveredAt: nowIso,
-        readAt: null,
-        acknowledgedAt: null,
-        recoveredAfterRestart,
-      };
-      created.push(dto);
+        const notifId = crypto.randomUUID();
+        const channel = prefs.windowsToastEnabled ? 'windows_toast' : 'in_app';
 
-      if (prefs.windowsToastEnabled && options.dispatchNativeToast) {
+        sqlite
+          .prepare(
+            `INSERT INTO notifications (
+              id, reminder_id, user_id, title, body, severity, delivery_channel,
+              delivered_at, read_at, acknowledged_at, recovered_after_restart, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)`,
+          )
+          .run(
+            notifId,
+            rem.id,
+            userId,
+            resolved.title,
+            resolved.body,
+            resolved.severity,
+            channel,
+            nowIso,
+            recoveredAfterRestart ? 1 : 0,
+            nowIso,
+          );
+
+        sqlite
+          .prepare(
+            `UPDATE reminders
+             SET last_triggered_at = ?, snoozed_until = NULL,
+                 is_active = CASE WHEN offset_rule = 'same_day' AND snoozed_until IS NULL THEN 0 ELSE is_active END
+             WHERE id = ?`,
+          )
+          .run(nowIso, rem.id);
+
+        created.push({
+          id: notifId,
+          reminderId: rem.id,
+          title: resolved.title,
+          body: resolved.body,
+          severity: resolved.severity,
+          deliveryChannel: channel,
+          deliveredAt: nowIso,
+          readAt: null,
+          acknowledgedAt: null,
+          recoveredAfterRestart,
+        });
+      }
+    });
+
+    tx();
+
+    if (prefs.windowsToastEnabled && options.dispatchNativeToast) {
+      for (const dto of created) {
         options.dispatchNativeToast(dto);
       }
     }
@@ -241,12 +251,15 @@ export class NotificationService {
     const nowIso = nowDate.toISOString();
     const snoozedUntil = new Date(nowDate.getTime() + minutes * 60_000).toISOString();
 
-    sqlite.prepare('UPDATE notifications SET read_at = ? WHERE id = ?').run(nowIso, notificationId);
-    if (notif.reminder_id) {
-      sqlite
-        .prepare('UPDATE reminders SET is_active = 1, snoozed_until = ? WHERE id = ?')
-        .run(snoozedUntil, notif.reminder_id);
-    }
+    const txSnooze = sqlite.transaction(() => {
+      sqlite.prepare('UPDATE notifications SET read_at = ? WHERE id = ?').run(nowIso, notificationId);
+      if (notif.reminder_id) {
+        sqlite
+          .prepare('UPDATE reminders SET is_active = 1, snoozed_until = ? WHERE id = ?')
+          .run(snoozedUntil, notif.reminder_id);
+      }
+    });
+    txSnooze();
 
     return snoozedUntil;
   }

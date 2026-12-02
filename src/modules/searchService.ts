@@ -32,7 +32,8 @@ function sanitizeFtsQuery(rawQuery: string): string | null {
     .trim()
     .split(/\s+/)
     .map((t) => t.replace(/[^\p{L}\p{N}_]/gu, ''))
-    .filter((t) => t.length > 0);
+    .filter((t) => t.length > 0)
+    .slice(0, 12);
 
   if (tokens.length === 0) return null;
   return tokens.map((t) => `"${t}"*`).join(' AND ');
@@ -266,25 +267,30 @@ export class SearchService {
     const placeholders = allowedTypes.map(() => '?').join(', ');
     const limit = input.limit ?? 25;
 
-    const rows = sqlite
-      .prepare(
-        `SELECT entity_type, entity_id, title, subtitle,
-                snippet(global_search_fts, 4, '[', ']', '...', 18) AS snippet,
-                bm25(global_search_fts, 2.5, 1.5, 1.0) AS rank
-         FROM global_search_fts
-         WHERE global_search_fts MATCH ?
-           AND entity_type IN (${placeholders})
-         ORDER BY rank ASC
-         LIMIT ?`,
-      )
-      .all(ftsQuery, ...allowedTypes, limit) as Array<{
+    let rows: Array<{
       entity_type: SearchEntityType;
       entity_id: string;
       title: string;
       subtitle: string;
       snippet: string;
       rank: number;
-    }>;
+    }> = [];
+    try {
+      rows = sqlite
+        .prepare(
+          `SELECT entity_type, entity_id, title, subtitle,
+                  snippet(global_search_fts, 4, '[', ']', '...', 18) AS snippet,
+                  bm25(global_search_fts, 2.5, 1.5, 1.0) AS rank
+           FROM global_search_fts
+           WHERE global_search_fts MATCH ?
+             AND entity_type IN (${placeholders})
+           ORDER BY rank ASC
+           LIMIT ?`,
+        )
+        .all(ftsQuery, ...allowedTypes, limit) as typeof rows;
+    } catch {
+      return [];
+    }
 
     return rows.map((r) => ({
       entityType: r.entity_type,

@@ -21,15 +21,19 @@ export async function runOcrExtraction(
         const electron = await import('electron');
         if (electron.utilityProcess) {
           return await new Promise<TextExtractionResult>((resolve, reject) => {
+            let settled = false;
             const child = electron.utilityProcess.fork(workerPath);
             const requestId = crypto.randomUUID();
             const timeout = setTimeout(() => {
+              if (settled) return;
+              settled = true;
               child.kill();
               reject(new Error('Tempo limite excedido no processamento OCR.'));
             }, 90_000);
 
             child.on('message', (msg: { requestId?: string; ok?: boolean; data?: TextExtractionResult; error?: string }) => {
-              if (msg.requestId !== requestId) return;
+              if (msg.requestId !== requestId || settled) return;
+              settled = true;
               clearTimeout(timeout);
               child.kill();
               if (msg.ok && msg.data) {
@@ -40,10 +44,16 @@ export async function runOcrExtraction(
             });
 
             child.on('exit', (code) => {
+              if (settled) return;
+              settled = true;
               clearTimeout(timeout);
-              if (code !== 0) {
-                reject(new Error(`Worker OCR encerrou com código ${code}.`));
-              }
+              reject(
+                new Error(
+                  code !== 0
+                    ? `Worker OCR encerrou com código ${code}.`
+                    : 'Worker OCR encerrou sem retornar resultado.',
+                ),
+              );
             });
 
             child.postMessage({

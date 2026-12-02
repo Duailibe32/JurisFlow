@@ -50,8 +50,23 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Input, Select } from '../../components/ui/Input';
 import { QuickCreateModal } from '../../components/QuickCreateModal';
+import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { unwrapIpc } from '../../lib/ipc';
-import { PlannedModuleView } from '../workspace/PlannedModuleView';
+
+function LiveTimerElapsed({ startedAt }: { startedAt: string }) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [startedAt]);
+
+  const secs = Math.max(0, Math.floor((nowMs - new Date(startedAt).getTime()) / 1000));
+  const h = String(Math.floor(secs / 3600)).padStart(2, '0');
+  const m = String(Math.floor((secs % 3600) / 60)).padStart(2, '0');
+  const s = String(secs % 60).padStart(2, '0');
+  return <span className="font-mono text-[11px]">{`${h}:${m}:${s}`}</span>;
+}
 
 const DashboardPage = lazy(() =>
   import('../dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })),
@@ -168,7 +183,6 @@ export function AppShell({
   const [timerCaseId, setTimerCaseId] = useState('');
   const [timerDesc, setTimerDesc] = useState('');
   const [timerRateReais, setTimerRateReais] = useState('250');
-  const [nowMs, setNowMs] = useState(() => Date.now());
   const [notifOpen, setNotifOpen] = useState(false);
   const lastHeartbeatRef = useRef<number>(0);
 
@@ -186,43 +200,33 @@ export function AppShell({
 
   const activeTimer = timeSummaryQuery.data?.activeEntry ?? null;
 
-  useEffect(() => {
-    if (!activeTimer) return;
-    const id = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [activeTimer]);
-
-  const activeElapsedLabel = useMemo(() => {
-    if (!activeTimer) return '00:00:00';
-    const secs = Math.max(
-      0,
-      Math.floor((nowMs - new Date(activeTimer.startedAt).getTime()) / 1000),
-    );
-    const h = String(Math.floor(secs / 3600)).padStart(2, '0');
-    const m = String(Math.floor((secs % 3600) / 60)).padStart(2, '0');
-    const s = String(secs % 60).padStart(2, '0');
-    return `${h}:${m}:${s}`;
-  }, [activeTimer, nowMs]);
-
   const handleStartQuickTimer = async () => {
-    const rate = Math.max(0, Math.round(Number(timerRateReais.replace(',', '.')) * 100) || 0);
-    await unwrapIpc(
-      window.jurisflow.timeTracking.start({
-        caseId: timerCaseId || null,
-        description: timerDesc.trim() || 'Atuação consultiva / processual',
-        hourlyRateCents: rate,
-        billable: true,
-      }),
-    );
-    setTimerPopoverOpen(false);
-    setTimerDesc('');
-    await queryClient.invalidateQueries({ queryKey: ['time-tracking'] });
+    try {
+      const rate = Math.max(0, Math.round(Number(timerRateReais.replace(',', '.')) * 100) || 0);
+      await unwrapIpc(
+        window.jurisflow.timeTracking.start({
+          caseId: timerCaseId || null,
+          description: timerDesc.trim() || 'Atuação consultiva / processual',
+          hourlyRateCents: rate,
+          billable: true,
+        }),
+      );
+      setTimerPopoverOpen(false);
+      setTimerDesc('');
+      await queryClient.invalidateQueries({ queryKey: ['time-tracking'] });
+    } catch {
+      setTimerPopoverOpen(false);
+    }
   };
 
   const handleStopQuickTimer = async () => {
     if (!activeTimer) return;
-    await unwrapIpc(window.jurisflow.timeTracking.stop({ id: activeTimer.id }));
-    await queryClient.invalidateQueries({ queryKey: ['time-tracking'] });
+    try {
+      await unwrapIpc(window.jurisflow.timeTracking.stop({ id: activeTimer.id }));
+      await queryClient.invalidateQueries({ queryKey: ['time-tracking'] });
+    } catch {
+      // ignora erro de parada concorrente
+    }
   };
 
   const notifQuery = useQuery({
@@ -300,16 +304,24 @@ export function AppShell({
   };
 
   const handleLockNow = async () => {
-    const next = await unwrapIpc(window.jurisflow.auth.lock());
-    onStatusChanged(next);
+    try {
+      const next = await unwrapIpc(window.jurisflow.auth.lock());
+      onStatusChanged(next);
+    } catch {
+      // ignora erro transitório no bloqueio
+    }
   };
 
   const handleCycleTheme = async () => {
-    const order: ThemeMode[] = ['light', 'dark', 'system'];
-    const idx = order.indexOf(status.theme);
-    const nextTheme = order[(idx + 1) % order.length] ?? 'system';
-    const applied = await unwrapIpc(window.jurisflow.system.setTheme(nextTheme));
-    onStatusChanged({ ...status, theme: applied });
+    try {
+      const order: ThemeMode[] = ['light', 'dark', 'system'];
+      const idx = order.indexOf(status.theme);
+      const nextTheme = order[(idx + 1) % order.length] ?? 'system';
+      const applied = await unwrapIpc(window.jurisflow.system.setTheme(nextTheme));
+      onStatusChanged({ ...status, theme: applied });
+    } catch {
+      // ignora erro ao alternar tema
+    }
   };
 
   // Atalhos globais de produtividade e segurança
@@ -323,22 +335,24 @@ export function AppShell({
         setQuickCreateOpen(true);
       } else if (e.ctrlKey && e.key.toLowerCase() === 'l') {
         e.preventDefault();
-        void handleLockNow();
+        void unwrapIpc(window.jurisflow.auth.lock()).then(onStatusChanged).catch(() => undefined);
       } else if (e.ctrlKey && e.key.toLowerCase() === 'b') {
         e.preventDefault();
         setSidebarCollapsed((prev) => !prev);
       } else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'd') {
         e.preventDefault();
-        navigateTo('triage');
+        setOpenTabs((prev) => (prev.includes('triage') ? prev : [...prev, 'triage']));
+        setActiveModule('triage');
       } else if (e.key === 'Escape') {
         setCommandPaletteOpen(false);
         setQuickCreateOpen(false);
         setTimerPopoverOpen(false);
+        setNotifOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  });
+  }, [onStatusChanged]);
 
   // Heartbeat de atividade para controle preciso do bloqueio automático
   useEffect(() => {
@@ -458,16 +472,18 @@ export function AppShell({
               <Button
                 size="sm"
                 variant="secondary"
+                aria-label={`Parar cronômetro (${activeTimer.description || 'Em andamento'})`}
                 onClick={() => void handleStopQuickTimer()}
                 title={`Parar cronômetro (${activeTimer.description || 'Em andamento'})`}
               >
                 <Square className="h-3 w-3 text-[#B91C1C]" />
-                <span className="font-mono text-[11px]">{activeElapsedLabel}</span>
+                <LiveTimerElapsed startedAt={activeTimer.startedAt} />
               </Button>
             ) : (
               <Button
                 size="sm"
                 variant="ghost"
+                aria-label="Iniciar cronômetro de horas trabalhadas"
                 onClick={() => setTimerPopoverOpen((prev) => !prev)}
                 title="Iniciar cronômetro de horas trabalhadas"
               >
@@ -481,6 +497,7 @@ export function AppShell({
                   <span>Cronômetro de Horas (Time Tracking)</span>
                   <button
                     type="button"
+                    aria-label="Fechar painel do cronômetro"
                     onClick={() => setTimerPopoverOpen(false)}
                     className="text-[var(--text-secondary)] cursor-pointer"
                   >
@@ -535,6 +552,7 @@ export function AppShell({
               variant="ghost"
               onClick={() => setNotifOpen((o) => !o)}
               title="Central de Notificações e Alertas"
+              aria-label="Central de Notificações e Alertas"
             >
               <Bell className="h-4 w-4" />
               {unreadCount > 0 && (
@@ -641,6 +659,7 @@ export function AppShell({
             variant="ghost"
             onClick={() => void handleCycleTheme()}
             title={`Tema atual: ${status.theme}`}
+            aria-label={`Alternar tema (${status.theme})`}
           >
             {status.theme === 'dark' ? (
               <Moon className="h-4 w-4" />
@@ -653,6 +672,7 @@ export function AppShell({
             variant="outline"
             onClick={() => void handleLockNow()}
             title="Bloquear cofre (Ctrl+L)"
+            aria-label="Bloquear cofre"
           >
             <Lock className="h-3.5 w-3.5" />
             Bloquear
@@ -771,65 +791,72 @@ export function AppShell({
           </div>
 
           <main className="flex-1 overflow-y-auto p-5">
-            <Suspense
-              fallback={
-                <div className="text-xs text-[var(--text-secondary)] p-4">
-                  Carregando módulo...
-                </div>
-              }
+            <ErrorBoundary
+              key={activeModule}
+              scopeTitle={`Falha ao exibir módulo "${currentModuleDef?.label ?? activeModule}"`}
             >
-              {activeModule === 'dashboard' ? (
-                <DashboardPage status={status} onNavigate={navigateTo} />
-              ) : activeModule === 'my_day' ? (
-                <MyDayPage onNavigate={navigateTo} />
-              ) : activeModule === 'inbox' ? (
-                <InboxPage onNavigate={navigateTo} />
-              ) : activeModule === 'clients' ? (
-                <ClientsPage onNavigate={navigateTo} />
-              ) : activeModule === 'appointments' ? (
-                <AppointmentsPage />
-              ) : activeModule === 'cases' ? (
-                <CasesPage />
-              ) : activeModule === 'judicial_processes' ? (
-                <ProcessesPage kind="judicial" onNavigate={navigateTo} />
-              ) : activeModule === 'admin_processes' ? (
-                <ProcessesPage kind="administrative" onNavigate={navigateTo} />
-              ) : activeModule === 'kanban' ? (
-                <KanbanPage />
-              ) : activeModule === 'tasks' ? (
-                <TasksPage />
-              ) : activeModule === 'triage' ? (
-                <TriagePage />
-              ) : activeModule === 'documents' ? (
-                <DocumentsPage />
-              ) : activeModule === 'vault' ? (
-                <VaultPage status={status} />
-              ) : activeModule === 'agenda' ? (
-                <AgendaPage />
-              ) : activeModule === 'deadlines' ? (
-                <DeadlinesPage />
-              ) : activeModule === 'hearings' ? (
-                <HearingsPage />
-              ) : activeModule === 'petitions' ? (
-                <PetitionsPage />
-              ) : activeModule === 'ai_assistant' ? (
-                <AiAssistantPage />
-              ) : activeModule === 'communication' ? (
-                <CommunicationPage />
-              ) : activeModule === 'financial' ? (
-                <FinancePage />
-              ) : activeModule === 'reports' ? (
-                <ReportsPage />
-              ) : activeModule === 'automations' ? (
-                <AutomationsPage />
-              ) : activeModule === 'backup' ? (
-                <BackupPage />
-              ) : activeModule === 'settings' ? (
-                <SettingsPage status={status} onStatusChanged={onStatusChanged} />
-              ) : (
-                <PlannedModuleView module={currentModuleDef} />
-              )}
-            </Suspense>
+              <Suspense
+                fallback={
+                  <div className="text-xs text-[var(--text-secondary)] p-4">
+                    Carregando módulo...
+                  </div>
+                }
+              >
+                {activeModule === 'dashboard' ? (
+                  <DashboardPage status={status} onNavigate={navigateTo} />
+                ) : activeModule === 'my_day' ? (
+                  <MyDayPage onNavigate={navigateTo} />
+                ) : activeModule === 'inbox' ? (
+                  <InboxPage onNavigate={navigateTo} />
+                ) : activeModule === 'clients' ? (
+                  <ClientsPage onNavigate={navigateTo} />
+                ) : activeModule === 'appointments' ? (
+                  <AppointmentsPage />
+                ) : activeModule === 'cases' ? (
+                  <CasesPage />
+                ) : activeModule === 'judicial_processes' ? (
+                  <ProcessesPage kind="judicial" onNavigate={navigateTo} />
+                ) : activeModule === 'admin_processes' ? (
+                  <ProcessesPage kind="administrative" onNavigate={navigateTo} />
+                ) : activeModule === 'kanban' ? (
+                  <KanbanPage />
+                ) : activeModule === 'tasks' ? (
+                  <TasksPage />
+                ) : activeModule === 'triage' ? (
+                  <TriagePage />
+                ) : activeModule === 'documents' ? (
+                  <DocumentsPage />
+                ) : activeModule === 'vault' ? (
+                  <VaultPage status={status} />
+                ) : activeModule === 'agenda' ? (
+                  <AgendaPage />
+                ) : activeModule === 'deadlines' ? (
+                  <DeadlinesPage />
+                ) : activeModule === 'hearings' ? (
+                  <HearingsPage />
+                ) : activeModule === 'petitions' ? (
+                  <PetitionsPage />
+                ) : activeModule === 'ai_assistant' ? (
+                  <AiAssistantPage />
+                ) : activeModule === 'communication' ? (
+                  <CommunicationPage />
+                ) : activeModule === 'financial' ? (
+                  <FinancePage />
+                ) : activeModule === 'reports' ? (
+                  <ReportsPage />
+                ) : activeModule === 'automations' ? (
+                  <AutomationsPage />
+                ) : activeModule === 'backup' ? (
+                  <BackupPage />
+                ) : activeModule === 'settings' ? (
+                  <SettingsPage status={status} onStatusChanged={onStatusChanged} />
+                ) : (
+                  <div className="p-6 text-xs text-[var(--text-secondary)]">
+                    Módulo selecionado indisponível ({currentModuleDef?.label ?? activeModule}).
+                  </div>
+                )}
+              </Suspense>
+            </ErrorBoundary>
           </main>
         </div>
       </div>

@@ -195,6 +195,9 @@ function resolveWorksheetPath(zip: PizZip): string | null {
 /**
  * Lê planilhas XLSX reais usando PizZip sobre OOXML padrão (sem dependências externas vulneráveis).
  */
+const MAX_XLSX_XML_BYTES = 50 * 1024 * 1024;
+const MAX_XLSX_ROWS = 100_000;
+
 export function parseXlsxRows(buffer: Buffer): ParsedTableResult {
   const zip = new PizZip(buffer);
   const sheetPath = resolveWorksheetPath(zip);
@@ -202,15 +205,25 @@ export function parseXlsxRows(buffer: Buffer): ParsedTableResult {
     throw new Error('Planilha XLSX inválida: nenhuma aba encontrada.');
   }
 
-  const sharedStringsXml = zip.file('xl/sharedStrings.xml')?.asText() ?? '';
+  const sharedStringsEntry = zip.file('xl/sharedStrings.xml');
+  const sharedStringsXml = sharedStringsEntry?.asText() ?? '';
+  if (Buffer.byteLength(sharedStringsXml, 'utf8') > MAX_XLSX_XML_BYTES) {
+    throw new Error('Planilha XLSX excede o limite de segurança de strings descomprimidas.');
+  }
   const sharedStrings = sharedStringsXml ? parseSharedStrings(sharedStringsXml) : [];
   const sheetXml = zip.file(sheetPath)!.asText();
+  if (Buffer.byteLength(sheetXml, 'utf8') > MAX_XLSX_XML_BYTES) {
+    throw new Error('Planilha XLSX excede o limite de segurança de planilha descomprimida.');
+  }
 
   const matrix: string[][] = [];
   const rowRegex = /<row\b[^>]*>([\s\S]*?)<\/row>/g;
   let rowMatch = rowRegex.exec(sheetXml);
 
   while (rowMatch) {
+    if (matrix.length >= MAX_XLSX_ROWS) {
+      throw new Error('Planilha XLSX excede o limite máximo de 100.000 linhas.');
+    }
     const rowBody = rowMatch[1] ?? '';
     const rowCells: string[] = [];
     let fallbackCol = 0;
@@ -269,6 +282,16 @@ export function parseXlsxRows(buffer: Buffer): ParsedTableResult {
 /**
  * Gera um buffer XLSX OOXML válido e compatível com Excel/LibreOffice/parseXlsxRows.
  */
+function sanitizeXlsxFormulaText(str: string): string {
+  if (/^-\d+(\.\d+)?$/.test(str)) {
+    return str;
+  }
+  if (/^[\t\r\n ]*[=+\-@]/.test(str)) {
+    return `'${str}`;
+  }
+  return str;
+}
+
 export function buildXlsxBuffer(
   sheetName: string,
   headers: string[],
@@ -278,8 +301,13 @@ export function buildXlsxBuffer(
   const safeSheetName = escapeXml(sheetName.slice(0, 31) || 'Dados');
 
   const allRows: Array<Array<string>> = [
-    headers.map((h) => String(h ?? '')),
-    ...rows.map((r) => r.map((cell) => (cell === null || cell === undefined ? '' : String(cell)))),
+    headers.map((h) => sanitizeXlsxFormulaText(String(h ?? ''))),
+    ...rows.map((r) =>
+      r.map((cell) => {
+        if (cell === null || cell === undefined) return '';
+        return typeof cell === 'number' ? String(cell) : sanitizeXlsxFormulaText(String(cell));
+      }),
+    ),
   ];
 
   const sheetRowsXml = allRows

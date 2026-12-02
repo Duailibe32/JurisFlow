@@ -46,6 +46,18 @@ export class SessionManager {
     return this.dek ? Buffer.from(this.dek) : null;
   }
 
+  public withDek<T>(fn: (dek: Buffer) => T): T {
+    if (!this.dek) {
+      throw new Error('Sessão bloqueada: DEK indisponível.');
+    }
+    const copy = Buffer.from(this.dek);
+    try {
+      return fn(copy);
+    } finally {
+      copy.fill(0);
+    }
+  }
+
   public touch(): void {
     if (this.isUnlocked()) {
       this.resetInactivityTimer();

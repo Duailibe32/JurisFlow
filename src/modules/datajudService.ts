@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type Database from 'better-sqlite3-multiple-ciphers';
 import { AppError } from '@shared/errors';
 import { normalizeNameForSearch } from '@core/validators';
+import { decryptBuffer, encryptBuffer } from '@security/crypto';
 import type {
   DatajudConfigDto,
   DatajudConfigUpdateInput,
@@ -44,7 +45,40 @@ export class DatajudService {
     this.fetchFn = fetchFn;
   }
 
-  private readStoredConfig(sqlite: Database.Database): StoredDatajudConfig {
+  private decodeApiKey(raw: string, dek?: Buffer | null): string {
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    if (!trimmed.startsWith('enc:v1:')) {
+      return trimmed;
+    }
+    if (!dek) return '';
+    try {
+      const payload = Buffer.from(trimmed.slice('enc:v1:'.length), 'base64');
+      const plain = decryptBuffer(payload, dek);
+      try {
+        return plain.toString('utf8').trim();
+      } finally {
+        plain.fill(0);
+      }
+    } catch {
+      return '';
+    }
+  }
+
+  private encodeApiKey(rawKey: string, dek?: Buffer | null): string {
+    const trimmed = rawKey.trim();
+    if (!trimmed) return '';
+    if (!dek) return trimmed;
+    const rawBuf = Buffer.from(trimmed, 'utf8');
+    try {
+      const encrypted = encryptBuffer(rawBuf, dek);
+      return `enc:v1:${encrypted.toString('base64')}`;
+    } finally {
+      rawBuf.fill(0);
+    }
+  }
+
+  private readStoredConfig(sqlite: Database.Database, dek?: Buffer | null): StoredDatajudConfig {
     const row = sqlite
       .prepare("SELECT value_json FROM app_settings WHERE key = 'datajud_config'")
       .get() as { value_json: string } | undefined;
@@ -55,9 +89,10 @@ export class DatajudService {
 
     try {
       const parsed = JSON.parse(row.value_json) as Partial<StoredDatajudConfig>;
+      const rawKey = typeof parsed.customApiKey === 'string' ? parsed.customApiKey : '';
       return {
         enabled: Boolean(parsed.enabled),
-        customApiKey: typeof parsed.customApiKey === 'string' ? parsed.customApiKey.trim() : '',
+        customApiKey: this.decodeApiKey(rawKey, dek),
         lastSyncedAt: typeof parsed.lastSyncedAt === 'string' ? parsed.lastSyncedAt : null,
       };
     } catch {
@@ -69,22 +104,29 @@ export class DatajudService {
     sqlite: Database.Database,
     userId: string,
     next: StoredDatajudConfig,
+    dek?: Buffer | null,
   ): void {
     const now = new Date().toISOString();
+    const persisted: StoredDatajudConfig = {
+      enabled: next.enabled,
+      customApiKey: this.encodeApiKey(next.customApiKey, dek),
+      lastSyncedAt: next.lastSyncedAt,
+    };
     sqlite
       .prepare(
-        `INSERT INTO app_settings (key, value_json, updated_by, updated_at)
-         VALUES ('datajud_config', ?, ?, ?)
+        `INSERT INTO app_settings (key, value_json, is_sensitive, updated_by, updated_at)
+         VALUES ('datajud_config', ?, 1, ?, ?)
          ON CONFLICT(key) DO UPDATE SET
            value_json = excluded.value_json,
+           is_sensitive = 1,
            updated_by = excluded.updated_by,
            updated_at = excluded.updated_at`,
       )
-      .run(JSON.stringify(next), userId, now);
+      .run(JSON.stringify(persisted), userId, now);
   }
 
-  public getConfig(sqlite: Database.Database): DatajudConfigDto {
-    const cfg = this.readStoredConfig(sqlite);
+  public getConfig(sqlite: Database.Database, dek?: Buffer | null): DatajudConfigDto {
+    const cfg = this.readStoredConfig(sqlite, dek);
     const activeKey = cfg.customApiKey || DEFAULT_DATAJUD_PUBLIC_API_KEY;
     return {
       enabled: cfg.enabled,
@@ -98,8 +140,9 @@ export class DatajudService {
     sqlite: Database.Database,
     userId: string,
     input: DatajudConfigUpdateInput,
+    dek?: Buffer | null,
   ): DatajudConfigDto {
-    const current = this.readStoredConfig(sqlite);
+    const current = this.readStoredConfig(sqlite, dek);
     let nextCustomKey = current.customApiKey;
     if (input.customApiKey === null) {
       nextCustomKey = '';
@@ -114,7 +157,7 @@ export class DatajudService {
     };
 
     const tx = sqlite.transaction(() => {
-      this.writeStoredConfig(sqlite, userId, next);
+      this.writeStoredConfig(sqlite, userId, next, dek);
       this.audit.append(sqlite, {
         userId,
         action: 'datajud.config_updated',
@@ -128,15 +171,16 @@ export class DatajudService {
     });
 
     tx();
-    return this.getConfig(sqlite);
+    return this.getConfig(sqlite, dek);
   }
 
   public async syncProcess(
     sqlite: Database.Database,
     userId: string,
     input: DatajudSyncProcessInput,
+    dek?: Buffer | null,
   ): Promise<DatajudSyncResultDto> {
-    const cfg = this.readStoredConfig(sqlite);
+    const cfg = this.readStoredConfig(sqlite, dek);
     if (!cfg.enabled && !input.consentConfirmed) {
       throw new AppError(
         'FORBIDDEN',
@@ -173,12 +217,12 @@ export class DatajudService {
             ...cfg,
             enabled: true,
             lastSyncedAt: now,
-          });
+          }, dek);
         } else {
           this.writeStoredConfig(sqlite, userId, {
             ...cfg,
             lastSyncedAt: now,
-          });
+          }, dek);
         }
         this.audit.append(sqlite, {
           userId,
@@ -218,12 +262,12 @@ export class DatajudService {
           ...cfg,
           enabled: true,
           lastSyncedAt: now,
-        });
+        }, dek);
       } else {
         this.writeStoredConfig(sqlite, userId, {
           ...cfg,
           lastSyncedAt: now,
-        });
+        }, dek);
       }
 
       const existingRows = sqlite

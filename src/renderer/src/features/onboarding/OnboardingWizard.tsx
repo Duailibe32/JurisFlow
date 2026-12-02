@@ -274,7 +274,7 @@ export function OnboardingWizard({
                     id="lawyerName"
                     value={lawyerName}
                     onChange={(e) => setLawyerName(e.target.value)}
-                    placeholder="Ex.: Dr. Rogério Júnior"
+                    placeholder="Ex.: Dra. Maria Oliveira"
                   />
                 </div>
                 <div>
@@ -297,7 +297,7 @@ export function OnboardingWizard({
                     maxLength={2}
                     value={oabUf}
                     onChange={(e) => setOabUf(e.target.value.toUpperCase())}
-                    placeholder="MA"
+                    placeholder="UF"
                   />
                 </div>
                 <div className="md:col-span-2">
@@ -308,7 +308,7 @@ export function OnboardingWizard({
                     id="officeName"
                     value={officeName}
                     onChange={(e) => setOfficeName(e.target.value)}
-                    placeholder="Ex.: Duailibe Advocacia & Consultoria"
+                    placeholder="Ex.: Oliveira Advocacia & Consultoria"
                   />
                 </div>
                 <div>

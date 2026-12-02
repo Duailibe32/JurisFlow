@@ -122,17 +122,27 @@ export class AiAssistantService {
       if (!dek) {
         return { hasApiKey: payload.length > 0, hint: 'configurada (cifrada)' };
       }
-      const decryptedJson = decryptBuffer(payload, dek).toString('utf8');
+      const decryptedBuf = decryptBuffer(payload, dek);
+      let decryptedJson = '';
+      try {
+        decryptedJson = decryptedBuf.toString('utf8');
+      } finally {
+        decryptedBuf.fill(0);
+      }
       const env = JSON.parse(decryptedJson) as EncryptedSecretEnvelope;
       const plainBuf = env.dpapiProtected
         ? this.dpapi.decrypt(env.secretPayload)
         : Buffer.from(env.secretPayload, 'utf8');
-      const plaintext = plainBuf.toString('utf8');
-      return {
-        hasApiKey: plaintext.trim().length > 0,
-        hint: env.hint || maskApiKey(plaintext),
-        plaintext,
-      };
+      try {
+        const plaintext = plainBuf.toString('utf8');
+        return {
+          hasApiKey: plaintext.trim().length > 0,
+          hint: env.hint || maskApiKey(plaintext),
+          plaintext,
+        };
+      } finally {
+        plainBuf.fill(0);
+      }
     } catch {
       return { hasApiKey: false, hint: '' };
     }

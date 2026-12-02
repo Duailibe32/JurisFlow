@@ -61,9 +61,12 @@ export function openEncryptedDatabase(
     const hexKey = dek.toString('hex');
     sqlite.pragma("cipher='sqlcipher'");
     sqlite.pragma(`key="x'${hexKey}'"`);
+    sqlite.pragma('cipher_memory_security = ON');
     sqlite.pragma('foreign_keys = ON');
     sqlite.pragma('journal_mode = WAL');
     sqlite.pragma('synchronous = NORMAL');
+    sqlite.pragma('busy_timeout = 5000');
+    sqlite.pragma('secure_delete = ON');
     sqlite.pragma('temp_store = MEMORY');
 
     // Validação imediata de leitura para confirmar chave correta em banco existente
@@ -76,6 +79,11 @@ export function openEncryptedDatabase(
       dbFilePath,
       close: () => {
         if (sqlite.open) {
+          try {
+            sqlite.pragma('wal_checkpoint(TRUNCATE)');
+          } catch {
+            // fallback seguro ao fechar em modo leitura/erro
+          }
           sqlite.close();
         }
       },

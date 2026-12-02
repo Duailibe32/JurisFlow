@@ -5,14 +5,12 @@ import type { KanbanService } from './kanbanService';
 
 export class DashboardService {
   private readonly tasksService: TasksService;
-  private readonly kanbanService: KanbanService;
 
-  public constructor(tasksService: TasksService, kanbanService: KanbanService) {
+  public constructor(tasksService: TasksService, _kanbanService?: KanbanService) {
     this.tasksService = tasksService;
-    this.kanbanService = kanbanService;
   }
 
-  public getDashboardSummary(sqlite: Database.Database): DashboardSummaryDto {
+  public getDashboardSummary(sqlite: Database.Database, userId?: string): DashboardSummaryDto {
     const now = new Date();
     const monthPrefix = now.toISOString().slice(0, 7);
     const todayIso = now.toISOString().slice(0, 10);
@@ -139,9 +137,13 @@ export class DashboardService {
     ).total;
 
     const unreadNotifications = (
-      sqlite
-        .prepare('SELECT COUNT(*) AS total FROM notifications WHERE read_at IS NULL')
-        .get() as { total: number }
+      (userId
+        ? sqlite
+            .prepare('SELECT COUNT(*) AS total FROM notifications WHERE user_id = ? AND read_at IS NULL')
+            .get(userId)
+        : sqlite.prepare('SELECT COUNT(*) AS total FROM notifications WHERE read_at IS NULL').get()) as {
+        total: number;
+      }
     ).total;
 
     const lastBackupRow = sqlite
@@ -306,7 +308,7 @@ export class DashboardService {
       .run(JSON.stringify(prefs), userId, new Date().toISOString());
   }
 
-  public getMyDaySummary(sqlite: Database.Database): MyDaySummaryDto {
+  public getMyDaySummary(sqlite: Database.Database, userId?: string): MyDaySummaryDto {
     const now = new Date();
     const todayIso = now.toISOString().slice(0, 10);
     const inSevenDays = new Date(now.getTime() + 7 * 86400_000).toISOString().slice(0, 10);
@@ -340,17 +342,62 @@ export class DashboardService {
       )
       .all() as MyDaySummaryDto['awaitingFilingProcesses'];
 
-    const boards = this.kanbanService.listBoards(sqlite);
-    const upcomingCards: MyDaySummaryDto['upcomingCards'] = [];
-    for (const b of boards) {
-      const data = this.kanbanService.getBoardData(sqlite, b.id, false);
-      for (const card of data.cards) {
-        if (card.dueDate && card.dueDate.slice(0, 10) <= inSevenDays) {
-          upcomingCards.push(card);
-        }
-      }
-    }
-    upcomingCards.sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? ''));
+    const cardRows = sqlite
+      .prepare(
+        `SELECT c.id, c.board_id AS boardId, c.column_id AS columnId,
+                c.client_id AS clientId, cl.full_name AS clientName,
+                c.case_id AS caseId, lc.case_code AS caseCode,
+                c.process_id AS processId,
+                c.legal_area_id AS legalAreaId, la.name AS legalAreaName, la.color_hex AS legalAreaColor,
+                c.title, c.description, c.priority, c.position,
+                c.start_date AS startDate, c.due_date AS dueDate,
+                c.involved_value_cents AS involvedValueCents, c.next_action AS nextAction,
+                c.stage_entered_at AS stageEnteredAt, c.is_archived AS isArchived,
+                c.created_at AS createdAt, c.updated_at AS updatedAt
+         FROM cards c
+         JOIN boards b ON b.id = c.board_id
+         LEFT JOIN clients cl ON cl.id = c.client_id
+         LEFT JOIN legal_cases lc ON lc.id = c.case_id
+         LEFT JOIN legal_areas la ON la.id = c.legal_area_id
+         WHERE c.deleted_at IS NULL AND b.deleted_at IS NULL AND c.is_archived = 0
+           AND c.due_date IS NOT NULL AND substr(c.due_date, 1, 10) <= ?
+         ORDER BY c.due_date ASC
+         LIMIT 15`,
+      )
+      .all(inSevenDays) as Array<{
+      id: string;
+      boardId: string;
+      columnId: string;
+      clientId: string | null;
+      clientName: string | null;
+      caseId: string | null;
+      caseCode: string | null;
+      processId: string | null;
+      legalAreaId: string | null;
+      legalAreaName: string | null;
+      legalAreaColor: string | null;
+      title: string;
+      description: string;
+      priority: 'low' | 'medium' | 'high' | 'urgent';
+      position: number;
+      startDate: string | null;
+      dueDate: string | null;
+      involvedValueCents: number;
+      nextAction: string;
+      stageEnteredAt: string;
+      isArchived: number;
+      createdAt: string;
+      updatedAt: string;
+    }>;
+
+    const upcomingCards: MyDaySummaryDto['upcomingCards'] = cardRows.map((c) => ({
+      ...c,
+      isArchived: c.isArchived === 1,
+      labels: [],
+      checklistTotal: 0,
+      checklistDone: 0,
+      commentsCount: 0,
+    }));
 
     const deadlineRows = sqlite
       .prepare(
@@ -410,9 +457,13 @@ export class DashboardService {
       .all(todayIso) as MyDaySummaryDto['todayHearings'];
 
     const unreadNotifications = (
-      sqlite
-        .prepare('SELECT COUNT(*) AS total FROM notifications WHERE read_at IS NULL')
-        .get() as { total: number }
+      (userId
+        ? sqlite
+            .prepare('SELECT COUNT(*) AS total FROM notifications WHERE user_id = ? AND read_at IS NULL')
+            .get(userId)
+        : sqlite.prepare('SELECT COUNT(*) AS total FROM notifications WHERE read_at IS NULL').get()) as {
+        total: number;
+      }
     ).total;
 
     return {

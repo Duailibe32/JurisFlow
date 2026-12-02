@@ -3,6 +3,12 @@ import path from 'node:path';
 import type { RoleCode, ThemeMode } from '@shared/schemas/auth';
 import type { WrappedKeyEnvelope } from '@security/crypto';
 
+export interface LoginGuardState {
+  consecutiveFailures: number;
+  lockedUntilIso: string | null;
+  lastFailedAt: string | null;
+}
+
 export interface BootstrapConfig {
   version: 1;
   initialized: boolean;
@@ -11,6 +17,7 @@ export interface BootstrapConfig {
   theme: ThemeMode;
   inactivityMinutes: number;
   dpapiEnabled: boolean;
+  loginGuard?: LoginGuardState;
 }
 
 export interface VaultEnvelopeUserEntry {

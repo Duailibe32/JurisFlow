@@ -26,6 +26,8 @@ import type { AuditService } from './auditService';
 import { atomicWriteJson, type VaultEnvelopeFile } from './bootstrapConfig';
 
 const MAGIC = Buffer.from('JFBK0001', 'ascii');
+const MAX_BACKUP_FILE_BYTES = 1024 * 1024 * 1024; // 1 GB container cap
+const MAX_GUNZIP_BYTES = 512 * 1024 * 1024; // 512 MB proteção anti gzip-bomb
 export const BACKUP_SCHEDULE_SETTINGS_KEY = 'backup_schedule_config';
 const AUTO_BACKUP_PREFIX = 'jurisflow-auto-';
 
@@ -154,6 +156,13 @@ function parseContainer(backupFilePath: string): {
 } {
   if (!fs.existsSync(backupFilePath)) {
     throw new AppError('NOT_FOUND', 'Arquivo de backup não encontrado.');
+  }
+  const stat = fs.statSync(backupFilePath);
+  if (!stat.isFile()) {
+    throw new AppError('VALIDATION_ERROR', 'O caminho selecionado não é um arquivo de backup válido.');
+  }
+  if (stat.size <= 0 || stat.size > MAX_BACKUP_FILE_BYTES) {
+    throw new AppError('VALIDATION_ERROR', 'Arquivo de backup vazio ou excede o limite de 1 GB.');
   }
   const raw = fs.readFileSync(backupFilePath);
   if (raw.length < MAGIC.length + 4) {
@@ -330,27 +339,31 @@ export class BackupService {
     fs.renameSync(tmpPath, destPath);
 
     const id = crypto.randomUUID();
-    sqlite
-      .prepare(
-        `INSERT INTO backups (
-          id, backup_kind, file_path, byte_size, manifest_sha256, is_encrypted,
-          integrity_verified_at, status, error_message, created_at
-        ) VALUES (?, ?, ?, ?, ?, 1, ?, 'completed', '', ?)`,
-      )
-      .run(id, kind, destPath, finalBuffer.length, manifestSha256, createdAt, createdAt);
+    const recordTx = sqlite.transaction(() => {
+      sqlite
+        .prepare(
+          `INSERT INTO backups (
+            id, backup_kind, file_path, byte_size, manifest_sha256, is_encrypted,
+            integrity_verified_at, status, error_message, created_at
+          ) VALUES (?, ?, ?, ?, ?, 1, ?, 'completed', '', ?)`,
+        )
+        .run(id, kind, destPath, finalBuffer.length, manifestSha256, createdAt, createdAt);
 
-    this.audit.append(sqlite, {
-      userId: params.userId,
-      action: 'backup.created',
-      entityType: 'backups',
-      entityId: id,
-      summary: {
-        backupKind: kind,
-        fileCount: entries.length,
-        byteSize: finalBuffer.length,
-        manifestSha256,
-      },
+      this.audit.append(sqlite, {
+        userId: params.userId,
+        action: 'backup.created',
+        entityType: 'backups',
+        entityId: id,
+        summary: {
+          backupKind: kind,
+          fileName: path.basename(destPath),
+          fileCount: entries.length,
+          byteSize: finalBuffer.length,
+          manifestSha256,
+        },
+      });
     });
+    recordTx();
 
     return {
       id,
@@ -366,40 +379,50 @@ export class BackupService {
     };
   }
 
-  public validateBackupDryRun(params: {
+  private parseAndVerifyPayload(params: {
     backupFilePath: string;
     currentDek?: Buffer | null;
     masterPassword?: string;
     recoveryKey?: string;
-  }): BackupDryRunResultDto {
+  }): {
+    header: BackupOuterHeader;
+    payload: BackupPayload;
+    dek: Buffer;
+    shouldZeroDek: boolean;
+    hasDatabase: boolean;
+    vaultFilesCount: number;
+    errors: string[];
+    warnings: string[];
+  } {
     const errors: string[] = [];
     const warnings: string[] = [];
-    let resolvedDek: Buffer | null = null;
+    let resolvedDek: Buffer;
     let shouldZeroDek = false;
 
+    const { header, encryptedPayload } = parseContainer(params.backupFilePath);
+
+    if (params.currentDek && params.currentDek.length === 32) {
+      resolvedDek = params.currentDek;
+    } else if (params.masterPassword) {
+      resolvedDek = unwrapDekWithSecret(header.envelope.wrappedDek, params.masterPassword);
+      shouldZeroDek = true;
+    } else if (params.recoveryKey) {
+      resolvedDek = unwrapDekWithSecret(
+        header.envelope.recoveryWrappedDek,
+        normalizeRecoveryKey(params.recoveryKey),
+      );
+      shouldZeroDek = true;
+    } else {
+      throw new AppError(
+        'UNAUTHORIZED',
+        'Informe a senha mestre, a chave de recuperação ou mantenha a sessão aberta.',
+      );
+    }
+
     try {
-      const { header, encryptedPayload } = parseContainer(params.backupFilePath);
-
-      if (params.currentDek && params.currentDek.length === 32) {
-        resolvedDek = params.currentDek;
-      } else if (params.masterPassword) {
-        resolvedDek = unwrapDekWithSecret(header.envelope.wrappedDek, params.masterPassword);
-        shouldZeroDek = true;
-      } else if (params.recoveryKey) {
-        resolvedDek = unwrapDekWithSecret(
-          header.envelope.recoveryWrappedDek,
-          normalizeRecoveryKey(params.recoveryKey),
-        );
-        shouldZeroDek = true;
-      } else {
-        throw new AppError(
-          'UNAUTHORIZED',
-          'Informe a senha mestre, a chave de recuperação ou mantenha a sessão aberta.',
-        );
-      }
-
       const compressed = decryptBuffer(encryptedPayload, resolvedDek);
-      const payload = JSON.parse(zlib.gunzipSync(compressed).toString('utf8')) as BackupPayload;
+      const decompressed = zlib.gunzipSync(compressed, { maxOutputLength: MAX_GUNZIP_BYTES });
+      const payload = JSON.parse(decompressed.toString('utf8')) as BackupPayload;
 
       const recomputedManifestSha = sha256Hex(JSON.stringify(payload.manifest));
       if (recomputedManifestSha !== header.manifestSha256) {
@@ -436,19 +459,49 @@ export class BackupService {
       }
 
       return {
-        valid: errors.length === 0,
-        backupFilePath: params.backupFilePath,
-        createdAt: header.createdAt,
-        appVersion: header.appVersion,
-        schemaVersion: header.schemaVersion,
-        backupKind: header.backupKind,
-        fileCount: payload.manifest.entries.length,
-        vaultFilesCount,
+        header,
+        payload,
+        dek: resolvedDek,
+        shouldZeroDek,
         hasDatabase,
-        totalPlainBytes: header.totalPlainBytes,
-        manifestSha256: header.manifestSha256,
+        vaultFilesCount,
         errors,
         warnings,
+      };
+    } catch (err) {
+      if (shouldZeroDek && resolvedDek) {
+        resolvedDek.fill(0);
+      }
+      throw err;
+    }
+  }
+
+  public validateBackupDryRun(params: {
+    backupFilePath: string;
+    currentDek?: Buffer | null;
+    masterPassword?: string;
+    recoveryKey?: string;
+  }): BackupDryRunResultDto {
+    let dekToZero: Buffer | null = null;
+    try {
+      const parsed = this.parseAndVerifyPayload(params);
+      if (parsed.shouldZeroDek) {
+        dekToZero = parsed.dek;
+      }
+      return {
+        valid: parsed.errors.length === 0,
+        backupFilePath: params.backupFilePath,
+        createdAt: parsed.header.createdAt,
+        appVersion: parsed.header.appVersion,
+        schemaVersion: parsed.header.schemaVersion,
+        backupKind: parsed.header.backupKind,
+        fileCount: parsed.payload.manifest.entries.length,
+        vaultFilesCount: parsed.vaultFilesCount,
+        hasDatabase: parsed.hasDatabase,
+        totalPlainBytes: parsed.header.totalPlainBytes,
+        manifestSha256: parsed.header.manifestSha256,
+        errors: parsed.errors,
+        warnings: parsed.warnings,
       };
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Falha ao validar arquivo de backup.';
@@ -465,11 +518,11 @@ export class BackupService {
         totalPlainBytes: 0,
         manifestSha256: '',
         errors: [msg],
-        warnings,
+        warnings: [],
       };
     } finally {
-      if (shouldZeroDek && resolvedDek) {
-        resolvedDek.fill(0);
+      if (dekToZero) {
+        dekToZero.fill(0);
       }
     }
   }
@@ -482,48 +535,28 @@ export class BackupService {
     recoveryKey?: string;
     allowNonEmptyTarget?: boolean;
   }): BackupRestoreResultDto {
-    const dryRun = this.validateBackupDryRun(params);
-    if (!dryRun.valid) {
-      throw new AppError(
-        'VALIDATION_ERROR',
-        `Validação prévia do backup falhou: ${dryRun.errors.join(' | ')}`,
-      );
-    }
-
-    const targetRoot = path.resolve(params.targetVaultRootPath);
-    if (fs.existsSync(targetRoot)) {
-      const existing = fs.readdirSync(targetRoot);
-      if (existing.length > 0 && !params.allowNonEmptyTarget) {
-        throw new AppError(
-          'CONFLICT',
-          'A pasta de destino não está vazia. Selecione uma pasta limpa para restaurar sem risco de sobrescrita.',
-        );
-      }
-    }
-    fs.mkdirSync(targetRoot, { recursive: true });
-
-    const { header, encryptedPayload } = parseContainer(params.backupFilePath);
-    let dek: Buffer | null = null;
-    let shouldZeroDek = false;
+    const verified = this.parseAndVerifyPayload(params);
+    const { header, payload, dek, shouldZeroDek, errors } = verified;
 
     try {
-      if (params.currentDek && params.currentDek.length === 32) {
-        dek = params.currentDek;
-      } else if (params.masterPassword) {
-        dek = unwrapDekWithSecret(header.envelope.wrappedDek, params.masterPassword);
-        shouldZeroDek = true;
-      } else if (params.recoveryKey) {
-        dek = unwrapDekWithSecret(
-          header.envelope.recoveryWrappedDek,
-          normalizeRecoveryKey(params.recoveryKey),
+      if (errors.length > 0) {
+        throw new AppError(
+          'VALIDATION_ERROR',
+          `Validação prévia do backup falhou: ${errors.join(' | ')}`,
         );
-        shouldZeroDek = true;
-      } else {
-        throw new AppError('UNAUTHORIZED', 'Credencial necessária para restauração.');
       }
 
-      const compressed = decryptBuffer(encryptedPayload, dek);
-      const payload = JSON.parse(zlib.gunzipSync(compressed).toString('utf8')) as BackupPayload;
+      const targetRoot = path.resolve(params.targetVaultRootPath);
+      if (fs.existsSync(targetRoot)) {
+        const existing = fs.readdirSync(targetRoot);
+        if (existing.length > 0 && !params.allowNonEmptyTarget) {
+          throw new AppError(
+            'CONFLICT',
+            'A pasta de destino não está vazia. Selecione uma pasta limpa para restaurar sem risco de sobrescrita.',
+          );
+        }
+      }
+      fs.mkdirSync(targetRoot, { recursive: true });
 
       for (const entry of payload.manifest.entries) {
         if (!isSafeRelativeArchivePath(entry.relPath)) {
@@ -563,7 +596,7 @@ export class BackupService {
         manifestSha256: header.manifestSha256,
       };
     } finally {
-      if (shouldZeroDek && dek) {
+      if (shouldZeroDek) {
         dek.fill(0);
       }
     }
@@ -639,25 +672,27 @@ export class BackupService {
     };
 
     const now = new Date().toISOString();
-    sqlite
-      .prepare(
-        `INSERT OR REPLACE INTO app_settings (key, value_json, is_sensitive, updated_by, updated_at)
-         VALUES (?, ?, 0, ?, ?)`,
-      )
-      .run(BACKUP_SCHEDULE_SETTINGS_KEY, JSON.stringify(next), userId, now);
+    sqlite.transaction(() => {
+      sqlite
+        .prepare(
+          `INSERT OR REPLACE INTO app_settings (key, value_json, is_sensitive, updated_by, updated_at)
+           VALUES (?, ?, 0, ?, ?)`,
+        )
+        .run(BACKUP_SCHEDULE_SETTINGS_KEY, JSON.stringify(next), userId, now);
 
-    this.audit.append(sqlite, {
-      userId,
-      action: 'backup.schedule_updated',
-      entityType: 'app_settings',
-      entityId: BACKUP_SCHEDULE_SETTINGS_KEY,
-      summary: {
-        enabled: next.enabled,
-        frequency: next.frequency,
-        targetDir: next.targetDir,
-        keepLastN: next.keepLastN,
-      },
-    });
+      this.audit.append(sqlite, {
+        userId,
+        action: 'backup.schedule_updated',
+        entityType: 'app_settings',
+        entityId: BACKUP_SCHEDULE_SETTINGS_KEY,
+        summary: {
+          enabled: next.enabled,
+          frequency: next.frequency,
+          targetFolder: path.basename(next.targetDir) || 'backups',
+          keepLastN: next.keepLastN,
+        },
+      });
+    })();
 
     return next;
   }
@@ -711,25 +746,27 @@ export class BackupService {
         lastBackupPath: backup.filePath,
       };
 
-      sqlite
-        .prepare(
-          `INSERT OR REPLACE INTO app_settings (key, value_json, is_sensitive, updated_by, updated_at)
-           VALUES (?, ?, 0, ?, ?)`,
-        )
-        .run(BACKUP_SCHEDULE_SETTINGS_KEY, JSON.stringify(updated), params.userId, nowIso);
+      sqlite.transaction(() => {
+        sqlite
+          .prepare(
+            `INSERT OR REPLACE INTO app_settings (key, value_json, is_sensitive, updated_by, updated_at)
+             VALUES (?, ?, 0, ?, ?)`,
+          )
+          .run(BACKUP_SCHEDULE_SETTINGS_KEY, JSON.stringify(updated), params.userId, nowIso);
 
-      if (prunedFiles.length > 0) {
-        this.audit.append(sqlite, {
-          userId: params.userId,
-          action: 'backup.scheduled_rotated',
-          entityType: 'backups',
-          entityId: backup.id,
-          summary: {
-            keptLastN: config.keepLastN,
-            removedCount: prunedFiles.length,
-          },
-        });
-      }
+        if (prunedFiles.length > 0) {
+          this.audit.append(sqlite, {
+            userId: params.userId,
+            action: 'backup.scheduled_rotated',
+            entityType: 'backups',
+            entityId: backup.id,
+            summary: {
+              keptLastN: config.keepLastN,
+              removedCount: prunedFiles.length,
+            },
+          });
+        }
+      })();
 
       return {
         executed: true,
@@ -750,23 +787,25 @@ export class BackupService {
         lastError: errorMsg,
       };
 
-      sqlite
-        .prepare(
-          `INSERT OR REPLACE INTO app_settings (key, value_json, is_sensitive, updated_by, updated_at)
-           VALUES (?, ?, 0, ?, ?)`,
-        )
-        .run(BACKUP_SCHEDULE_SETTINGS_KEY, JSON.stringify(failedConfig), params.userId, nowIso);
+      sqlite.transaction(() => {
+        sqlite
+          .prepare(
+            `INSERT OR REPLACE INTO app_settings (key, value_json, is_sensitive, updated_by, updated_at)
+             VALUES (?, ?, 0, ?, ?)`,
+          )
+          .run(BACKUP_SCHEDULE_SETTINGS_KEY, JSON.stringify(failedConfig), params.userId, nowIso);
 
-      this.audit.append(sqlite, {
-        userId: params.userId,
-        action: 'backup.scheduled_failed',
-        entityType: 'backups',
-        entityId: BACKUP_SCHEDULE_SETTINGS_KEY,
-        summary: {
-          targetDir,
-          error: errorMsg,
-        },
-      });
+        this.audit.append(sqlite, {
+          userId: params.userId,
+          action: 'backup.scheduled_failed',
+          entityType: 'backups',
+          entityId: BACKUP_SCHEDULE_SETTINGS_KEY,
+          summary: {
+            targetFolder: path.basename(targetDir) || 'backups',
+            error: errorMsg,
+          },
+        });
+      })();
 
       return {
         executed: false,

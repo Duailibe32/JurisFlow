@@ -14,6 +14,8 @@ import type {
 import type { ClientsService } from '@modules/clientsService';
 import type { AuditService } from '@services/auditService';
 
+const MAX_IMPORT_BYTES = 25 * 1024 * 1024;
+
 function resolveTrelloSource(input: {
   filePath?: string;
   rawContent?: string;
@@ -28,11 +30,19 @@ function resolveTrelloSource(input: {
     if (!fs.existsSync(input.filePath)) {
       throw new AppError('NOT_FOUND', 'Arquivo do Trello não encontrado.');
     }
+    const stat = fs.statSync(input.filePath);
+    if (!stat.isFile() || stat.size <= 0 || stat.size > MAX_IMPORT_BYTES) {
+      throw new AppError('VALIDATION_ERROR', 'Arquivo do Trello inválido ou excede 25 MB.');
+    }
     raw = fs.readFileSync(input.filePath, 'utf8');
     sourceName = path.basename(input.filePath);
     if (!format) {
       format = input.filePath.toLowerCase().endsWith('.csv') ? 'trello_csv' : 'trello_json';
     }
+  }
+
+  if (Buffer.byteLength(raw, 'utf8') > MAX_IMPORT_BYTES) {
+    throw new AppError('VALIDATION_ERROR', 'Conteúdo do Trello excede o limite de 25 MB.');
   }
 
   if (!raw.trim()) {
@@ -66,6 +76,10 @@ function resolveClientsTable(input: {
     if (!fs.existsSync(input.filePath)) {
       throw new AppError('NOT_FOUND', 'Planilha de clientes não encontrada.');
     }
+    const stat = fs.statSync(input.filePath);
+    if (!stat.isFile() || stat.size <= 0 || stat.size > MAX_IMPORT_BYTES) {
+      throw new AppError('VALIDATION_ERROR', 'Planilha de clientes inválida ou excede 25 MB.');
+    }
     buffer = fs.readFileSync(input.filePath);
     sourceName = path.basename(input.filePath);
     if (!format) {
@@ -73,11 +87,21 @@ function resolveClientsTable(input: {
     }
   } else if (input.rawBase64) {
     buffer = Buffer.from(input.rawBase64, 'base64');
+    if (buffer.length > MAX_IMPORT_BYTES) {
+      throw new AppError('VALIDATION_ERROR', 'Planilha de clientes excede 25 MB.');
+    }
     if (!format) {
       format = sourceName.toLowerCase().endsWith('.xlsx') ? 'xlsx' : 'csv';
     }
   } else {
     throw new AppError('VALIDATION_ERROR', 'Informe o arquivo CSV/XLSX de clientes.');
+  }
+
+  if (
+    format === 'xlsx' &&
+    (buffer.length < 4 || buffer[0] !== 0x50 || buffer[1] !== 0x4b || buffer[2] !== 0x03 || buffer[3] !== 0x04)
+  ) {
+    throw new AppError('SECURITY_ERROR', 'Arquivo XLSX inválido: assinatura OOXML/ZIP ausente.');
   }
 
   const table =

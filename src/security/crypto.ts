@@ -167,6 +167,7 @@ export function unwrapDekWithSecret(
       decipher.final(),
     ]);
     if (dek.length !== KEY_LENGTH_BYTES) {
+      dek.fill(0);
       throw new AppError('SECURITY_ERROR', 'Chave decifrada com tamanho inesperado.');
     }
     return dek;

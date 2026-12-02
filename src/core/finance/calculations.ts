@@ -85,8 +85,20 @@ export function computeInstallmentStatus(
   return 'pending';
 }
 
+function sanitizeSpreadsheetFormula(str: string): string {
+  // Permite números negativos válidos (ex.: "-123.45"), mas neutraliza qualquer prefixo de fórmula (=, +, -, @, tab/CR)
+  if (/^-\d+(\.\d+)?$/.test(str)) {
+    return str;
+  }
+  if (/^[\t\r\n ]*[=+\-@]/.test(str)) {
+    return `'${str}`;
+  }
+  return str;
+}
+
 function escapeCsvCell(value: string | number | null | undefined): string {
-  const str = value === null || value === undefined ? '' : String(value);
+  const raw = value === null || value === undefined ? '' : String(value);
+  const str = typeof value === 'number' ? raw : sanitizeSpreadsheetFormula(raw);
   if (/[;"\r\n,]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }

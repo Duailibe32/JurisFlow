@@ -87,6 +87,7 @@ export class AuthService {
   public getStatus(): SystemStatusDto {
     const cfg = this.ctx.configStore.getConfig();
     const user = this.ctx.session.getUser();
+    const unlocked = this.ctx.session.isUnlocked() && this.ctx.getConnection() !== null;
     const envelope =
       cfg.initialized && cfg.vaultRootPath
         ? this.ctx.configStore.getVaultEnvelope(cfg.vaultRootPath)
@@ -109,17 +110,20 @@ export class AuthService {
         ]
       : [];
 
+    // Minimização de dados pré-autenticação: oculta caminhos locais quando já inicializado e bloqueado
+    const hidePathsUntilUnlock = cfg.initialized && !unlocked;
+
     return {
       initialized: cfg.initialized,
-      unlocked: this.ctx.session.isUnlocked() && this.ctx.getConnection() !== null,
+      unlocked,
       dpapiEnabled: cfg.dpapiEnabled,
       dpapiAvailable: this.ctx.dpapi.isAvailable(),
       theme: cfg.theme,
       inactivityMinutes: cfg.inactivityMinutes,
-      defaultVaultRootPath: this.ctx.defaultVaultRootPath,
-      defaultBackupRootPath: this.ctx.defaultBackupRootPath,
-      vaultRootPath: cfg.vaultRootPath,
-      backupRootPath: cfg.backupRootPath,
+      defaultVaultRootPath: hidePathsUntilUnlock ? '' : this.ctx.defaultVaultRootPath,
+      defaultBackupRootPath: hidePathsUntilUnlock ? '' : this.ctx.defaultBackupRootPath,
+      vaultRootPath: hidePathsUntilUnlock ? null : cfg.vaultRootPath,
+      backupRootPath: hidePathsUntilUnlock ? null : cfg.backupRootPath,
       appVersion: this.ctx.appVersion,
       currentUser: user
         ? {
@@ -131,6 +135,58 @@ export class AuthService {
         : null,
       availableUsers,
     };
+  }
+
+  private assertNotBruteForceLocked(): void {
+    const cfg = this.ctx.configStore.getConfig();
+    const lockedUntil = cfg.loginGuard?.lockedUntilIso;
+    if (!lockedUntil) return;
+    const lockedMs = Date.parse(lockedUntil);
+    const nowMs = Date.now();
+    if (!Number.isNaN(lockedMs) && lockedMs > nowMs) {
+      const remainingSec = Math.max(1, Math.ceil((lockedMs - nowMs) / 1000));
+      throw new AppError(
+        'FORBIDDEN',
+        `Muitas tentativas inválidas de acesso. Aguarde ${remainingSec} segundo(s) antes de tentar novamente.`,
+      );
+    }
+  }
+
+  private recordFailedAuthAttempt(): void {
+    const cfg = this.ctx.configStore.getConfig();
+    const prevFailures = cfg.loginGuard?.consecutiveFailures ?? 0;
+    const nextFailures = prevFailures + 1;
+    let lockoutSeconds = 0;
+    if (nextFailures >= 5) {
+      lockoutSeconds = 300; // 5 minutos após 5 falhas consecutivas
+    } else if (nextFailures >= 3) {
+      lockoutSeconds = 15; // 15 segundos após 3-4 falhas consecutivas
+    }
+    const nowIso = new Date().toISOString();
+    const lockedUntilIso =
+      lockoutSeconds > 0 ? new Date(Date.now() + lockoutSeconds * 1000).toISOString() : null;
+    this.ctx.configStore.saveConfig({
+      ...cfg,
+      loginGuard: {
+        consecutiveFailures: nextFailures,
+        lockedUntilIso,
+        lastFailedAt: nowIso,
+      },
+    });
+  }
+
+  private resetAuthFailures(): void {
+    const cfg = this.ctx.configStore.getConfig();
+    if (cfg.loginGuard && (cfg.loginGuard.consecutiveFailures > 0 || cfg.loginGuard.lockedUntilIso)) {
+      this.ctx.configStore.saveConfig({
+        ...cfg,
+        loginGuard: {
+          consecutiveFailures: 0,
+          lockedUntilIso: null,
+          lastFailedAt: null,
+        },
+      });
+    }
   }
 
   public completeOnboarding(rawInput: OnboardingInput): SystemStatusDto {
@@ -332,6 +388,8 @@ export class AuthService {
   }
 
   public loginWithPassword(password: string, username?: string): SystemStatusDto {
+    this.assertNotBruteForceLocked();
+
     const cfg = this.ctx.configStore.getConfig();
     if (!cfg.initialized || !cfg.vaultRootPath) {
       throw new AppError('NOT_FOUND', 'O JurisFlow ainda não foi configurado.');
@@ -351,11 +409,13 @@ export class AuthService {
     if (isPrimary) {
       const valid = verifyPassword(password, envelope.passwordSalt, envelope.passwordHash);
       if (!valid) {
+        this.recordFailedAuthAttempt();
         throw new AppError('UNAUTHORIZED', 'Senha incorreta.');
       }
 
       const dek = unwrapDekWithSecret(envelope.wrappedDek, password);
       try {
+        this.resetAuthFailures();
         return this.openSessionWithDek(
           cfg.vaultRootPath,
           cfg.inactivityMinutes,
@@ -378,16 +438,19 @@ export class AuthService {
       (u) => u.username.toLowerCase() === normalizedUsername,
     );
     if (!matched || !matched.isActive) {
+      this.recordFailedAuthAttempt();
       throw new AppError('UNAUTHORIZED', 'Usuário não encontrado ou desativado.');
     }
 
     const valid = verifyPassword(password, matched.passwordSalt, matched.passwordHash);
     if (!valid) {
+      this.recordFailedAuthAttempt();
       throw new AppError('UNAUTHORIZED', 'Senha incorreta.');
     }
 
     const dek = unwrapDekWithSecret(matched.wrappedDek, password);
     try {
+      this.resetAuthFailures();
       return this.openSessionWithDek(
         cfg.vaultRootPath,
         cfg.inactivityMinutes,
@@ -420,8 +483,16 @@ export class AuthService {
       throw new AppError('NOT_FOUND', 'Chave DPAPI local não encontrada.');
     }
 
+    if ((envelope.additionalUsers ?? []).some((u) => u.isActive && u.roleCode !== 'admin')) {
+      throw new AppError(
+        'FORBIDDEN',
+        'Desbloqueio rápido DPAPI é bloqueado quando há usuários não administradores ativos para evitar escalonamento de privilégios.',
+      );
+    }
+
     const dek = this.ctx.dpapi.decrypt(envelope.dpapiWrappedDekBase64);
     try {
+      this.resetAuthFailures();
       return this.openSessionWithDek(
         cfg.vaultRootPath,
         cfg.inactivityMinutes,
@@ -441,6 +512,8 @@ export class AuthService {
   }
 
   public recoverWithOfflineKey(input: RecoverPasswordInput): SystemStatusDto {
+    this.assertNotBruteForceLocked();
+
     const cfg = this.ctx.configStore.getConfig();
     if (!cfg.initialized || !cfg.vaultRootPath) {
       throw new AppError('NOT_FOUND', 'O JurisFlow ainda não foi configurado.');
@@ -452,8 +525,15 @@ export class AuthService {
     }
 
     const normalizedKey = normalizeRecoveryKey(input.recoveryKey);
-    const dek = unwrapDekWithSecret(envelope.recoveryWrappedDek, normalizedKey);
+    let dek: Buffer;
     try {
+      dek = unwrapDekWithSecret(envelope.recoveryWrappedDek, normalizedKey);
+    } catch (err) {
+      this.recordFailedAuthAttempt();
+      throw err;
+    }
+    try {
+      this.resetAuthFailures();
       const { saltHex, hashHex } = hashPassword(input.newPassword);
       const nextWrappedDek = wrapDekWithSecret(dek, input.newPassword);
       const now = new Date().toISOString();
@@ -759,31 +839,6 @@ export class AuthService {
       const { saltHex, hashHex } = hashPassword(input.password);
       const wrappedDek = wrapDekWithSecret(dek, input.password);
       const { oabNumber, oabUf } = splitOabDisplay(input.oabDisplay);
-
-      conn.sqlite
-        .prepare(
-          `INSERT INTO users (
-            id, role_id, username, full_name, oab_number, oab_uf, email,
-            password_hash, password_salt, wrapped_dek, recovery_wrapped_dek,
-            is_active, last_login_at, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, ?, ?)`,
-        )
-        .run(
-          userId,
-          roleRow.id,
-          input.username,
-          input.fullName,
-          oabNumber,
-          oabUf,
-          input.email || null,
-          hashHex,
-          saltHex,
-          JSON.stringify(wrappedDek),
-          JSON.stringify(envelope.recoveryWrappedDek),
-          now,
-          now,
-        );
-
       const newEntry: VaultEnvelopeUserEntry = {
         userId,
         username: input.username,
@@ -796,22 +851,60 @@ export class AuthService {
         isActive: true,
       };
 
-      this.ctx.configStore.saveVaultEnvelope(cfg.vaultRootPath, {
-        ...envelope,
-        additionalUsers: [...(envelope.additionalUsers ?? []), newEntry],
-        updatedAt: now,
+      const shouldDisableDpapi = input.roleCode !== 'admin' && cfg.dpapiEnabled;
+      const createUserTx = conn.sqlite.transaction(() => {
+        conn.sqlite
+          .prepare(
+            `INSERT INTO users (
+              id, role_id, username, full_name, oab_number, oab_uf, email,
+              password_hash, password_salt, wrapped_dek, recovery_wrapped_dek,
+              is_active, last_login_at, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, ?, ?)`,
+          )
+          .run(
+            userId,
+            roleRow.id,
+            input.username,
+            input.fullName,
+            oabNumber,
+            oabUf,
+            input.email || null,
+            hashHex,
+            saltHex,
+            JSON.stringify(wrappedDek),
+            JSON.stringify(envelope.recoveryWrappedDek),
+            now,
+            now,
+          );
+
+        this.ctx.configStore.saveVaultEnvelope(cfg.vaultRootPath!, {
+          ...envelope,
+          dpapiWrappedDekBase64: shouldDisableDpapi ? null : envelope.dpapiWrappedDekBase64,
+          additionalUsers: [...(envelope.additionalUsers ?? []), newEntry],
+          updatedAt: now,
+        });
+
+        if (shouldDisableDpapi) {
+          this.ctx.configStore.saveConfig({
+            ...cfg,
+            dpapiEnabled: false,
+          });
+        }
+
+        this.ctx.audit.append(conn.sqlite, {
+          userId: actor.id,
+          action: 'users.created',
+          entityType: 'users',
+          entityId: userId,
+          summary: {
+            username: input.username,
+            roleCode: input.roleCode,
+            dpapiDisabledForMultiUser: shouldDisableDpapi,
+          },
+        });
       });
 
-      this.ctx.audit.append(conn.sqlite, {
-        userId: actor.id,
-        action: 'users.created',
-        entityType: 'users',
-        entityId: userId,
-        summary: {
-          username: input.username,
-          roleCode: input.roleCode,
-        },
-      });
+      createUserTx();
 
       return {
         id: userId,

@@ -938,6 +938,28 @@ export const PHASE1_MIGRATIONS: readonly MigrationDefinition[] = [
       CREATE INDEX IF NOT EXISTS idx_time_entries_status ON time_entries(status);
     `,
   },
+  {
+    version: '0010',
+    name: 'v12_production_indexes',
+    sql: `
+      CREATE INDEX IF NOT EXISTS idx_calendar_events_deadline ON calendar_events(deadline_id);
+      CREATE INDEX IF NOT EXISTS idx_calendar_events_hearing ON calendar_events(hearing_id);
+      CREATE INDEX IF NOT EXISTS idx_reminders_target ON reminders(target_type, target_id);
+      CREATE INDEX IF NOT EXISTS idx_payments_entry ON payments(financial_entry_id);
+      CREATE INDEX IF NOT EXISTS idx_payments_installment ON payments(installment_id);
+      CREATE INDEX IF NOT EXISTS idx_deadlines_case ON deadlines(case_id);
+      CREATE INDEX IF NOT EXISTS idx_deadlines_client ON deadlines(client_id);
+      CREATE INDEX IF NOT EXISTS idx_hearings_case ON hearings(case_id);
+      CREATE INDEX IF NOT EXISTS idx_hearings_process ON hearings(process_id);
+      CREATE INDEX IF NOT EXISTS idx_financial_entries_case ON financial_entries(case_id);
+      CREATE INDEX IF NOT EXISTS idx_communications_case ON communications(case_id);
+      CREATE INDEX IF NOT EXISTS idx_document_links_case ON document_links(case_id);
+      CREATE INDEX IF NOT EXISTS idx_cards_column ON cards(column_id);
+      CREATE INDEX IF NOT EXISTS idx_holidays_calendar ON holidays(court_calendar_id);
+      CREATE INDEX IF NOT EXISTS idx_time_entries_user_status ON time_entries(user_id, status);
+      CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications(user_id, created_at);
+    `,
+  },
 ];
 
 export interface MigrationRunResult {

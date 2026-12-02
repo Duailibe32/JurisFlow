@@ -335,19 +335,22 @@ export class AgendaService {
 
   public deleteEvent(sqlite: Database.Database, userId: string, eventId: string): void {
     const now = new Date().toISOString();
-    const res = sqlite
-      .prepare('UPDATE calendar_events SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL')
-      .run(now, now, eventId);
-    if (res.changes === 0) throw new AppError('NOT_FOUND', 'Compromisso não encontrado.');
-    sqlite
-      .prepare("UPDATE reminders SET is_active = 0 WHERE target_type = 'calendar_event' AND target_id = ?")
-      .run(eventId);
-    this.audit.append(sqlite, {
-      userId,
-      action: 'agenda.event_deleted',
-      entityType: 'calendar_events',
-      entityId: eventId,
+    const tx = sqlite.transaction(() => {
+      const res = sqlite
+        .prepare('UPDATE calendar_events SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL')
+        .run(now, now, eventId);
+      if (res.changes === 0) throw new AppError('NOT_FOUND', 'Compromisso não encontrado.');
+      sqlite
+        .prepare("UPDATE reminders SET is_active = 0 WHERE target_type = 'calendar_event' AND target_id = ?")
+        .run(eventId);
+      this.audit.append(sqlite, {
+        userId,
+        action: 'agenda.event_deleted',
+        entityType: 'calendar_events',
+        entityId: eventId,
+      });
     });
+    tx();
   }
 
   public listRange(

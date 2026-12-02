@@ -67,6 +67,7 @@ export function FinancePage() {
   const [entrySettledNow, setEntrySettledNow] = useState(true);
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentDto['paymentMethod']>('pix');
+  const [submitting, setSubmitting] = useState(false);
 
   // Time Tracking (Horas Trabalhadas)
   const [tmCaseId, setTmCaseId] = useState('');
@@ -121,6 +122,7 @@ export function FinancePage() {
 
   const handleCreateContract = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setFeedback(null);
     const totalAmountCents = parseReaisToCents(contractReais);
     const installmentsCount = Number.parseInt(contractInstallments, 10) || 1;
@@ -128,6 +130,7 @@ export function FinancePage() {
       setFeedback({ type: 'danger', msg: 'Selecione cliente e informe valor positivo válido.' });
       return;
     }
+    setSubmitting(true);
     try {
       await unwrapIpc(
         window.jurisflow.finance.createContract({
@@ -149,17 +152,21 @@ export function FinancePage() {
         type: 'danger',
         msg: err instanceof Error ? err.message : 'Erro ao criar contrato.',
       });
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleCreateEntry = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setFeedback(null);
     const amountCents = parseReaisToCents(entryReais);
     if (amountCents <= 0) {
       setFeedback({ type: 'danger', msg: 'Informe valor positivo válido para o lançamento.' });
       return;
     }
+    setSubmitting(true);
     try {
       await unwrapIpc(
         window.jurisflow.finance.createEntry({
@@ -183,11 +190,15 @@ export function FinancePage() {
         type: 'danger',
         msg: err instanceof Error ? err.message : 'Erro ao registrar lançamento.',
       });
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handlePayInstallment = async (installmentId: string, remainingCents: number) => {
+    if (submitting) return;
     setFeedback(null);
+    setSubmitting(true);
     try {
       const payment = await unwrapIpc(
         window.jurisflow.finance.recordPayment({
@@ -206,11 +217,15 @@ export function FinancePage() {
         type: 'danger',
         msg: err instanceof Error ? err.message : 'Erro ao registrar pagamento.',
       });
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handlePayEntry = async (entryId: string, amountCents: number) => {
+    if (submitting) return;
     setFeedback(null);
+    setSubmitting(true);
     try {
       const payment = await unwrapIpc(
         window.jurisflow.finance.recordPayment({
@@ -229,6 +244,8 @@ export function FinancePage() {
         type: 'danger',
         msg: err instanceof Error ? err.message : 'Erro ao quitar lançamento.',
       });
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -540,9 +557,9 @@ export function FinancePage() {
                     />
                   </div>
                 </div>
-                <Button type="submit" className="w-full">
+                <Button type="submit" className="w-full" disabled={submitting}>
                   <Plus className="h-3.5 w-3.5" />
-                  Gerar Contrato e Parcelas
+                  {submitting ? 'Processando...' : 'Gerar Contrato e Parcelas'}
                 </Button>
               </form>
             </CardContent>
@@ -614,6 +631,7 @@ export function FinancePage() {
                             {remaining > 0 && (
                               <Button
                                 size="sm"
+                                disabled={submitting}
                                 onClick={() => void handlePayInstallment(inst.id, remaining)}
                               >
                                 <CheckCircle2 className="h-3 w-3" />
@@ -730,9 +748,9 @@ export function FinancePage() {
                   />
                   <span>Já liquidado / compensado hoje</span>
                 </label>
-                <Button type="submit" className="w-full">
+                <Button type="submit" className="w-full" disabled={submitting}>
                   <Coins className="h-3.5 w-3.5" />
-                  Salvar Lançamento
+                  {submitting ? 'Salvando...' : 'Salvar Lançamento'}
                 </Button>
               </form>
             </CardContent>
@@ -776,6 +794,7 @@ export function FinancePage() {
                     {(entry.status === 'pending' || entry.status === 'overdue') && (
                       <Button
                         size="sm"
+                        disabled={submitting}
                         onClick={() => void handlePayEntry(entry.id, entry.amountCents)}
                       >
                         Quitar

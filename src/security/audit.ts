@@ -13,15 +13,26 @@ const SENSITIVE_KEYS = new Set([
   'token',
   'secret',
   'apikey',
+  'customapikey',
+  'authorization',
+  'privatekey',
+  'passphrase',
+  'secretpayload',
+  'recoverywrappeddek',
+  'dpapiwrappeddekbase64',
   'passwordhash',
+  'passwordsalt',
   'wrappeddek',
 ]);
 
 function sanitizeValue(val: unknown): unknown {
   if (typeof val === 'string') {
     return val
+      .replace(/\b(\d{2})\.\d{3}\.\d{3}\/\d{4}-(\d{2})\b/g, '$1.***.***/****-$2')
+      .replace(/\b(\d{2})\d{10}(\d{2})\b/g, '$1**********$2')
       .replace(/\b(\d{3})\.?\d{3}\.?\d{3}-?(\d{2})\b/g, '$1.***.***-$2')
-      .replace(/\b([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/g, '$1***@$2');
+      .replace(/\b([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/g, '$1***@$2')
+      .replace(/\b(Bearer|ApiKey)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [REDACTED]');
   }
 
   if (Array.isArray(val)) {

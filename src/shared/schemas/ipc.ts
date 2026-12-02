@@ -43,22 +43,6 @@ export interface UpdateCheckResultDto {
   checkedAt: string;
 }
 
-export interface DemoModeStatusDto {
-  active: boolean;
-  loadedAt: string | null;
-  counts: {
-    clients: number;
-    cases: number;
-    processes: number;
-    deadlines: number;
-    hearings: number;
-    tasks: number;
-    appointments: number;
-    financialEntries: number;
-    communications: number;
-  };
-}
-
 export interface CloudPathCheckDto {
   isCloudSynced: boolean;
   provider?: string;
@@ -333,14 +317,11 @@ export const IPC_CHANNELS = {
   TIME_ENTRIES_LOG_MANUAL: 'time:entries:logManual',
   TIME_ENTRIES_DELETE: 'time:entries:delete',
   TIME_ENTRIES_BILL_TO_FINANCE: 'time:entries:billToFinance',
-  // v1.2.0 — Grupo 4: Backup Agendado, Atualizações GitHub, Modo Demo e Usuários RBAC
+  // v1.2.0 — Grupo 4: Backup Agendado, Atualizações GitHub e Usuários RBAC
   BACKUP_SCHEDULE_GET: 'backup:schedule:get',
   BACKUP_SCHEDULE_SAVE: 'backup:schedule:save',
   BACKUP_SCHEDULE_RUN_NOW: 'backup:schedule:runNow',
   SYSTEM_CHECK_UPDATES: 'system:checkUpdates',
-  DEMO_STATUS: 'demo:status',
-  DEMO_LOAD: 'demo:load',
-  DEMO_CLEAR: 'demo:clear',
   USERS_LIST: 'users:list',
   USERS_CREATE: 'users:create',
   USERS_UPDATE: 'users:update',
