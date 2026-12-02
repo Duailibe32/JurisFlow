@@ -1,3 +1,4 @@
+import { FinanceService } from './financeService';
 import type Database from 'better-sqlite3-multiple-ciphers';
 import type { DashboardSummaryDto, MyDaySummaryDto } from '@shared/schemas/kanban';
 import type { TasksService } from './tasksService';
@@ -6,7 +7,7 @@ import type { KanbanService } from './kanbanService';
 export class DashboardService {
   private readonly tasksService: TasksService;
 
-  public constructor(tasksService: TasksService, _kanbanService?: KanbanService) {
+  public constructor(tasksService: TasksService, private readonly kanbanService?: KanbanService) {
     this.tasksService = tasksService;
   }
 
@@ -150,69 +151,12 @@ export class DashboardService {
       .prepare('SELECT created_at, status FROM backups ORDER BY created_at DESC LIMIT 1')
       .get() as { created_at: string; status: string } | undefined;
 
-    let feesReceivableCents = 0;
-    let feesReceivedMonthCents = 0;
-    let officeExpensesMonthCents = 0;
-    let clientFundsBalanceCents = 0;
-
-    const financeTable = sqlite
-      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='installments'")
-      .get() as { name: string } | undefined;
-    if (financeTable) {
-      const recRow = sqlite
-        .prepare(
-          `SELECT COALESCE(SUM(i.amount_cents - i.paid_cents), 0) AS total
-           FROM installments i
-           JOIN fee_contracts fc ON fc.id = i.fee_contract_id
-           WHERE fc.deleted_at IS NULL AND fc.ownership_type = 'office'
-             AND i.status != 'canceled' AND i.amount_cents > i.paid_cents`,
-        )
-        .get() as { total: number };
-      feesReceivableCents = recRow.total;
-
-      const recMonthRow = sqlite
-        .prepare(
-          `SELECT COALESCE(SUM(p.amount_cents), 0) AS total
-           FROM payments p
-           LEFT JOIN installments i ON i.id = p.installment_id
-           LEFT JOIN fee_contracts fc ON fc.id = i.fee_contract_id
-           LEFT JOIN financial_entries fe ON fe.id = p.financial_entry_id
-           WHERE COALESCE(fc.ownership_type, fe.ownership_type, 'office') = 'office'
-             AND COALESCE(fe.entry_kind, 'income') IN ('income', 'reimbursement')
-             AND p.paid_at LIKE ?`,
-        )
-        .get(`${monthPrefix}%`) as { total: number };
-      feesReceivedMonthCents = recMonthRow.total;
-
-      const expMonthRow = sqlite
-        .prepare(
-          `SELECT COALESCE(SUM(amount_cents), 0) AS total
-           FROM financial_entries
-           WHERE deleted_at IS NULL AND ownership_type = 'office'
-             AND entry_kind IN ('expense', 'court_cost') AND status = 'settled'
-             AND COALESCE(settled_at, due_date) LIKE ?`,
-        )
-        .get(`${monthPrefix}%`) as { total: number };
-      officeExpensesMonthCents = expMonthRow.total;
-
-      const cfInRow = sqlite
-        .prepare(
-          `SELECT COALESCE(SUM(amount_cents), 0) AS total
-           FROM financial_entries
-           WHERE deleted_at IS NULL AND ownership_type = 'client_funds'
-             AND entry_kind IN ('income', 'reimbursement') AND status = 'settled'`,
-        )
-        .get() as { total: number };
-      const cfOutRow = sqlite
-        .prepare(
-          `SELECT COALESCE(SUM(amount_cents), 0) AS total
-           FROM financial_entries
-           WHERE deleted_at IS NULL AND ownership_type = 'client_funds'
-             AND entry_kind IN ('expense', 'court_cost') AND status = 'settled'`,
-        )
-        .get() as { total: number };
-      clientFundsBalanceCents = cfInRow.total - cfOutRow.total;
-    }
+    const financeTable = sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'installments'").get();
+    const finance = financeTable ? FinanceService.getSummary(sqlite) : null;
+    const feesReceivableCents = finance?.office.receivableCents ?? 0;
+    const feesReceivedMonthCents = finance?.office.receivedMonthCents ?? 0;
+    const officeExpensesMonthCents = finance?.office.expensesMonthCents ?? 0;
+    const clientFundsBalanceCents = finance?.clientFunds.balanceCents ?? 0;
 
     const casesByArea = sqlite
       .prepare(
@@ -390,14 +334,17 @@ export class DashboardService {
       updatedAt: string;
     }>;
 
-    const upcomingCards: MyDaySummaryDto['upcomingCards'] = cardRows.map((c) => ({
-      ...c,
-      isArchived: c.isArchived === 1,
-      labels: [],
-      checklistTotal: 0,
-      checklistDone: 0,
-      commentsCount: 0,
-    }));
+    const upcomingCards: MyDaySummaryDto['upcomingCards'] = cardRows.map((c) => {
+      const detail = this.kanbanService?.getCardDetail(sqlite, c.id);
+      return {
+        ...c,
+        isArchived: c.isArchived === 1,
+        labels: detail?.labels ?? [],
+        checklistTotal: detail?.checklistTotal ?? 0,
+        checklistDone: detail?.checklistDone ?? 0,
+        commentsCount: detail?.commentsCount ?? 0,
+      };
+    });
 
     const deadlineRows = sqlite
       .prepare(

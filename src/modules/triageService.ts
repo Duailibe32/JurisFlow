@@ -126,6 +126,19 @@ export class TriageService {
           info.sha256,
         );
 
+        sqlite.transaction(() => {
+          sqlite.prepare(`INSERT INTO documents (
+            id, import_batch_id, original_filename, mime_type, extension, byte_size, sha256,
+            vault_original_relpath, has_digital_signature, status, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'received', ?, ?)`)
+            .run(documentId, batchId, originalFilename, info.mimeType, info.extension, info.byteSize,
+              info.sha256, vaultRelPath, info.hasDigitalSignature ? 1 : 0, now, now);
+          sqlite.prepare(`INSERT INTO document_versions (
+            id, document_id, vault_relpath, sha256, byte_size, created_by, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+            .run(versionId, documentId, vaultRelPath, info.sha256, info.byteSize, userId, now);
+        })();
+
         // Extração de texto / OCR local
         const extraction = await runOcrExtraction(buffer, info.extension);
 
@@ -153,38 +166,9 @@ export class TriageService {
         }
 
         const insertDocTx = sqlite.transaction(() => {
-          sqlite
-            .prepare(
-              `INSERT INTO documents (
-                id, import_batch_id, original_filename, mime_type, extension, byte_size, sha256,
-                vault_original_relpath, is_encrypted, has_digital_signature, has_searchable_text,
-                page_count, status, created_at, updated_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 'awaiting_review', ?, ?)`,
-            )
-            .run(
-              documentId,
-              batchId,
-              originalFilename,
-              info.mimeType,
-              info.extension,
-              info.byteSize,
-              info.sha256,
-              vaultRelPath,
-              info.hasDigitalSignature ? 1 : 0,
-              extraction.hasSearchableText ? 1 : 0,
-              extraction.pageCount,
-              now,
-              now,
-            );
-
-          sqlite
-            .prepare(
-              `INSERT INTO document_versions (
-                id, document_id, version_number, version_kind, vault_relpath, sha256,
-                byte_size, preserves_signature, notes, created_by, created_at
-              ) VALUES (?, ?, 1, 'original', ?, ?, ?, 1, 'Original preservado na importação', ?, ?)`,
-            )
-            .run(versionId, documentId, vaultRelPath, info.sha256, info.byteSize, userId, now);
+          sqlite.prepare(`UPDATE documents SET has_searchable_text = ?, page_count = ?,
+            status = 'awaiting_review', updated_at = ? WHERE id = ?`)
+            .run(extraction.hasSearchableText ? 1 : 0, extraction.pageCount, now, documentId);
 
           sqlite
             .prepare(
@@ -306,6 +290,26 @@ export class TriageService {
          WHERE status = 'running'`,
       )
       .run(new Date().toISOString());
+    const pending = sqlite.prepare(`SELECT id, import_batch_id, original_filename FROM documents
+      WHERE status = 'received' AND deleted_at IS NULL`).all() as Array<{
+      id: string; import_batch_id: string | null; original_filename: string;
+    }>;
+    const now = new Date().toISOString();
+    sqlite.transaction(() => {
+      for (const doc of pending) {
+        sqlite.prepare(`INSERT INTO ocr_results (id, document_id, engine, created_at)
+          VALUES (?, ?, 'interrupted', ?)`).run(crypto.randomUUID(), doc.id, now);
+        sqlite.prepare(`INSERT INTO document_classifications
+          (id, document_id, suggested_doc_type, is_ambiguous, ambiguity_reason, created_at)
+          VALUES (?, ?, 'desconhecido', 1, 'Processamento interrompido', ?)`)
+          .run(crypto.randomUUID(), doc.id, now);
+        sqlite.prepare(`INSERT INTO review_queue
+          (id, document_id, import_batch_id, suggested_filename, warnings_json, created_at)
+          VALUES (?, ?, ?, ?, ?, ?)`).run(crypto.randomUUID(), doc.id, doc.import_batch_id,
+          doc.original_filename, JSON.stringify(['Importação interrompida. Solicite o reprocessamento.']), now);
+        sqlite.prepare("UPDATE documents SET status = 'awaiting_review', updated_at = ? WHERE id = ?").run(now, doc.id);
+      }
+    })();
     return res.changes;
   }
 
@@ -453,7 +457,7 @@ export class TriageService {
     },
   ): void {
     const rq = sqlite
-      .prepare('SELECT id, document_id FROM review_queue WHERE id = ?')
+      .prepare("SELECT id, document_id FROM review_queue WHERE id = ? AND review_status = 'pending'")
       .get(input.reviewId) as { id: string; document_id: string } | undefined;
     if (!rq) throw new AppError('NOT_FOUND', 'Item de revisão não encontrado.');
 
@@ -461,6 +465,16 @@ export class TriageService {
       .prepare('SELECT id, full_name FROM clients WHERE id = ? AND deleted_at IS NULL')
       .get(input.clientId) as { id: string; full_name: string } | undefined;
     if (!client) throw new AppError('NOT_FOUND', 'Cliente de destino não encontrado.');
+    if (input.caseId && !sqlite.prepare(
+      'SELECT 1 FROM legal_cases WHERE id = ? AND client_id = ? AND deleted_at IS NULL',
+    ).get(input.caseId, input.clientId)) {
+      throw new AppError('VALIDATION_ERROR', 'O caso não pertence ao cliente selecionado.');
+    }
+    if (input.processId && (!input.caseId || !sqlite.prepare(
+      'SELECT 1 FROM processes WHERE id = ? AND case_id = ? AND deleted_at IS NULL',
+    ).get(input.processId, input.caseId))) {
+      throw new AppError('VALIDATION_ERROR', 'O processo não pertence ao caso selecionado.');
+    }
 
     const now = new Date().toISOString();
     const tx = sqlite.transaction(() => {
@@ -560,7 +574,7 @@ export class TriageService {
       this.listReviewQueue(sqlite, 'pending').map((item) => [item.reviewId, item]),
     );
 
-    for (const reviewId of reviewIds) {
+    for (const reviewId of new Set(reviewIds)) {
       const item = pendingById.get(reviewId);
       if (!item) {
         skippedIds.push(reviewId);
@@ -643,7 +657,7 @@ export class TriageService {
   ): Promise<ReviewDetailDto> {
     const rq = sqlite
       .prepare(
-        `SELECT rq.id, rq.document_id, d.original_filename, d.extension, d.vault_original_relpath
+        `SELECT rq.id, rq.document_id, d.original_filename, d.extension, d.vault_original_relpath, d.sha256
          FROM review_queue rq
          JOIN documents d ON d.id = rq.document_id
          WHERE rq.id = ?`,
@@ -655,12 +669,13 @@ export class TriageService {
           original_filename: string;
           extension: string;
           vault_original_relpath: string;
+          sha256: string;
         }
       | undefined;
 
     if (!rq) throw new AppError('NOT_FOUND', 'Item não encontrado.');
 
-    const plainBuf = this.vault.readDecrypted(vaultRootPath, dek, rq.vault_original_relpath);
+    const plainBuf = this.vault.readDecrypted(vaultRootPath, dek, rq.vault_original_relpath, rq.sha256);
     const extraction = await runOcrExtraction(plainBuf, rq.extension);
     const { knownClients, areasByCode } = this.loadClassificationContext(sqlite);
 

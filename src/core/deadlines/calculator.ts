@@ -71,9 +71,15 @@ const WEEKDAY_NAMES_PT = [
   'Sábado',
 ] as const;
 
+export function isCivilDate(date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const value = Date.parse(date + 'T00:00:00.000Z');
+  return Number.isFinite(value) && new Date(value).toISOString().slice(0, 10) === date;
+}
+
 function parseIsoDate(isoDate: string): { year: number; month: number; day: number } {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
-  if (!match) {
+  if (!match || !isCivilDate(isoDate.trim())) {
     throw new Error(`Data inválida para cálculo de prazo: "${isoDate}". Use YYYY-MM-DD.`);
   }
   return {
@@ -326,11 +332,16 @@ export function calculateProceduralDeadline(
     }
   }
 
+  if (counted !== targetDays) {
+    throw new Error('Não foi possível concluir a contagem dentro do limite de cálculo.');
+  }
+
   let finalDueDate = lastCountedDate;
   let extendedFinal = false;
 
   if (extendToNextBusinessDay) {
     let extGuard = 0;
+    let foundBusinessDay = false;
     while (extGuard < 180) {
       extGuard += 1;
       const wd = getWeekdayIso(finalDueDate);
@@ -353,8 +364,10 @@ export function calculateProceduralDeadline(
         finalDueDate = nextDay;
         continue;
       }
+      foundBusinessDay = true;
       break;
     }
+    if (!foundBusinessDay) throw new Error('Não foi possível encontrar um dia útil para o vencimento.');
   }
 
   if (appliedRecess) {

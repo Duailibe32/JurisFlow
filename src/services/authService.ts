@@ -483,10 +483,10 @@ export class AuthService {
       throw new AppError('NOT_FOUND', 'Chave DPAPI local não encontrada.');
     }
 
-    if ((envelope.additionalUsers ?? []).some((u) => u.isActive && u.roleCode !== 'admin')) {
+    if ((envelope.additionalUsers ?? []).some((u) => u.isActive)) {
       throw new AppError(
         'FORBIDDEN',
-        'Desbloqueio rápido DPAPI é bloqueado quando há usuários não administradores ativos para evitar escalonamento de privilégios.',
+        'Desbloqueio rápido exige um único usuário ativo.',
       );
     }
 
@@ -697,6 +697,9 @@ export class AuthService {
     let dpapiWrappedDekBase64: string | null = null;
 
     if (input.enableDpapiQuickUnlock) {
+      if ((envelope.additionalUsers ?? []).some((entry) => entry.isActive)) {
+        throw new AppError('FORBIDDEN', 'Desbloqueio rápido exige um único usuário ativo.');
+      }
       if (!this.ctx.dpapi.isAvailable()) {
         throw new AppError(
           'SECURITY_ERROR',
@@ -851,7 +854,7 @@ export class AuthService {
         isActive: true,
       };
 
-      const shouldDisableDpapi = input.roleCode !== 'admin' && cfg.dpapiEnabled;
+      const shouldDisableDpapi = cfg.dpapiEnabled || Boolean(envelope.dpapiWrappedDekBase64);
       const createUserTx = conn.sqlite.transaction(() => {
         conn.sqlite
           .prepare(

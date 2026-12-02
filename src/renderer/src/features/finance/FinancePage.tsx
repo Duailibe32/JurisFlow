@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
@@ -195,6 +195,13 @@ export function FinancePage() {
     }
   };
 
+  const paymentRequests = useRef(new Map<string, string>());
+  const requestIdFor = (key: string): string => {
+    const requestId = paymentRequests.current.get(key) ?? crypto.randomUUID();
+    paymentRequests.current.set(key, requestId);
+    return requestId;
+  };
+
   const handlePayInstallment = async (installmentId: string, remainingCents: number) => {
     if (submitting) return;
     setFeedback(null);
@@ -202,6 +209,7 @@ export function FinancePage() {
     try {
       const payment = await unwrapIpc(
         window.jurisflow.finance.recordPayment({
+          requestId: requestIdFor(installmentId + ':' + remainingCents + ':' + paymentMethod),
           installmentId,
           amountCents: remainingCents,
           paymentMethod,
@@ -229,6 +237,7 @@ export function FinancePage() {
     try {
       const payment = await unwrapIpc(
         window.jurisflow.finance.recordPayment({
+          requestId: requestIdFor(entryId + ':' + amountCents + ':' + paymentMethod),
           financialEntryId: entryId,
           amountCents,
           paymentMethod,

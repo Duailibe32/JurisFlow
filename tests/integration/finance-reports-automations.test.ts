@@ -196,7 +196,9 @@ describe('Integração Fase 7: Financeiro em Centavos, Relatórios e Automaçõe
 
     // 4. Registrar pagamento da 1ª parcela (R$ 1.000,00) + gerar Recibo PDF cifrado
     const exportedReceiptPath = path.join(baseDir, 'exports', 'recibo_01.pdf');
+    const requestId = '1b97c3b1-75d7-41a1-bce6-94f98ef7e770';
     const payment = await financeService.recordPayment(sqlite, vaultRootPath, dek, userId, {
+      requestId,
       installmentId: contract.installments[0]!.id,
       amountCents: 100_000,
       paidAt: todayIso,
@@ -205,6 +207,14 @@ describe('Integração Fase 7: Financeiro em Centavos, Relatórios e Automaçõe
     });
 
     expect(payment.receiptDocumentId).toBeTruthy();
+    const repeated = await financeService.recordPayment(sqlite, vaultRootPath, dek, userId, {
+      requestId,
+      installmentId: contract.installments[0]!.id,
+      amountCents: 100_000,
+      paymentMethod: 'pix',
+    });
+    expect(repeated.id).toBe(payment.id);
+    expect(financeService.listPayments(sqlite)).toHaveLength(1);
     expect(fs.readFileSync(exportedReceiptPath).subarray(0, 5).toString('latin1')).toBe('%PDF-');
 
     // Conferir separação contábil estrita

@@ -21,6 +21,7 @@ export default defineConfig({
       alias: sharedAliases,
     },
     build: {
+      outDir: resolve('out/personal/main'),
       rollupOptions: {
         input: {
           index: resolve('src/main/index.ts'),
@@ -41,6 +42,7 @@ export default defineConfig({
       },
     },
     build: {
+      outDir: resolve('out/personal/preload'),
       rollupOptions: {
         output: {
           format: 'cjs',
@@ -58,6 +60,7 @@ export default defineConfig({
       },
     },
     build: {
+      outDir: resolve('out/personal/renderer'),
       rollupOptions: {
         output: {
           manualChunks(id) {

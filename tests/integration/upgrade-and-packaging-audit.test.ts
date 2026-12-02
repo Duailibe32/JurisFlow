@@ -110,7 +110,7 @@ describe('Fase 9 — Preservação de Dados em Upgrade (Teste #27) e Auditoria I
     conn = openEncryptedDatabase(dbPath, dek);
     try {
       const upgradeRun = runDatabaseMigrations(conn.sqlite, dbPath, PHASE1_MIGRATIONS);
-      expect(upgradeRun.appliedVersions).toEqual(['0006', '0007', '0008', '0009', '0010']);
+      expect(upgradeRun.appliedVersions).toEqual(['0006', '0007', '0008', '0009', '0010', '0011']);
       expect(upgradeRun.preMigrationBackupPath).toBeTruthy();
       expect(fs.existsSync(upgradeRun.preMigrationBackupPath!)).toBe(true);
 
@@ -193,7 +193,7 @@ describe('Fase 9 — Preservação de Dados em Upgrade (Teste #27) e Auditoria I
     expect(builderYml).toContain('oneClick: false');
     expect(builderYml).toContain('perMachine: false');
     expect(builderYml).toContain('better-sqlite3-multiple-ciphers');
-    expect(builderYml).toContain('out/main/ocr.worker.js');
+    expect(builderYml).toContain('out/personal/main/ocr.worker.js');
 
     const icoPath = path.resolve('resources/icons/jurisflow.ico');
     expect(fs.existsSync(icoPath)).toBe(true);

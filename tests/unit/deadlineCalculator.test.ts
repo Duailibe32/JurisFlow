@@ -27,6 +27,16 @@ function buildRecessRules(): HolidayRule[] {
 }
 
 describe('Motor Puro de Cálculo de Prazos Processuais', () => {
+  it('não publica vencimento quando o limite interrompe a contagem', () => {
+    expect(() => calculateProceduralDeadline({
+      initialEventDate: '2030-01-07',
+      countingRegime: 'cpc_dias_uteis',
+      amount: 3650,
+      unit: 'days',
+      calendarVerified: false,
+      holidays: [],
+    })).toThrow(/concluir a contagem/);
+  });
   it('calcula prazo cpc_dias_uteis saltando finais de semana e feriado municipal/estadual', () => {
     // 2026-06-08 = segunda-feira; inicio excluido -> conta ter(9), qua(10), pula feriado(11), conta sex(12), pula sab(13)/dom(14), conta seg(15), ter(16)
     const res = calculateProceduralDeadline({

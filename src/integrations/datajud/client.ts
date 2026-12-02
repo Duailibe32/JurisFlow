@@ -1,3 +1,4 @@
+import { isCivilDate } from '@core/deadlines/calculator';
 import { AppError } from '@shared/errors';
 import { normalizeNameForSearch, onlyDigits, validateCnjNumber } from '@core/validators';
 import type { CountingRegime } from '@core/deadlines/calculator';
@@ -139,6 +140,7 @@ export interface DatajudQueryResult {
   filedAt: string | null;
   systemName: string;
   movements: DatajudParsedMovement[];
+  incompleteMovements?: number;
 }
 
 export function resolveDatajudEndpointFromCnj(rawCnj: string): ResolvedDatajudEndpoint {
@@ -368,16 +370,18 @@ export async function queryDatajudByCnj(
       : null;
 
   const rawMovements = Array.isArray(firstHit.movimentos) ? firstHit.movimentos : [];
+  let incompleteMovements = 0;
   const movements: DatajudParsedMovement[] = rawMovements
     .filter((m) => typeof m?.nome === 'string' && m.nome.trim().length > 0)
-    .map((m) => {
+    .flatMap((m) => {
       const code = typeof m.codigo === 'number' ? m.codigo : null;
       const title = String(m.nome).trim();
       const rawTs = typeof m.dataHora === 'string' ? m.dataHora.trim() : '';
-      const movementDate =
-        rawTs.length >= 10 && /^\d{4}-\d{2}-\d{2}/.test(rawTs)
-          ? rawTs.slice(0, 10)
-          : new Date().toISOString().slice(0, 10);
+      const movementDate = rawTs.slice(0, 10);
+      if (!isCivilDate(movementDate)) {
+        incompleteMovements += 1;
+        return [];
+      }
       const compText = formatComplements(m.complementosTabelados);
       const deadlineCheck = classifyMovementDeadlineSuggestion(code, title, compText);
       const descParts = [
@@ -386,7 +390,7 @@ export async function queryDatajudByCnj(
         deadlineCheck.requiresDeadline ? `⚠ ${deadlineCheck.reason}` : '',
       ].filter(Boolean);
 
-      return {
+      return [{
         movementDate,
         movementTimestamp: rawTs || movementDate,
         code,
@@ -394,7 +398,7 @@ export async function queryDatajudByCnj(
         description: descParts.join(' • '),
         requiresDeadline: deadlineCheck.requiresDeadline,
         deadlineReason: deadlineCheck.reason,
-      };
+      }];
     })
     .sort((a, b) => b.movementTimestamp.localeCompare(a.movementTimestamp));
 
@@ -409,5 +413,6 @@ export async function queryDatajudByCnj(
     filedAt,
     systemName: firstHit.sistema?.nome?.trim() ?? '',
     movements,
+    incompleteMovements,
   };
 }

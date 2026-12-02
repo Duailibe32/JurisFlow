@@ -41,10 +41,26 @@ function offsetToDays(rule: string): number {
   }
 }
 
-function buildReminderTimestamp(dueDateIso: string, daysBefore: number): string {
-  const targetIso = daysBefore === 0 ? dueDateIso : addDaysIso(dueDateIso, -daysBefore);
-  const [y, m, d] = targetIso.split('-').map(Number);
-  return new Date(y ?? 2026, (m ?? 1) - 1, d ?? 1, 8, 30, 0, 0).toISOString();
+function officeClock(sqlite: Database.Database): Intl.DateTimeFormat {
+  const row = sqlite.prepare("SELECT timezone FROM office_settings WHERE id = 'default-office'")
+    .get() as { timezone: string } | undefined;
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone: row?.timezone || 'America/Sao_Paulo',
+    dateStyle: 'short',
+    timeStyle: 'medium',
+  });
+}
+
+function civilToUtc(value: string, clock: Intl.DateTimeFormat): string {
+  const civil = value.length === 10 ? value + 'T23:59:59' : value.length === 16 ? value + ':00' : value;
+  const requested = Date.parse(civil + 'Z');
+  let estimate = requested;
+  for (let attempt = 0; attempt < 4 && Number.isFinite(estimate); attempt += 1) {
+    const display = clock.format(estimate).replace(' ', 'T');
+    if (display === civil) return new Date(estimate).toISOString();
+    estimate += requested - Date.parse(display + 'Z');
+  }
+  throw new AppError('VALIDATION_ERROR', 'Data ou hora inválida no fuso do escritório.');
 }
 
 function readPreferredOffsets(sqlite: Database.Database): string[] {
@@ -322,7 +338,12 @@ export class DeadlinesService {
       calendarVerified = cal?.is_verified === 1;
     }
 
-    const holidayRows = this.listHolidays(sqlite, input.courtCalendarId ?? undefined);
+    const calendarId = input.courtCalendarId ?? 'cal-br-nacional-base';
+    const holidayRows = this.listHolidays(sqlite, calendarId).filter(
+      (holiday) => holiday.courtCalendarId === calendarId ||
+        (holiday.scope === 'national' &&
+          (holiday.courtCalendarId === 'cal-br-nacional-base' || holiday.courtCalendarId === null)),
+    );
     const rules: HolidayRule[] = holidayRows.map((h) => ({
       date: h.holidayDate,
       name: h.name,
@@ -449,7 +470,9 @@ export class DeadlinesService {
           now,
         );
 
-      this.scheduleDeadlineReminders(sqlite, deadlineId, calc.dueDateIso, now);
+      const dueInstant = civilToUtc(calc.calculatedDueAt, officeClock(sqlite));
+      sqlite.prepare('UPDATE deadlines SET due_instant = ? WHERE id = ?').run(dueInstant, deadlineId);
+      this.scheduleDeadlineReminders(sqlite, deadlineId, calc.calculatedDueAt, dueInstant, now);
 
       this.audit.append(sqlite, {
         userId,
@@ -475,16 +498,18 @@ export class DeadlinesService {
     input: { deadlineId: string; confirmedDueAt: string; notes?: string },
   ): DeadlineDetailDto {
     const existing = sqlite
-      .prepare('SELECT id, notes, deleted_at FROM deadlines WHERE id = ?')
-      .get(input.deadlineId) as { id: string; notes: string; deleted_at: string | null } | undefined;
+      .prepare('SELECT id, notes, deleted_at, status FROM deadlines WHERE id = ?')
+      .get(input.deadlineId) as { id: string; notes: string; deleted_at: string | null; status: string } | undefined;
     if (!existing || existing.deleted_at !== null) {
       throw new AppError('NOT_FOUND', 'Prazo não encontrado.');
     }
 
     const now = new Date().toISOString();
-    const dueDateIso = input.confirmedDueAt.slice(0, 10);
-    const todayIso = now.slice(0, 10);
-    const nextStatus = dueDateIso < todayIso ? 'overdue' : 'active';
+    if (existing.status === 'completed' || existing.status === 'canceled') {
+      throw new AppError('CONFLICT', 'Prazo concluído ou cancelado não pode ser reconfirmado.');
+    }
+    const dueInstant = civilToUtc(input.confirmedDueAt, officeClock(sqlite));
+    const nextStatus = dueInstant < now ? 'overdue' : 'active';
 
     const tx = sqlite.transaction(() => {
       sqlite
@@ -514,7 +539,8 @@ export class DeadlinesService {
       sqlite
         .prepare("DELETE FROM reminders WHERE target_type = 'deadline' AND target_id = ?")
         .run(input.deadlineId);
-      this.scheduleDeadlineReminders(sqlite, input.deadlineId, dueDateIso, now);
+      sqlite.prepare('UPDATE deadlines SET due_instant = ? WHERE id = ?').run(dueInstant, input.deadlineId);
+      this.scheduleDeadlineReminders(sqlite, input.deadlineId, input.confirmedDueAt, dueInstant, now);
 
       this.audit.append(sqlite, {
         userId,
@@ -601,17 +627,17 @@ export class DeadlinesService {
   }
 
   public refreshOverdueStatuses(sqlite: Database.Database): number {
-    const todayIso = new Date().toISOString().slice(0, 10);
     const now = new Date().toISOString();
+    const todayIso = officeClock(sqlite).format(new Date(now)).slice(0, 10);
     const res = sqlite
       .prepare(
         `UPDATE deadlines
          SET status = 'overdue', updated_at = ?
          WHERE status = 'active'
            AND deleted_at IS NULL
-           AND substr(COALESCE(confirmed_due_at, calculated_due_at), 1, 10) < ?`,
+           AND (due_instant < ? OR (due_instant IS NULL AND substr(COALESCE(confirmed_due_at, calculated_due_at), 1, 10) < ?))`,
       )
-      .run(now, todayIso);
+      .run(now, now, todayIso);
     return res.changes;
   }
 
@@ -748,11 +774,14 @@ export class DeadlinesService {
   private scheduleDeadlineReminders(
     sqlite: Database.Database,
     deadlineId: string,
-    dueDateIso: string,
+    dueAt: string,
+    dueInstant: string,
     nowIso: string,
   ): void {
-    const offsets = readPreferredOffsets(sqlite);
-    const todayIso = nowIso.slice(0, 10);
+    const dueDateIso = dueAt.slice(0, 10);
+    const clock = officeClock(sqlite);
+    const offsets = [...new Set(readPreferredOffsets(sqlite))];
+    const todayIso = clock.format(new Date(nowIso)).slice(0, 10);
     const insertRem = sqlite.prepare(
       `INSERT INTO reminders (id, target_type, target_id, offset_rule, scheduled_for, snoozed_until, is_active, created_at)
        VALUES (?, 'deadline', ?, ?, ?, NULL, 1, ?)`,
@@ -767,7 +796,10 @@ export class DeadlinesService {
           crypto.randomUUID(),
           deadlineId,
           rule,
-          buildReminderTimestamp(dueDateIso, daysBefore),
+          new Date(Math.min(
+            Date.parse(civilToUtc(reminderDate + 'T08:30', clock)),
+            Date.parse(dueInstant) - 60_000,
+          )).toISOString(),
           nowIso,
         );
         inserted += 1;

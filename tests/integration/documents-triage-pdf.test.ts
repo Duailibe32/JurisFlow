@@ -482,6 +482,11 @@ describe('Integração Fase 3: Cofre, OCR offline, Triagem, Pastas, Checklists e
         (d) => d.originalFilename === 'documento_sensivel_ant.pdf',
       );
       expect(sensitiveDoc).toBeDefined();
+      await expect(documentsService.applyVerifiedRedaction(sqlite, dek, vaultRootPath, userId, {
+        documentId: sensitiveDoc!.id,
+        redactions: [{ page: 99, xRatio: 0, yRatio: 0, widthRatio: 1, heightRatio: 1 }],
+        outputName: 'Página inexistente',
+      })).rejects.toThrow(/regiões de tarja/);
       const redactedRes = await documentsService.applyVerifiedRedaction(
         sqlite,
         dek,

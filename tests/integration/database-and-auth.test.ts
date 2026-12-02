@@ -122,6 +122,7 @@ describe('Integração: Banco Criptografado, Onboarding, Auth e Auditoria', () =
     expect(rawHeader).not.toContain('SQLite format 3');
 
     // Tentar abrir com DEK incorreta deve falhar
+    expect(conn.sqlite.pragma('cipher', { simple: true })).toBe('sqlcipher');
     const wrongDek = Buffer.alloc(32, 0xaa);
     expect(() => openEncryptedDatabase(dbPath, wrongDek)).toThrow();
 

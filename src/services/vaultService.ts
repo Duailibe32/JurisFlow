@@ -180,12 +180,17 @@ export class VaultService {
     return relPath.replace(/\\/g, '/');
   }
 
-  public readDecrypted(vaultRootPath: string, dek: Buffer, relPath: string): Buffer {
+  public readDecrypted(vaultRootPath: string, dek: Buffer, relPath: string, expectedHash?: string): Buffer {
     const absPath = assertPathInsideRoot(vaultRootPath, relPath);
     if (!fs.existsSync(absPath)) {
       throw new AppError('NOT_FOUND', 'Arquivo cifrado não encontrado no cofre.');
     }
     const encrypted = fs.readFileSync(absPath);
-    return decryptBuffer(encrypted, dek);
+    const plaintext = decryptBuffer(encrypted, dek);
+    if (expectedHash && sha256Hex(plaintext) !== expectedHash) {
+      plaintext.fill(0);
+      throw new AppError('SECURITY_ERROR', 'O conteúdo do arquivo não corresponde ao registro do cofre.');
+    }
+    return plaintext;
   }
 }

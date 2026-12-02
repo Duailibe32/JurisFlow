@@ -112,8 +112,8 @@ export class TrayManager {
     body: string;
     severity?: 'info' | 'warning' | 'urgent';
     targetModule?: ModuleId;
-  }): void {
-    if (!Notification.isSupported()) return;
+  }): boolean {
+    if (!Notification.isSupported()) return false;
     const notif = new Notification({
       title: opts.title,
       body: opts.body,
@@ -127,6 +127,7 @@ export class TrayManager {
       }
     });
     notif.show();
+    return true;
   }
 
   public destroy(): void {

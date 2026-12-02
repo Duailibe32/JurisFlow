@@ -1,5 +1,13 @@
 # CHANGELOG.md — Histórico de Alterações do JurisFlow
 
+## [1.3.0-rc.1] — Candidato Windows para uso pessoal
+
+- Origem IPC vinculada ao renderer autorizado, respostas descartadas após mudança de sessão e filtragem dos resumos por perfil.
+- Backups novos no formato v2, com releitura, metadados protegidos e restauração em destino intermediário. Leitura do formato v1 preservada.
+- Validação de vínculos e hashes documentais, separação de clientes homônimos, publicação de arquivos sem sobrescrita e tarja por rasterização.
+- Vencimentos horários no fuso do escritório, rejeição de contagens incompletas, lembretes direcionados, validação financeira e importação DataJud sem fabricação de datas.
+- Build e empacotamento em diretórios separados. O instalador pessoal permanece sem assinatura.
+
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ---

@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3-multiple-ciphers';
+import { AppError } from '@shared/errors';
 import { hasPermission, type PermissionCode } from '@security/rbac';
 import type { RoleCode } from '@shared/schemas/auth';
 import type { GlobalSearchHitDto } from '@shared/schemas/productivity';
@@ -289,7 +290,7 @@ export class SearchService {
         )
         .all(ftsQuery, ...allowedTypes, limit) as typeof rows;
     } catch {
-      return [];
+      throw new AppError('INTERNAL_ERROR', 'A pesquisa está indisponível. Tente novamente.');
     }
 
     return rows.map((r) => ({

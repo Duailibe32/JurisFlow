@@ -58,6 +58,9 @@ export async function executeSecureHandler<TSchema extends z.ZodTypeAny, TResult
       userId: user?.id ?? null,
     });
 
+    if (options.requireAuth && (deps.session.getUser() !== user || deps.getConnection() !== conn)) {
+      throw new AppError('UNAUTHORIZED', 'A sessão mudou durante a operação.');
+    }
     return { ok: true, data };
   } catch (err) {
     return {

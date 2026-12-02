@@ -1,8 +1,7 @@
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import { validateOllamaBaseUrl, type FetchLike } from '@integrations/ai/adapters';
 import { AppError } from '@shared/errors';
 import type {
@@ -12,7 +11,6 @@ import type {
   AiRuntimeStatusDto,
 } from '@shared/schemas/ai';
 
-const execFileAsync = promisify(execFile);
 
 export const RECOMMENDED_LOCAL_MODELS: readonly AiRecommendedModelDto[] = [
   {
@@ -53,32 +51,11 @@ export const RECOMMENDED_LOCAL_MODELS: readonly AiRecommendedModelDto[] = [
   },
 ];
 
-async function findExecutablePath(commandName: string, extraCandidates: string[] = []): Promise<string | null> {
-  // Prioriza caminhos canônicos confiáveis antes de consultar %PATH% (previne CWD/PATH hijacking no Windows)
+function findExecutablePath(extraCandidates: string[]): string | null {
   for (const candidate of extraCandidates) {
-    if (candidate && fs.existsSync(candidate)) {
-      return candidate;
-    }
+    const stat = fs.lstatSync(candidate, { throwIfNoEntry: false });
+    if (stat?.isFile()) return candidate;
   }
-
-  try {
-    const checker = process.platform === 'win32' ? 'where' : 'which';
-    const target = process.platform === 'win32' ? `$PATH:${commandName}` : commandName;
-    const { stdout } = await execFileAsync(checker, [target], {
-      windowsHide: true,
-      timeout: 3000,
-    });
-    const first = stdout
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .find(Boolean);
-    if (first && fs.existsSync(first)) {
-      return first;
-    }
-  } catch {
-    // binário ausente no PATH
-  }
-
   return null;
 }
 
@@ -105,10 +82,10 @@ export class AiRuntimeService {
           ]
         : [];
 
-    const [ollamaExe, wingetExe] = await Promise.all([
-      findExecutablePath('ollama', ollamaCandidates),
-      process.platform === 'win32' ? findExecutablePath('winget') : Promise.resolve(null),
-    ]);
+    const ollamaExe = findExecutablePath(ollamaCandidates.filter((candidate) => path.isAbsolute(candidate)));
+    const wingetExe = process.platform === 'win32' && path.isAbsolute(localAppData)
+      ? findExecutablePath([path.join(localAppData, 'Microsoft', 'WindowsApps', 'winget.exe')])
+      : null;
 
     let ollamaRunning = false;
     let installedModels: AiInstalledModelDto[] = [];
@@ -162,7 +139,10 @@ export class AiRuntimeService {
       );
     }
 
-    const wingetExe = await findExecutablePath('winget');
+    const appData = process.env['LOCALAPPDATA'] ?? '';
+    const wingetExe = path.isAbsolute(appData)
+      ? findExecutablePath([path.join(appData, 'Microsoft', 'WindowsApps', 'winget.exe')])
+      : null;
     if (!wingetExe) {
       throw new AppError(
         'VALIDATION_ERROR',

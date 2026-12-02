@@ -79,6 +79,9 @@ export function OnboardingWizard({
   const [recoveryKeyConfirmed, setRecoveryKeyConfirmed] = useState(false);
   const [copiedKey, setCopiedKey] = useState(false);
   const [aiEnv, setAiEnv] = useState<AiRuntimeStatusDto | null>(null);
+  const [showRestore, setShowRestore] = useState(false);
+  const [restoreMode, setRestoreMode] = useState<'password' | 'recovery_key'>('password');
+  const [restoreSecret, setRestoreSecret] = useState('');
 
   useEffect(() => {
     void unwrapIpc(window.jurisflow.auth.generateRecoveryKey())
@@ -212,6 +215,29 @@ export function OnboardingWizard({
     }
   };
 
+  const restoreExistingBackup = async () => {
+    setSubmitting(true);
+    setErrorMsg(null);
+    try {
+      const backup = await unwrapIpc(window.jurisflow.system.selectBackupFile());
+      if (!backup) return;
+      const target = await unwrapIpc(window.jurisflow.system.selectDirectory());
+      if (!target) return;
+      await unwrapIpc(window.jurisflow.backup.restore({
+        backupFilePath: backup,
+        targetVaultRootPath: target,
+        credentialMode: restoreMode,
+        secret: restoreSecret,
+      }));
+      onCompleted(await unwrapIpc(window.jurisflow.system.getStatus()));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Falha ao restaurar o backup.');
+    } finally {
+      setRestoreSecret('');
+      setSubmitting(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[var(--bg-app)] flex flex-col">
       <div className="h-9 shrink-0 titlebar-drag" />
@@ -240,6 +266,27 @@ export function OnboardingWizard({
             />
           </div>
 
+        {step === 1 && (
+          <div className="space-y-2">
+            <Button type="button" variant="outline" onClick={() => setShowRestore(!showRestore)}>
+              Restaurar escritório de um backup
+            </Button>
+            {showRestore && (
+              <div className="flex flex-wrap items-center gap-2">
+                <select aria-label="Credencial do backup" value={restoreMode}
+                  onChange={(e) => setRestoreMode(e.target.value === 'password' ? 'password' : 'recovery_key')}>
+                  <option value="password">Senha mestre do backup</option>
+                  <option value="recovery_key">Kit de recuperação offline</option>
+                </select>
+                <Input aria-label="Senha ou kit de recuperação do backup" type="password"
+                  value={restoreSecret} onChange={(e) => setRestoreSecret(e.target.value)} />
+                <Button type="button" disabled={!restoreSecret || submitting} onClick={() => void restoreExistingBackup()}>
+                  Selecionar backup e pasta vazia
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
         <Card>
           <CardHeader className="flex items-center justify-between bg-[var(--bg-elevated)]/50">
             <div className="flex gap-2 text-xs font-medium">

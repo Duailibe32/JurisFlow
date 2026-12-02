@@ -405,6 +405,7 @@ export class AiAssistantService {
       authorizedDocumentIds: string[];
       externalConsentConfirmed: boolean;
     },
+    signal?: AbortSignal,
   ): Promise<AiRequestRecordDto> {
     const config = this.readGlobalSettings(sqlite);
 
@@ -460,9 +461,11 @@ export class AiAssistantService {
     }
 
     // 3. Isolamento estrito de documentos autorizados pertencentes exclusivamente ao caso
+    const isCloud = isExternalCloudProvider(provider);
+    const documentIds = isCloud ? [] : input.authorizedDocumentIds;
     const linkedDocs = this.listAuthorizedCaseDocuments(sqlite, caseRow.id);
     const linkedMap = new Map(linkedDocs.map((d) => [d.documentId, d]));
-    for (const reqDocId of input.authorizedDocumentIds) {
+    for (const reqDocId of documentIds) {
       if (!linkedMap.has(reqDocId)) {
         throw new AppError(
           'FORBIDDEN',
@@ -473,7 +476,7 @@ export class AiAssistantService {
 
     // 4. RAG local + citação por página + blindagem e detecção contra Prompt Injection
     const pageSources: DocumentPageSource[] = [];
-    for (const docId of input.authorizedDocumentIds) {
+    for (const docId of documentIds) {
       const meta = linkedMap.get(docId)!;
       const ocrRow = sqlite
         .prepare(
@@ -537,16 +540,19 @@ export class AiAssistantService {
       const res = await adapter.complete(
         {
           systemPrompt: buildLegalSystemPrompt(input.purpose),
-          userPrompt: fullUserPrompt,
+          userPrompt: isExternalCloudProvider(provider) ? input.userPrompt : fullUserPrompt,
           modelName: config.modelName,
           baseUrl: config.ollamaBaseUrl,
           apiKey,
+          signal,
         },
         this.fetchFn,
       );
+      signal?.throwIfAborted();
       completionText = res.text;
       modelUsed = res.modelUsed;
     } catch (err) {
+      signal?.throwIfAborted();
       const msg = err instanceof Error ? err.message : 'Falha ao consultar provedor de IA.';
       this.recordBlockedOrError(sqlite, {
         provider,
@@ -582,7 +588,7 @@ export class AiAssistantService {
         userId,
         input.purpose,
         input.userPrompt,
-        JSON.stringify(input.authorizedDocumentIds),
+        JSON.stringify(documentIds),
         JSON.stringify(citations),
         JSON.stringify(injectionAlerts),
         input.externalConsentConfirmed ? 1 : 0,

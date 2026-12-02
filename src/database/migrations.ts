@@ -960,6 +960,11 @@ export const PHASE1_MIGRATIONS: readonly MigrationDefinition[] = [
       CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications(user_id, created_at);
     `,
   },
+  {
+    version: '0011',
+    name: 'deadline_due_instant',
+    sql: 'ALTER TABLE deadlines ADD COLUMN due_instant TEXT;',
+  },
 ];
 
 export interface MigrationRunResult {
@@ -997,7 +1002,8 @@ export function runDatabaseMigrations(
     fs.mkdirSync(backupDir, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     preMigrationBackupPath = path.join(backupDir, `pre-migration-${stamp}.db`);
-    sqlite.pragma('wal_checkpoint(FULL)');
+    const checkpoint = sqlite.pragma('wal_checkpoint(FULL)') as Array<{ busy: number }>;
+    if (checkpoint[0]?.busy !== 0) throw new Error('Backup pré-migração bloqueado por outro acesso ao banco.');
     fs.copyFileSync(dbFilePath, preMigrationBackupPath);
   }
 

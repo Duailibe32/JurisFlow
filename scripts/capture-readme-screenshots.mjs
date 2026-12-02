@@ -4,7 +4,7 @@ import path from 'node:path';
 import { _electron as electron } from '@playwright/test';
 
 const electronExecutablePath = path.resolve('node_modules/electron/dist/electron.exe');
-const mainEntry = path.resolve('out/main/index.js');
+const mainEntry = path.resolve(JSON.parse(fs.readFileSync('package.json', 'utf8')).main);
 const outputDir = path.resolve('docs', 'images');
 
 async function main() {

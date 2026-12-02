@@ -1,4 +1,5 @@
 import PizZip from 'pizzip';
+import { inflateRawSync } from 'node:zlib';
 
 export interface ParsedTableResult {
   headers: string[];
@@ -198,6 +199,29 @@ function resolveWorksheetPath(zip: PizZip): string | null {
 const MAX_XLSX_XML_BYTES = 50 * 1024 * 1024;
 const MAX_XLSX_ROWS = 100_000;
 
+function readBoundedXml(entry: ReturnType<PizZip['file']> | object | null): string {
+  if (!entry) return '';
+  const data = (entry as { _data?: {
+    uncompressedSize: number;
+    compressionMethod: string;
+    getCompressedContent(): Uint8Array;
+  } })._data;
+  if (!data || !Number.isSafeInteger(data.uncompressedSize) || data.uncompressedSize < 0 ||
+      data.uncompressedSize > MAX_XLSX_XML_BYTES) {
+    throw new Error('A entrada XLSX excede o limite de descompressão.');
+  }
+  const raw = Buffer.from(data.getCompressedContent());
+  const method = data.compressionMethod;
+  if (method !== String.fromCharCode(0, 0) && method !== String.fromCharCode(8, 0)) {
+    throw new Error('Método de compactação XLSX não suportado.');
+  }
+  const bytes = method === String.fromCharCode(0, 0)
+    ? raw
+    : inflateRawSync(raw, { maxOutputLength: MAX_XLSX_XML_BYTES });
+  if (bytes.length !== data.uncompressedSize) throw new Error('Entrada XLSX inconsistente.');
+  return bytes.toString('utf8');
+}
+
 export function parseXlsxRows(buffer: Buffer): ParsedTableResult {
   const zip = new PizZip(buffer);
   const sheetPath = resolveWorksheetPath(zip);
@@ -205,16 +229,9 @@ export function parseXlsxRows(buffer: Buffer): ParsedTableResult {
     throw new Error('Planilha XLSX inválida: nenhuma aba encontrada.');
   }
 
-  const sharedStringsEntry = zip.file('xl/sharedStrings.xml');
-  const sharedStringsXml = sharedStringsEntry?.asText() ?? '';
-  if (Buffer.byteLength(sharedStringsXml, 'utf8') > MAX_XLSX_XML_BYTES) {
-    throw new Error('Planilha XLSX excede o limite de segurança de strings descomprimidas.');
-  }
+  const sharedStringsXml = readBoundedXml(zip.file('xl/sharedStrings.xml'));
   const sharedStrings = sharedStringsXml ? parseSharedStrings(sharedStringsXml) : [];
-  const sheetXml = zip.file(sheetPath)!.asText();
-  if (Buffer.byteLength(sheetXml, 'utf8') > MAX_XLSX_XML_BYTES) {
-    throw new Error('Planilha XLSX excede o limite de segurança de planilha descomprimida.');
-  }
+  const sheetXml = readBoundedXml(zip.file(sheetPath));
 
   const matrix: string[][] = [];
   const rowRegex = /<row\b[^>]*>([\s\S]*?)<\/row>/g;

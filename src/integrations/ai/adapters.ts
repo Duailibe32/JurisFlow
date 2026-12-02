@@ -9,6 +9,7 @@ export interface AiCompletionRequest {
   baseUrl?: string;
   apiKey?: string;
   timeoutMs?: number;
+  signal?: AbortSignal;
 }
 
 export interface AiCompletionResult {
@@ -17,6 +18,11 @@ export interface AiCompletionResult {
 }
 
 export type FetchLike = typeof fetch;
+
+function requestSignal(req: AiCompletionRequest): AbortSignal {
+  const timeout = AbortSignal.timeout(req.timeoutMs ?? 45_000);
+  return req.signal ? AbortSignal.any([timeout, req.signal]) : timeout;
+}
 
 export function isExternalCloudProvider(provider: AiProviderCode): boolean {
   return provider !== 'ollama';
@@ -68,7 +74,7 @@ export class OllamaAdapter implements AiProviderAdapter {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       redirect: 'error',
-      signal: AbortSignal.timeout(req.timeoutMs ?? 45_000),
+      signal: requestSignal(req),
       body: JSON.stringify({
         model: req.modelName,
         stream: false,
@@ -108,7 +114,7 @@ export class GeminiAdapter implements AiProviderAdapter {
         'Content-Type': 'application/json',
         'x-goog-api-key': req.apiKey,
       },
-      signal: AbortSignal.timeout(req.timeoutMs ?? 45_000),
+      signal: requestSignal(req),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: req.systemPrompt }] },
         contents: [{ role: 'user', parts: [{ text: req.userPrompt }] }],
@@ -146,7 +152,7 @@ export class OpenAiAdapter implements AiProviderAdapter {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${req.apiKey}`,
       },
-      signal: AbortSignal.timeout(req.timeoutMs ?? 45_000),
+      signal: requestSignal(req),
       body: JSON.stringify({
         model,
         temperature: 0.2,
@@ -187,7 +193,7 @@ export class AnthropicAdapter implements AiProviderAdapter {
         'x-api-key': req.apiKey,
         'anthropic-version': '2023-06-01',
       },
-      signal: AbortSignal.timeout(req.timeoutMs ?? 45_000),
+      signal: requestSignal(req),
       body: JSON.stringify({
         model,
         max_tokens: 2048,

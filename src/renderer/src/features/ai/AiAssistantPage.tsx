@@ -370,6 +370,7 @@ export function AiAssistantPage() {
       return;
     }
     setIsRunning(true);
+    setExternalConsentConfirmed(false);
     try {
       const result = await unwrapIpc(
         window.jurisflow.ai.runAnalysis({
@@ -581,8 +582,9 @@ export function AiAssistantPage() {
                       className="mt-0.5"
                     />
                     <span>
-                      Autorizo explicitamente enviar o prompt e os trechos selecionados acima para o
-                      provedor externo <strong>{config?.activeProvider}</strong>.
+                      Autorizo enviar somente o texto do campo Solicitação, junto das instruções do tipo
+                      de análise, ao provedor externo <strong>{config?.activeProvider}</strong>.
+                      Documentos, nomes e resumos do caso não são anexados automaticamente.
                     </span>
                   </label>
                 )}

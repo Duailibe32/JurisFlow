@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { CountingRegime } from '@core/deadlines/calculator';
+import { isCivilDate, type CountingRegime } from '@core/deadlines/calculator';
 
 export interface ParsedIntimationResult {
   cnjCandidates: string[];
@@ -41,8 +41,8 @@ export const holidayScopeSchema = z.enum([
 export const isoDateRegex = /^\d{4}-\d{2}-\d{2}$/;
 
 export const calculateDeadlinePreviewSchema = z.object({
-  initialEventDate: z.string().regex(isoDateRegex, 'Use data no formato YYYY-MM-DD.'),
-  initialEventTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  initialEventDate: z.string().refine(isCivilDate, 'Informe uma data válida no formato YYYY-MM-DD.'),
+  initialEventTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional(),
   countingRegime: countingRegimeSchema,
   amount: z.number().int().min(1).max(3650).default(15),
   unit: z.enum(['days', 'hours']).default('days'),
@@ -68,7 +68,11 @@ export const createDeadlineSchema = calculateDeadlinePreviewSchema.extend({
 
 export const confirmDeadlineSchema = z.object({
   deadlineId: z.string().min(1),
-  confirmedDueAt: z.string().min(10, 'Informe a data/hora confirmada.'),
+  confirmedDueAt: z.string().refine(
+    (value) => isCivilDate(value.slice(0, 10)) &&
+      (value.length === 10 || /^T(?:[01]\d|2[0-3]):[0-5]\d$/.test(value.slice(10))),
+    'Informe uma data e hora válidas.',
+  ),
   notes: z.string().max(2000).optional(),
 });
 

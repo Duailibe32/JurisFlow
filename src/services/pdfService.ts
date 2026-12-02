@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { pipeline } from 'node:stream/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -492,8 +494,7 @@ export class PdfService {
 
   /**
    * Tarja definitiva verificada:
-   * Reconstrói as páginas atingidas rasterizando o conteúdo textual + retângulos opacos em PNG via sharp
-   * e verifica via pdfjs-dist que zero texto extraível permanece nas páginas tarjadas.
+   * Rasteriza as páginas e verifica a cobertura opaca antes de criar um PDF somente de imagens.
    */
   public async applyVerifiedRedaction(
     pdfBuffer: Buffer,
@@ -516,95 +517,76 @@ export class PdfService {
     const workerFile = fs.existsSync(unpackedWorkerFile) ? unpackedWorkerFile : rawWorkerFile;
     pdfjsLib.GlobalWorkerOptions.workerSrc = pathToFileURL(workerFile).href;
 
-    const srcPdfLib = await PDFDocument.load(pdfBuffer);
-    const outPdf = await PDFDocument.create();
-
+    const output = await PDFDocument.create();
     const loadingTask = pdfjsLib.getDocument({
-      data: new Uint8Array(pdfBuffer),
-      useSystemFonts: true,
-      disableFontFace: true,
+      data: new Uint8Array(pdfBuffer), useSystemFonts: true, enableXfa: false,
     });
-    const jsPdf = await loadingTask.promise;
-
-    const targetPages = new Set(redactions.map((r) => r.page));
-
     try {
-      for (let pageNum = 1; pageNum <= srcPdfLib.getPageCount(); pageNum += 1) {
-        if (!targetPages.has(pageNum)) {
-          const [copied] = await outPdf.copyPages(srcPdfLib, [pageNum - 1]);
-          if (copied) outPdf.addPage(copied);
-          continue;
-        }
-
-        const jsPage = await jsPdf.getPage(pageNum);
-        const viewport = jsPage.getViewport({ scale: 2.0 });
-        const w = Math.max(400, Math.round(viewport.width));
-        const h = Math.max(600, Math.round(viewport.height));
-
-        const textContent = await jsPage.getTextContent();
-        const textElements: string[] = [];
-
-        for (const item of textContent.items) {
-          if (!('str' in item) || typeof item.str !== 'string' || !item.str.trim()) continue;
-          const tx = (item.transform[4] ?? 40) * 2.0;
-          const ty = h - (item.transform[5] ?? 40) * 2.0;
-          const fontSize = Math.max(12, Math.round(Math.abs(item.transform[0] ?? 10) * 2.0));
-          const escaped = item.str
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;');
-          textElements.push(
-            `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-family="Arial, sans-serif" font-size="${fontSize}" fill="#111111">${escaped}</text>`,
-          );
-        }
-
-        const pageRedactions = redactions.filter((r) => r.page === pageNum);
-        const rectElements = pageRedactions.map((r) => {
-          const rx = r.xRatio * w;
-          const ry = r.yRatio * h;
-          const rw = r.widthRatio * w;
-          const rh = r.heightRatio * h;
-          return `<rect x="${rx.toFixed(1)}" y="${ry.toFixed(1)}" width="${rw.toFixed(1)}" height="${rh.toFixed(1)}" fill="#000000" />`;
-        });
-
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">
-          <rect width="100%" height="100%" fill="#ffffff" />
-          ${textElements.join('\n')}
-          ${rectElements.join('\n')}
-        </svg>`;
-
-        const rasterPng = await sharp(Buffer.from(svg)).png().toBuffer();
-        const embeddedImg = await outPdf.embedPng(rasterPng);
-        const origSize = srcPdfLib.getPage(pageNum - 1).getSize();
-        const newPage = outPdf.addPage([origSize.width, origSize.height]);
-        newPage.drawImage(embeddedImg, {
-          x: 0,
-          y: 0,
-          width: origSize.width,
-          height: origSize.height,
-        });
+      const source = await loadingTask.promise;
+      if (source.numPages > 100 || !redactions.length || redactions.some((r) =>
+        !Number.isInteger(r.page) || r.page < 1 || r.page > source.numPages ||
+        ![r.xRatio, r.yRatio, r.widthRatio, r.heightRatio].every(Number.isFinite) ||
+        r.xRatio < 0 || r.yRatio < 0 || r.widthRatio <= 0 || r.heightRatio <= 0 ||
+        r.xRatio + r.widthRatio > 1 || r.yRatio + r.heightRatio > 1
+      )) {
+        throw new AppError('VALIDATION_ERROR', 'As regiões de tarja ou o tamanho do PDF são inválidos.');
       }
+      type Page = Awaited<ReturnType<typeof source.getPage>>;
+      type Surface = {
+        canvas: { toBuffer(mime: 'image/png'): Buffer };
+        context: NonNullable<Parameters<Page['render']>[0]['canvasContext']>;
+      };
+      const factory = source.canvasFactory as {
+        create(width: number, height: number): Surface;
+        destroy(surface: Surface): void;
+      };
+      let encodedBytes = 0;
+      for (let pageNum = 1; pageNum <= source.numPages; pageNum += 1) {
+        const page = await source.getPage(pageNum);
+        const viewport = page.getViewport({ scale: 2 });
+        const width = Math.ceil(viewport.width);
+        const height = Math.ceil(viewport.height);
+        if (width * height > 16_000_000) {
+          throw new AppError('VALIDATION_ERROR', 'Uma página excede o limite de rasterização.');
+        }
+        const surface = factory.create(width, height);
+        try {
+          const ctx = surface.context;
+          await page.render({ canvas: null, canvasContext: ctx, viewport, background: '#ffffff' }).promise;
+          for (const r of redactions.filter((region) => region.page === pageNum)) {
+            const x = Math.floor(r.xRatio * width);
+            const y = Math.floor(r.yRatio * height);
+            const w = Math.ceil((r.xRatio + r.widthRatio) * width) - x;
+            const h = Math.ceil((r.yRatio + r.heightRatio) * height) - y;
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(x, y, w, h);
+            if (ctx.getImageData(x, y, w, h).data.some((c: number, i: number) => c !== (i % 4 === 3 ? 255 : 0))) {
+              throw new AppError('SECURITY_ERROR', 'Não foi possível verificar a opacidade da tarja.');
+            }
+          }
+          const png = surface.canvas.toBuffer('image/png');
+          encodedBytes += png.length;
+          if (encodedBytes > 100 * 1024 * 1024) {
+            throw new AppError('VALIDATION_ERROR', 'O PDF rasterizado excede o limite de saída.');
+          }
+          const image = await output.embedPng(png);
+          const outputPage = output.addPage([viewport.width / 2, viewport.height / 2]);
+          outputPage.drawImage(image, { x: 0, y: 0, width: viewport.width / 2, height: viewport.height / 2 });
+        } finally {
+          factory.destroy(surface);
+          page.cleanup();
+        }
+      }
+      const buffer = Buffer.from(await output.save());
+      const verification = await extractPdfTextPages(buffer);
+      if (verification.pageCount !== source.numPages || verification.pages.some((page) => page.text.trim())) {
+        throw new AppError('SECURITY_ERROR', 'O PDF derivado falhou na verificação após a tarja.');
+      }
+      return { buffer, verifiedTextRemoved: true, preservesSignature: !hasSig };
     } finally {
       await loadingTask.destroy();
     }
 
-    const outBuffer = Buffer.from(await outPdf.save());
-
-    // Verificação pós-tarja: confirmar que zero texto extraível permanece nas páginas tarjadas
-    const verification = await extractPdfTextPages(outBuffer);
-    let residualTextFound = false;
-    for (const pNum of targetPages) {
-      const pageInfo = verification.pages.find((p) => p.page === pNum);
-      if (pageInfo && pageInfo.text.trim().length > 0) {
-        residualTextFound = true;
-      }
-    }
-
-    return {
-      buffer: outBuffer,
-      verifiedTextRemoved: !residualTextFound,
-      preservesSignature: !hasSig,
-    };
   }
 
   public async createZipPackage(
@@ -612,25 +594,21 @@ export class PdfService {
     outputZipPath: string,
   ): Promise<string> {
     fs.mkdirSync(path.dirname(outputZipPath), { recursive: true });
-    const tmpZipPath = `${outputZipPath}.${process.pid}.tmp`;
-
-    await new Promise<void>((resolve, reject) => {
-      const output = fs.createWriteStream(tmpZipPath);
-      const zipfile = new yazl.ZipFile();
-
-      output.on('close', () => resolve());
-      output.on('error', (err) => reject(err));
-      zipfile.outputStream.on('error', (err) => reject(err));
-
-      zipfile.outputStream.pipe(output);
-      for (const entry of entries) {
-        const normalized = entry.archivePath.replace(/\\/g, '/').replace(/^\/+/, '');
-        zipfile.addBuffer(entry.buffer, normalized);
-      }
+    const tmpZipPath = outputZipPath + '.' + randomUUID() + '.tmp';
+    const zipfile = new yazl.ZipFile();
+    for (const entry of entries) {
+      const normalized = entry.archivePath.replace(/\\/g, '/').replace(/^\/+/, '');
+      zipfile.addBuffer(entry.buffer, normalized);
+    }
+    try {
+      const writing = pipeline(zipfile.outputStream, fs.createWriteStream(tmpZipPath, { flags: 'wx' }));
       zipfile.end();
-    });
+      await writing;
+      fs.linkSync(tmpZipPath, outputZipPath);
+    } finally {
+      fs.rmSync(tmpZipPath, { force: true });
+    }
 
-    fs.renameSync(tmpZipPath, outputZipPath);
     return outputZipPath;
   }
 

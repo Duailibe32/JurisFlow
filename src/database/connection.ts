@@ -60,6 +60,9 @@ export function openEncryptedDatabase(
   try {
     const hexKey = dek.toString('hex');
     sqlite.pragma("cipher='sqlcipher'");
+    if (sqlite.pragma('cipher', { simple: true }) !== 'sqlcipher') {
+      throw new AppError('SECURITY_ERROR', 'SQLCipher indisponível nesta instalação.');
+    }
     sqlite.pragma(`key="x'${hexKey}'"`);
     sqlite.pragma('cipher_memory_security = ON');
     sqlite.pragma('foreign_keys = ON');

@@ -64,7 +64,7 @@ export class NotificationService {
     options: {
       now?: Date;
       isStartupRecovery?: boolean;
-      dispatchNativeToast?: (n: NotificationItemDto) => void;
+      dispatchNativeToast?: (n: NotificationItemDto) => unknown;
     } = {},
   ): NotificationItemDto[] {
     const prefs = this.getPreferences(sqlite);
@@ -78,13 +78,18 @@ export class NotificationService {
         `SELECT id, target_type, target_id, offset_rule, scheduled_for, snoozed_until, last_triggered_at
          FROM reminders
          WHERE is_active = 1
+           AND COALESCE(
+             (SELECT responsible_user_id FROM deadlines WHERE reminders.target_type = 'deadline' AND id = reminders.target_id),
+             (SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id
+              WHERE r.code = 'admin' AND u.is_active = 1 AND u.deleted_at IS NULL ORDER BY u.created_at, u.rowid LIMIT 1)
+           ) = ?
            AND COALESCE(snoozed_until, scheduled_for) <= ?
            AND (
              last_triggered_at IS NULL
              OR (snoozed_until IS NOT NULL AND last_triggered_at < snoozed_until)
            )`,
       )
-      .all(nowIso) as Array<{
+      .all(userId, nowIso) as Array<{
       id: string;
       target_type: string;
       target_id: string;
@@ -116,7 +121,7 @@ export class NotificationService {
           nowDate.getTime() - scheduledMs > 5 * 60_000;
 
         const notifId = crypto.randomUUID();
-        const channel = prefs.windowsToastEnabled ? 'windows_toast' : 'in_app';
+        const channel = 'in_app';
 
         sqlite
           .prepare(
@@ -166,7 +171,14 @@ export class NotificationService {
 
     if (prefs.windowsToastEnabled && options.dispatchNativeToast) {
       for (const dto of created) {
-        options.dispatchNativeToast(dto);
+        try {
+          if (options.dispatchNativeToast(dto) === true) {
+            sqlite.prepare("UPDATE notifications SET delivery_channel = 'windows_toast' WHERE id = ?").run(dto.id);
+            dto.deliveryChannel = 'windows_toast';
+          }
+        } catch {
+          // A notificação já foi persistida e continua disponível na caixa de entrada.
+        }
       }
     }
 

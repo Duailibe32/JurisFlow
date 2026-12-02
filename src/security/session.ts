@@ -11,6 +11,7 @@ export interface ActiveSessionUser {
 export class SessionManager {
   private user: ActiveSessionUser | null = null;
   private dek: Buffer | null = null;
+  private operations = new AbortController();
   private inactivityMinutes = 15;
   private timer: NodeJS.Timeout | null = null;
   private onAutoLock?: () => void;
@@ -20,6 +21,8 @@ export class SessionManager {
   }
 
   public startSession(user: ActiveSessionUser, dek: Buffer, inactivityMinutes: number): void {
+    this.operations.abort();
+    this.operations = new AbortController();
     this.clearKeyMaterial();
     this.user = user;
     this.dek = Buffer.from(dek);
@@ -58,6 +61,10 @@ export class SessionManager {
     }
   }
 
+  public getOperationSignal(): AbortSignal {
+    return this.operations.signal;
+  }
+
   public touch(): void {
     if (this.isUnlocked()) {
       this.resetInactivityTimer();
@@ -65,6 +72,7 @@ export class SessionManager {
   }
 
   public lock(): void {
+    this.operations.abort();
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = null;

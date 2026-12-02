@@ -7,7 +7,7 @@ const electronExecutablePath = path.resolve('node_modules/electron/dist/electron
 
 test('E2E Electron: onboarding, segurança IPC, cadastro de Antônio Duailibe, backup e persistência após fechar/reabrir', async () => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'jurisflow-e2e-'));
-  const mainEntry = path.resolve('out/main/index.js');
+  const mainEntry = path.resolve(JSON.parse(fs.readFileSync('package.json', 'utf8')).main);
 
   try {
     // 1. Primeira abertura: Onboarding Wizard -> Cadastro -> Backup

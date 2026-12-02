@@ -43,6 +43,7 @@ export const financialEntryCreateSchema = z.object({
 
 export const recordPaymentSchema = z
   .object({
+    requestId: z.uuid().optional(),
     installmentId: z.string().min(1).optional(),
     financialEntryId: z.string().min(1).optional(),
     amountCents: z.number().int().positive('Valor pago deve ser maior que zero.'),
@@ -51,8 +52,8 @@ export const recordPaymentSchema = z
     notes: z.string().trim().max(1000).optional().default(''),
     exportReceiptPath: z.string().trim().min(1).optional(),
   })
-  .refine((v) => Boolean(v.installmentId || v.financialEntryId), {
-    message: 'Informe a parcela ou o lançamento financeiro a quitar.',
+  .refine((v) => Boolean(v.installmentId) !== Boolean(v.financialEntryId), {
+    message: 'Informe exatamente uma parcela ou um lançamento financeiro a quitar.',
   });
 
 export const financeExportSchema = z.object({

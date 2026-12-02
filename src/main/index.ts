@@ -16,6 +16,7 @@ import { SessionManager } from '@security/session';
 import type { DatabaseConnection } from '@database/connection';
 import { BootstrapConfigStore } from '@services/bootstrapConfig';
 import { AuditService } from '@services/auditService';
+import { hasPermission } from '@security/rbac';
 import { AuthService } from '@services/authService';
 import { OfficeService } from '@services/officeService';
 import { VaultService } from '@services/vaultService';
@@ -198,15 +199,16 @@ function createServices() {
       : notif.title.includes('Audiência')
         ? 'hearings'
         : 'deadlines';
-    trayManager.showNativeToast({
-      title: notif.title,
-      body: notif.body,
+    const requested = trayManager.showNativeToast({
+      title: 'JurisFlow',
+      body: 'Você tem um novo aviso. Abra o aplicativo para consultar.',
       severity: notif.severity,
       targetModule,
     });
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(IPC_CHANNELS.NOTIFICATIONS_EVENT_NEW, notif);
     }
+    return requested;
   };
 
   const syncNotificationsCycle = (isStartupRecovery: boolean) => {
@@ -216,10 +218,12 @@ function createServices() {
     deadlinesService.refreshOverdueStatuses(conn.sqlite);
     const prefs = notificationService.getPreferences(conn.sqlite);
     trayManager.setMinimizeToTray(prefs.minimizeToTray);
-    notificationService.processDueReminders(conn.sqlite, user.id, {
-      isStartupRecovery,
-      dispatchNativeToast,
-    });
+    if (hasPermission(user.roleCode, 'deadlines:read')) {
+      notificationService.processDueReminders(conn.sqlite, user.id, {
+        isStartupRecovery,
+        dispatchNativeToast,
+      });
+    }
 
     const cfg = configStore.getConfig();
     const dek = sessionManager.getDekCopy();
@@ -293,6 +297,7 @@ function createServices() {
       }
       diagnosticLogger.info('session.unlocked', { userId: sessionManager.getUser()?.id ?? null });
       if (activeDbConnection) {
+        triageService.recoverInterruptedBatches(activeDbConnection.sqlite);
         searchService.rebuildIndex(activeDbConnection.sqlite);
       }
       syncNotificationsCycle(true);
@@ -413,9 +418,22 @@ function createSplashWindow(): BrowserWindow {
   return splash;
 }
 
+const rendererHtmlPath = path.join(__dirname, '../renderer/index.html');
+const rendererFileUrl = pathToFileURL(rendererHtmlPath).href;
+const devRendererUrl = !app.isPackaged ? process.env['ELECTRON_RENDERER_URL'] : undefined;
+
+function isTrustedRendererUrl(rawUrl: string): boolean {
+  try {
+    const url = new URL(rawUrl);
+    if (devRendererUrl) return url.origin === new URL(devRendererUrl).origin;
+    url.hash = '';
+    return url.href === rendererFileUrl;
+  } catch {
+    return false;
+  }
+}
+
 function createMainWindow(): BrowserWindow {
-  const rendererHtmlPath = path.join(__dirname, '../renderer/index.html');
-  const rendererFileUrl = pathToFileURL(rendererHtmlPath).href;
 
   const win = new BrowserWindow({
     width: 1360,
@@ -460,32 +478,20 @@ function createMainWindow(): BrowserWindow {
     event.preventDefault();
   });
   win.webContents.on('will-navigate', (event, targetUrl) => {
-    const devServerUrl = process.env['ELECTRON_RENDERER_URL'];
-    let allowed: boolean;
-    try {
-      if (devServerUrl) {
-        allowed = new URL(targetUrl).origin === new URL(devServerUrl).origin;
-      } else {
-        const parsedTarget = new URL(targetUrl);
-        const parsedRenderer = new URL(rendererFileUrl);
-        allowed =
-          parsedTarget.protocol === 'file:' &&
-          parsedTarget.pathname.toLowerCase() === parsedRenderer.pathname.toLowerCase();
-      }
-    } catch {
-      allowed = false;
-    }
-    if (!allowed) {
-      diagnosticLogger.warn('electron.navigation_blocked', { targetUrl });
+    if (!isTrustedRendererUrl(targetUrl)) {
+      diagnosticLogger.warn('electron.navigation_blocked');
       event.preventDefault();
     }
+  });
+  win.webContents.on('will-redirect', (event, targetUrl) => {
+    if (!isTrustedRendererUrl(targetUrl)) event.preventDefault();
   });
   win.webContents.on('unresponsive', () => {
     diagnosticLogger.warn('renderer.unresponsive', {});
   });
 
-  if (process.env['ELECTRON_RENDERER_URL']) {
-    void win.loadURL(process.env['ELECTRON_RENDERER_URL']);
+  if (devRendererUrl) {
+    void win.loadURL(devRendererUrl);
   } else {
     void win.loadFile(rendererHtmlPath);
   }
@@ -500,7 +506,7 @@ function applySecurityPolicies(): void {
   electronSession.defaultSession.setPermissionCheckHandler(() => false);
 
   electronSession.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-    const isDev = Boolean(process.env['ELECTRON_RENDERER_URL']);
+    const isDev = Boolean(devRendererUrl);
     const csp = isDev
       ? "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws://localhost:* http://localhost:*; object-src 'none'; base-uri 'none';"
       : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self';";
@@ -516,15 +522,13 @@ function applySecurityPolicies(): void {
 
 process.on('uncaughtException', (err) => {
   diagnosticLogger.fatal('process.uncaughtException', {
-    message: err.message,
-    name: err.name,
+    name: err instanceof TypeError ? 'TypeError' : 'Error',
   });
   sessionManager.lock();
 });
 
 process.on('unhandledRejection', (reason) => {
-  const msg = reason instanceof Error ? reason.message : String(reason);
-  diagnosticLogger.error('process.unhandledRejection', { message: msg });
+  diagnosticLogger.error('process.unhandledRejection', { kind: reason instanceof Error ? 'error' : 'other' });
 });
 
 app.on('render-process-gone', (_event, _webContents, details) => {
@@ -823,6 +827,7 @@ if (!gotSingleInstanceLock) {
         },
       },
       () => mainWindow,
+      isTrustedRendererUrl,
     );
 
     const isTestRun =

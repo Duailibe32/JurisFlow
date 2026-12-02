@@ -14,7 +14,7 @@ import {
 import { buildXlsxBuffer } from '@core/spreadsheets/xlsxLite';
 import { formatCpfOrCnpj } from '@core/validators';
 import { sha256Hex } from '@security/crypto';
-import { sanitizeWindowsFilename } from '@security/pathGuard';
+import { assertSafeExportPath, publishNewFile, sanitizeWindowsFilename } from '@security/pathGuard';
 import type {
   AreaProfitabilityDto,
   FeeContractDto,
@@ -377,11 +377,11 @@ export class FinanceService {
     const res = sqlite
       .prepare(
         `UPDATE financial_entries SET status = 'canceled', updated_at = ?
-         WHERE id = ? AND deleted_at IS NULL`,
+         WHERE id = ? AND deleted_at IS NULL AND status IN ('pending', 'overdue')`,
       )
       .run(now, entryId);
     if (res.changes === 0) {
-      throw new AppError('NOT_FOUND', 'Lançamento financeiro não encontrado.');
+      throw new AppError('CONFLICT', 'Somente lançamentos em aberto podem ser cancelados.');
     }
     this.audit.append(sqlite, {
       userId,
@@ -462,6 +462,7 @@ export class FinanceService {
     dek: Buffer,
     userId: string,
     input: {
+      requestId?: string;
       installmentId?: string;
       financialEntryId?: string;
       amountCents: number;
@@ -471,6 +472,18 @@ export class FinanceService {
       exportReceiptPath?: string;
     },
   ): Promise<PaymentDto> {
+    if (Boolean(input.installmentId) === Boolean(input.financialEntryId)) {
+      throw new AppError('VALIDATION_ERROR', 'Selecione exatamente um alvo para o pagamento.');
+    }
+    if (input.requestId && sqlite.prepare('SELECT 1 FROM payments WHERE id = ?').get(input.requestId)) {
+      const previous = this.listPayments(sqlite).find((payment) => payment.id === input.requestId)!;
+      if (previous.installmentId !== (input.installmentId ?? null) ||
+          previous.financialEntryId !== (input.financialEntryId ?? null) ||
+          previous.amountCents !== input.amountCents || previous.paymentMethod !== input.paymentMethod) {
+        throw new AppError('CONFLICT', 'A identificação já está vinculada a outro pagamento.');
+      }
+      return previous;
+    }
     const paidAt = (input.paidAt ?? new Date().toISOString().slice(0, 10)).slice(0, 10);
     const now = new Date().toISOString();
 
@@ -559,6 +572,9 @@ export class FinanceService {
         throw new AppError('CONFLICT', 'Este lançamento já foi quitado ou cancelado.');
       }
 
+      if (input.amountCents !== entry.amount_cents) {
+        throw new AppError('VALIDATION_ERROR', 'A baixa avulsa exige o valor integral do lançamento.');
+      }
       clientId = entry.client_id;
       clientName = entry.client_name ?? 'Cliente não vinculado';
       clientCpf = entry.cpf_cnpj_normalized ? formatCpfOrCnpj(entry.cpf_cnpj_normalized) : '';
@@ -625,13 +641,33 @@ export class FinanceService {
       notes: (input.notes ?? '').trim(),
     });
 
-    const paymentId = crypto.randomUUID();
+    if (input.exportReceiptPath) {
+      const target = assertSafeExportPath(input.exportReceiptPath, [vaultRootPath]);
+      if (fs.existsSync(target)) throw new AppError('CONFLICT', 'Escolha um novo arquivo para exportar o recibo.');
+    }
+
+    const paymentId = input.requestId ?? crypto.randomUUID();
     const documentId = crypto.randomUUID();
     const sha256 = sha256Hex(receiptPdf);
     const filename = sanitizeWindowsFilename(`${receiptNumber}_${clientName}.pdf`);
-    const relPath = this.vault.storeOriginal(vaultRootPath, dek, receiptPdf, documentId, sha256);
-
     const tx = sqlite.transaction(() => {
+      if (sqlite.prepare('SELECT 1 FROM payments WHERE receipt_number = ?').get(receiptNumber)) {
+        throw new AppError('CONFLICT', 'Outro pagamento reservou este número. Confira os pagamentos antes de tentar novamente.');
+      }
+      if (input.installmentId) {
+        const current = sqlite.prepare('SELECT amount_cents, paid_cents, status FROM installments WHERE id = ?')
+          .get(input.installmentId) as { amount_cents: number; paid_cents: number; status: string } | undefined;
+        if (!current || current.status === 'canceled' || current.amount_cents - current.paid_cents < input.amountCents) {
+          throw new AppError('CONFLICT', 'O saldo ou estado da parcela mudou. Recarregue a tela.');
+        }
+      } else {
+        const current = sqlite.prepare('SELECT amount_cents, status FROM financial_entries WHERE id = ? AND deleted_at IS NULL')
+          .get(input.financialEntryId) as { amount_cents: number; status: string } | undefined;
+        if (!current || !['pending', 'overdue'].includes(current.status) || current.amount_cents !== input.amountCents) {
+          throw new AppError('CONFLICT', 'O lançamento mudou. Recarregue a tela.');
+        }
+      }
+      const relPath = this.vault.storeOriginal(vaultRootPath, dek, receiptPdf, documentId, sha256);
       sqlite
         .prepare(
           `INSERT INTO documents (
@@ -742,14 +778,10 @@ export class FinanceService {
       });
     });
 
-    tx();
+    tx.immediate();
 
     if (input.exportReceiptPath) {
-      const target = path.resolve(input.exportReceiptPath);
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
-      fs.writeFileSync(tmp, receiptPdf);
-      fs.renameSync(tmp, target);
+      publishNewFile(input.exportReceiptPath, receiptPdf, [vaultRootPath]);
     }
 
     return {
@@ -830,23 +862,20 @@ export class FinanceService {
   ): string {
     const row = sqlite
       .prepare(
-        `SELECT p.receipt_number, d.vault_original_relpath
+        `SELECT p.receipt_number, d.vault_original_relpath, d.sha256
          FROM payments p
          JOIN documents d ON d.id = p.receipt_document_id
          WHERE p.id = ?`,
       )
-      .get(paymentId) as { receipt_number: string; vault_original_relpath: string } | undefined;
+      .get(paymentId) as { receipt_number: string; vault_original_relpath: string; sha256: string } | undefined;
 
     if (!row) {
       throw new AppError('NOT_FOUND', 'Recibo PDF não encontrado para este pagamento.');
     }
 
-    const pdfBuf = this.vault.readDecrypted(vaultRootPath, dek, row.vault_original_relpath);
-    const resolved = path.resolve(targetPath);
-    fs.mkdirSync(path.dirname(resolved), { recursive: true });
-    const tmp = `${resolved}.${process.pid}.${Date.now()}.tmp`;
-    fs.writeFileSync(tmp, pdfBuf);
-    fs.renameSync(tmp, resolved);
+    const pdfBuf = this.vault.readDecrypted(vaultRootPath, dek, row.vault_original_relpath, row.sha256);
+    const resolved = assertSafeExportPath(targetPath, [vaultRootPath]);
+    publishNewFile(resolved, pdfBuf, [vaultRootPath]);
 
     this.audit.append(sqlite, {
       userId,
@@ -864,6 +893,10 @@ export class FinanceService {
    * `office` (escritório) e `client_funds` (valores de clientes).
    */
   public getSummary(sqlite: Database.Database): FinanceSummaryDto {
+    return FinanceService.getSummary(sqlite);
+  }
+
+  public static getSummary(sqlite: Database.Database): FinanceSummaryDto {
     const todayIso = new Date().toISOString().slice(0, 10);
     const monthPrefix = todayIso.slice(0, 7);
 

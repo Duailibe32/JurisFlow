@@ -148,6 +148,7 @@ describe('Integração DataJud CNJ: Opt-in, Deduplicação, Preservação e Suge
                         nome: 'Publicação de Despacho de Citação',
                         dataHora: '2026-11-28T09:00:00Z',
                       },
+                      { codigo: 11009, nome: 'Citação sem data na resposta' },
                     ],
                   },
                 },
@@ -180,6 +181,7 @@ describe('Integração DataJud CNJ: Opt-in, Deduplicação, Preservação e Suge
       expect(sync1.tribunalCode).toBe('TJSP');
       expect(sync1.importedCount).toBe(2);
       expect(sync1.deadlineSuggestionsCount).toBe(1);
+      expect(sync1.message).toContain('Movimentações sem data válida ignoradas: 1');
       expect(sync1.skippedDuplicatesCount).toBe(0);
       expect(sync1.process.courtOrOrgan).toBe('TJSP (Cadastro Manual)');
       expect(sync1.process.legalClass).toBe('Procedimento Comum Cível');

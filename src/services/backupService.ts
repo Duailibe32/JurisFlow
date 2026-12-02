@@ -26,12 +26,17 @@ import type { AuditService } from './auditService';
 import { atomicWriteJson, type VaultEnvelopeFile } from './bootstrapConfig';
 
 const MAGIC = Buffer.from('JFBK0001', 'ascii');
+const MAGIC_V2 = Buffer.from('JFBK0002', 'ascii');
 const MAX_BACKUP_FILE_BYTES = 1024 * 1024 * 1024; // 1 GB container cap
 const MAX_GUNZIP_BYTES = 512 * 1024 * 1024; // 512 MB proteção anti gzip-bomb
 export const BACKUP_SCHEDULE_SETTINGS_KEY = 'backup_schedule_config';
 const AUTO_BACKUP_PREFIX = 'jurisflow-auto-';
 
-export function pruneScheduledBackups(targetDir: string, keepLastN: number): string[] {
+function scheduledPrefix(envelope: VaultEnvelopeFile): string {
+  return AUTO_BACKUP_PREFIX + sha256Hex(envelope.userId).slice(0, 20) + '-';
+}
+
+export function pruneScheduledBackups(targetDir: string, keepLastN: number, prefix = AUTO_BACKUP_PREFIX): string[] {
   if (!fs.existsSync(targetDir)) {
     return [];
   }
@@ -41,7 +46,7 @@ export function pruneScheduledBackups(targetDir: string, keepLastN: number): str
     .filter(
       (entry) =>
         entry.isFile() &&
-        entry.name.startsWith(AUTO_BACKUP_PREFIX) &&
+        entry.name.startsWith(prefix) &&
         entry.name.endsWith('.jfbackup'),
     )
     .map((entry) => {
@@ -96,7 +101,7 @@ export function isScheduledBackupDue(
 }
 
 interface BackupOuterHeader {
-  formatVersion: 1;
+  formatVersion: 1 | 2;
   appVersion: string;
   createdAt: string;
   backupKind: string;
@@ -104,7 +109,7 @@ interface BackupOuterHeader {
   fileCount: number;
   totalPlainBytes: number;
   manifestSha256: string;
-  envelope: VaultEnvelopeFile;
+  envelope: Pick<VaultEnvelopeFile, 'wrappedDek' | 'recoveryWrappedDek'>;
 }
 
 interface BackupPayloadManifestEntry {
@@ -121,6 +126,8 @@ interface BackupPayload {
     entries: BackupPayloadManifestEntry[];
   };
   filesBase64: Record<string, string>;
+  envelope?: VaultEnvelopeFile;
+  headerSha256?: string;
 }
 
 function collectFilesRel(rootDir: string, subDirRel: string): Array<{ relPath: string; absPath: string }> {
@@ -150,6 +157,35 @@ function isSafeRelativeArchivePath(relPath: string): boolean {
   return parts.every((p) => p !== '' && p !== '.' && p !== '..');
 }
 
+function verifyVaultDocuments(sqlite: Database.Database, dek: Buffer, read: (relativePath: string) => Buffer): void {
+  const references: Array<{ relpath: string; sha256: string }> = [];
+  if (sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'documents'").get()) {
+    references.push(...sqlite.prepare('SELECT vault_original_relpath AS relpath, sha256 FROM documents')
+      .all() as typeof references);
+  }
+  if (sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'document_versions'").get()) {
+    references.push(...sqlite.prepare('SELECT vault_relpath AS relpath, sha256 FROM document_versions')
+      .all() as typeof references);
+  }
+  const verified = new Map<string, string>();
+  for (const record of references) {
+    const relative = record.relpath.replace(/\\/g, '/');
+    let hash = verified.get(relative);
+    if (!hash) {
+      const bytes = decryptBuffer(read(relative), dek);
+      try {
+        hash = sha256Hex(bytes);
+        verified.set(relative, hash);
+      } finally {
+        bytes.fill(0);
+      }
+    }
+    if (hash !== record.sha256) {
+      throw new AppError('SECURITY_ERROR', 'O acervo não corresponde aos hashes do banco.');
+    }
+  }
+}
+
 function parseContainer(backupFilePath: string): {
   header: BackupOuterHeader;
   encryptedPayload: Buffer;
@@ -168,8 +204,9 @@ function parseContainer(backupFilePath: string): {
   if (raw.length < MAGIC.length + 4) {
     throw new AppError('VALIDATION_ERROR', 'Arquivo de backup inválido ou truncado.');
   }
-  if (!raw.subarray(0, MAGIC.length).equals(MAGIC)) {
-    throw new AppError('VALIDATION_ERROR', 'Formato inválido: assinatura JFBK0001 ausente.');
+  const magic = raw.subarray(0, MAGIC.length);
+  if (!magic.equals(MAGIC) && !magic.equals(MAGIC_V2)) {
+    throw new AppError('VALIDATION_ERROR', 'Formato de backup não reconhecido.');
   }
   const headerLen = raw.readUInt32BE(MAGIC.length);
   const headerStart = MAGIC.length + 4;
@@ -181,6 +218,7 @@ function parseContainer(backupFilePath: string): {
   let header: BackupOuterHeader;
   try {
     header = JSON.parse(raw.subarray(headerStart, headerEnd).toString('utf8')) as BackupOuterHeader;
+    if (header.formatVersion !== (magic.equals(MAGIC_V2) ? 2 : 1)) throw new Error('Versão incompatível.');
   } catch {
     throw new AppError('VALIDATION_ERROR', 'Metadados do backup ilegíveis.');
   }
@@ -250,7 +288,10 @@ export class BackupService {
     const createdAt = new Date().toISOString();
 
     // Garante snapshot consistente do banco SQLCipher antes de copiar
-    sqlite.pragma('wal_checkpoint(TRUNCATE)');
+    const checkpoint = sqlite.pragma('wal_checkpoint(TRUNCATE)') as Array<{ busy: number }>;
+    if (checkpoint[0]?.busy !== 0) {
+      throw new AppError('CONFLICT', 'Não foi possível concluir o checkpoint para o backup.');
+    }
 
     const dbPath = path.join(params.vaultRootPath, 'db', 'jurisflow.db');
     if (!fs.existsSync(dbPath)) {
@@ -271,6 +312,9 @@ export class BackupService {
       assertPathInsideRoot(params.vaultRootPath, item.absPath);
       const buf = fs.readFileSync(item.absPath);
       totalPlainBytes += buf.length;
+      if (totalPlainBytes > Math.floor(MAX_GUNZIP_BYTES * 0.74)) {
+        throw new AppError('VALIDATION_ERROR', 'O cofre excede a capacidade deste formato de backup.');
+      }
       entries.push({
         relPath: item.relPath,
         byteSize: buf.length,
@@ -278,6 +322,12 @@ export class BackupService {
       });
       filesBase64[item.relPath] = buf.toString('base64');
     }
+
+    verifyVaultDocuments(sqlite, dek, (relative) => {
+      const encoded = filesBase64[relative];
+      if (!encoded) throw new AppError('SECURITY_ERROR', 'O backup não contém todos os arquivos do cofre.');
+      return Buffer.from(encoded, 'base64');
+    });
 
     const schemaRow = sqlite
       .prepare('SELECT version FROM _jurisflow_migrations ORDER BY version DESC LIMIT 1')
@@ -297,9 +347,6 @@ export class BackupService {
       filesBase64,
     };
 
-    const compressed = zlib.gzipSync(Buffer.from(JSON.stringify(payload), 'utf8'), { level: 6 });
-    const encryptedPayload = encryptBuffer(compressed, dek);
-
     // Jamais exportar blob DPAPI específico do perfil do Windows de origem
     const exportEnvelope: VaultEnvelopeFile = {
       ...params.envelope,
@@ -307,7 +354,7 @@ export class BackupService {
     };
 
     const outerHeader: BackupOuterHeader = {
-      formatVersion: 1,
+      formatVersion: 2,
       appVersion: params.appVersion,
       createdAt,
       backupKind: kind,
@@ -315,18 +362,29 @@ export class BackupService {
       fileCount: entries.length,
       totalPlainBytes,
       manifestSha256,
-      envelope: exportEnvelope,
+      envelope: {
+        wrappedDek: exportEnvelope.wrappedDek,
+        recoveryWrappedDek: exportEnvelope.recoveryWrappedDek,
+      },
     };
 
     const headerBuf = Buffer.from(JSON.stringify(outerHeader), 'utf8');
+    payload.envelope = exportEnvelope;
+    payload.headerSha256 = sha256Hex(headerBuf);
+    const plainPayload = Buffer.from(JSON.stringify(payload), 'utf8');
+    if (plainPayload.length > MAX_GUNZIP_BYTES) {
+      throw new AppError('VALIDATION_ERROR', 'O backup excede o limite de restauração.');
+    }
+    const encryptedPayload = encryptBuffer(zlib.gzipSync(plainPayload, { level: 6 }), dek);
+    plainPayload.fill(0);
     const headerLenBuf = Buffer.allocUnsafe(4);
     headerLenBuf.writeUInt32BE(headerBuf.length, 0);
 
-    const finalBuffer = Buffer.concat([MAGIC, headerLenBuf, headerBuf, encryptedPayload]);
+    const finalBuffer = Buffer.concat([MAGIC_V2, headerLenBuf, headerBuf, encryptedPayload]);
 
     fs.mkdirSync(params.targetDir, { recursive: true });
     const stamp = createdAt.replace(/[:.]/g, '-');
-    const prefix = kind === 'scheduled' ? AUTO_BACKUP_PREFIX : 'jurisflow-backup-';
+    const prefix = kind === 'scheduled' ? scheduledPrefix(params.envelope) : 'jurisflow-backup-';
     let destPath = path.join(params.targetDir, `${prefix}${stamp}.jfbackup`);
     if (fs.existsSync(destPath)) {
       destPath = path.join(
@@ -334,9 +392,18 @@ export class BackupService {
         `${prefix}${stamp}-${crypto.randomUUID().slice(0, 6)}.jfbackup`,
       );
     }
-    const tmpPath = `${destPath}.${process.pid}.tmp`;
-    fs.writeFileSync(tmpPath, finalBuffer);
-    fs.renameSync(tmpPath, destPath);
+    if (finalBuffer.length > MAX_BACKUP_FILE_BYTES) {
+      throw new AppError('VALIDATION_ERROR', 'O backup excede o limite de restauração.');
+    }
+    const tmpPath = destPath + '.' + crypto.randomUUID() + '.tmp';
+    try {
+      fs.writeFileSync(tmpPath, finalBuffer, { flag: 'wx' });
+      const checked = this.validateBackupDryRun({ backupFilePath: tmpPath, currentDek: dek });
+      if (!checked.valid) throw new AppError('SECURITY_ERROR', 'A cópia de backup falhou na releitura.');
+      fs.linkSync(tmpPath, destPath);
+    } finally {
+      fs.rmSync(tmpPath, { force: true });
+    }
 
     const id = crypto.randomUUID();
     const recordTx = sqlite.transaction(() => {
@@ -423,6 +490,11 @@ export class BackupService {
       const compressed = decryptBuffer(encryptedPayload, resolvedDek);
       const decompressed = zlib.gunzipSync(compressed, { maxOutputLength: MAX_GUNZIP_BYTES });
       const payload = JSON.parse(decompressed.toString('utf8')) as BackupPayload;
+
+      if (header.formatVersion === 2 && (!payload.envelope ||
+          payload.headerSha256 !== sha256Hex(JSON.stringify(header)))) {
+        throw new AppError('SECURITY_ERROR', 'A autenticação do cabeçalho de backup falhou.');
+      }
 
       const recomputedManifestSha = sha256Hex(JSON.stringify(payload.manifest));
       if (recomputedManifestSha !== header.manifestSha256) {
@@ -534,10 +606,12 @@ export class BackupService {
     masterPassword?: string;
     recoveryKey?: string;
     allowNonEmptyTarget?: boolean;
+    recoveryBackupRoot?: string;
   }): BackupRestoreResultDto {
     const verified = this.parseAndVerifyPayload(params);
     const { header, payload, dek, shouldZeroDek, errors } = verified;
 
+    let staging: string | null = null;
     try {
       if (errors.length > 0) {
         throw new AppError(
@@ -548,35 +622,33 @@ export class BackupService {
 
       const targetRoot = path.resolve(params.targetVaultRootPath);
       if (fs.existsSync(targetRoot)) {
-        const existing = fs.readdirSync(targetRoot);
-        if (existing.length > 0 && !params.allowNonEmptyTarget) {
+        if (!fs.lstatSync(targetRoot).isDirectory() || fs.readdirSync(targetRoot).length > 0) {
           throw new AppError(
             'CONFLICT',
             'A pasta de destino não está vazia. Selecione uma pasta limpa para restaurar sem risco de sobrescrita.',
           );
         }
       }
-      fs.mkdirSync(targetRoot, { recursive: true });
+      fs.mkdirSync(path.dirname(targetRoot), { recursive: true });
+      const restoreRoot = fs.mkdtempSync(path.join(path.dirname(targetRoot), '.jurisflow-restore-'));
+      staging = restoreRoot;
 
       for (const entry of payload.manifest.entries) {
         if (!isSafeRelativeArchivePath(entry.relPath)) {
           throw new AppError('SECURITY_ERROR', `Caminho bloqueado na restauração: ${entry.relPath}`);
         }
-        const destAbs = path.resolve(targetRoot, entry.relPath);
-        assertPathInsideRoot(targetRoot, destAbs);
+        const destAbs = assertPathInsideRoot(restoreRoot, entry.relPath);
         fs.mkdirSync(path.dirname(destAbs), { recursive: true });
-        const tmpAbs = `${destAbs}.${process.pid}.tmp`;
-        fs.writeFileSync(tmpAbs, Buffer.from(payload.filesBase64[entry.relPath]!, 'base64'));
-        fs.renameSync(tmpAbs, destAbs);
+        fs.writeFileSync(destAbs, Buffer.from(payload.filesBase64[entry.relPath]!, 'base64'), { flag: 'wx' });
       }
 
-      atomicWriteJson(path.join(targetRoot, 'vault-envelope.json'), {
-        ...header.envelope,
+      atomicWriteJson(path.join(restoreRoot, 'vault-envelope.json'), {
+        ...(payload.envelope ?? header.envelope),
         dpapiWrappedDekBase64: null,
       });
 
       // Testa abertura SQLCipher e integridade da cadeia de auditoria no destino restaurado
-      const restoredDbPath = path.join(targetRoot, 'db', 'jurisflow.db');
+      const restoredDbPath = path.join(restoreRoot, 'db', 'jurisflow.db');
       const restoredConn = openEncryptedDatabase(restoredDbPath, dek);
       let auditChainValid = false;
       let auditCheckedCount = 0;
@@ -584,10 +656,32 @@ export class BackupService {
         const verifyRes = this.audit.verifyChain(restoredConn.sqlite);
         auditChainValid = verifyRes.valid;
         auditCheckedCount = verifyRes.checkedCount;
+        if (!auditChainValid || restoredConn.sqlite.pragma('integrity_check', { simple: true }) !== 'ok') {
+          throw new AppError('SECURITY_ERROR', 'A integridade do banco ou da cadeia de auditoria falhou.');
+        }
+        verifyVaultDocuments(restoredConn.sqlite, dek, (relative) =>
+          fs.readFileSync(assertPathInsideRoot(restoreRoot, relative)),
+        );
+        if (params.recoveryBackupRoot) {
+          const localBackupRoot = path.resolve(params.recoveryBackupRoot);
+          restoredConn.sqlite.transaction(() => {
+            restoredConn.sqlite.prepare(
+              "UPDATE office_settings SET vault_root_path = ?, backup_root_path = ? WHERE id = 'default-office'",
+            ).run(targetRoot, localBackupRoot);
+            const schedule = this.getScheduleConfig(restoredConn.sqlite, localBackupRoot);
+            restoredConn.sqlite.prepare(
+              "UPDATE app_settings SET value_json = ? WHERE key = ?",
+            ).run(JSON.stringify({ ...schedule, enabled: false, targetDir: localBackupRoot, lastBackupPath: '' }),
+              BACKUP_SCHEDULE_SETTINGS_KEY);
+          })();
+        }
       } finally {
         restoredConn.close();
       }
 
+      if (fs.existsSync(targetRoot)) fs.rmdirSync(targetRoot);
+      fs.renameSync(restoreRoot, targetRoot);
+      staging = null;
       return {
         restoredPath: targetRoot,
         fileCount: payload.manifest.entries.length,
@@ -596,6 +690,7 @@ export class BackupService {
         manifestSha256: header.manifestSha256,
       };
     } finally {
+      if (staging) fs.rmSync(staging, { recursive: true, force: true });
       if (shouldZeroDek) {
         dek.fill(0);
       }
@@ -735,7 +830,7 @@ export class BackupService {
         backupKind: 'scheduled',
       });
 
-      const prunedFiles = pruneScheduledBackups(targetDir, config.keepLastN);
+      const prunedFiles = pruneScheduledBackups(targetDir, config.keepLastN, scheduledPrefix(params.envelope));
 
       const updated: BackupScheduleConfigDto = {
         ...config,

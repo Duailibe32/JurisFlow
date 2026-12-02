@@ -1028,6 +1028,7 @@ const api = {
     listPayments: (): Promise<IpcResponse<PaymentDto[]>> =>
       ipcRenderer.invoke(IPC_CHANNELS.FINANCE_PAYMENTS_LIST),
     recordPayment: (input: {
+      requestId?: string;
       installmentId?: string;
       financialEntryId?: string;
       amountCents: number;

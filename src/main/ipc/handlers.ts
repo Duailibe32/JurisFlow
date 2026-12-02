@@ -67,7 +67,7 @@ import {
 } from '@shared/schemas/documents';
 import { generateRecoveryKey } from '@security/crypto';
 import { assertSafeExportPath, detectCloudSyncPath } from '@security/pathGuard';
-import { assertPermission } from '@security/rbac';
+import { assertPermission, hasPermission } from '@security/rbac';
 import type { SessionManager } from '@security/session';
 import type { DatabaseConnection } from '@database/connection';
 import type { AuthService } from '@services/authService';
@@ -784,8 +784,30 @@ export function createHandlersRegistry(services: MainIpcServices) {
       requireAuth: true,
       permission: 'office:read',
       schema: emptySchema,
-      handler: ({ conn, userId }) =>
-        services.dashboardService.getDashboardSummary(requireConn(conn).sqlite, userId ?? undefined),
+      handler: ({ conn, userId, session }) => {
+        const role = session.getUser()!.roleCode;
+        const data = services.dashboardService.getDashboardSummary(requireConn(conn).sqlite, userId ?? undefined);
+        if (!hasPermission(role, 'finance:read')) {
+          data.feesReceivableCents = 0;
+          data.feesReceivedMonthCents = 0;
+          data.officeExpensesMonthCents = 0;
+          data.clientFundsBalanceCents = 0;
+        }
+        if (!hasPermission(role, 'audit:read')) data.recentActivities = [];
+        if (!hasPermission(role, 'backup:manage')) {
+          data.lastBackupAt = null;
+          data.lastBackupStatus = null;
+        }
+        if (!hasPermission(role, 'deadlines:read')) {
+          data.deadlinesToday = 0;
+          data.overdueDeadlines = 0;
+          data.deadlinesNext7Days = 0;
+          data.pendingConfirmationDeadlines = 0;
+          data.upcomingHearings = 0;
+          data.unreadNotifications = 0;
+        }
+        return data;
+      },
     }),
     [IPC_CHANNELS.DASHBOARD_SAVE_WIDGETS]: defineSecureHandler({
       requireAuth: true,
@@ -804,8 +826,19 @@ export function createHandlersRegistry(services: MainIpcServices) {
       requireAuth: true,
       permission: 'tasks:read',
       schema: emptySchema,
-      handler: ({ conn, userId }) =>
-        services.dashboardService.getMyDaySummary(requireConn(conn).sqlite, userId ?? undefined),
+      handler: ({ conn, userId, session }) => {
+        const role = session.getUser()!.roleCode;
+        const data = services.dashboardService.getMyDaySummary(requireConn(conn).sqlite, userId ?? undefined);
+        if (!hasPermission(role, 'kanban:read')) data.upcomingCards = [];
+        if (!hasPermission(role, 'deadlines:read')) {
+          data.overdueDeadlines = [];
+          data.todayDeadlines = [];
+          data.upcomingDeadlines = [];
+          data.todayHearings = [];
+          data.unreadNotifications = 0;
+        }
+        return data;
+      },
     }),
 
     // === Fase 3: Triagem, Documentos, PDF e Checklists ===
@@ -1498,10 +1531,16 @@ export function createHandlersRegistry(services: MainIpcServices) {
 
     // === Fase 5: Backup Criptografado e Restauração ===
     [IPC_CHANNELS.SYSTEM_SELECT_BACKUP_FILE]: defineSecureHandler({
-      requireAuth: true,
-      permission: 'backup:manage',
+      requireAuth: false,
       schema: emptySchema,
-      handler: async () => services.selectBackupFile(),
+      handler: async ({ session }) => {
+        if (services.configStore.getConfig().initialized) {
+          const user = session.getUser();
+          if (!user) throw new AppError('UNAUTHORIZED', 'Sessão bloqueada.');
+          assertPermission(user.roleCode, 'backup:manage');
+        }
+        return services.selectBackupFile();
+      },
     }),
     [IPC_CHANNELS.BACKUP_LIST]: defineSecureHandler({
       requireAuth: true,
@@ -1561,20 +1600,42 @@ export function createHandlersRegistry(services: MainIpcServices) {
       },
     }),
     [IPC_CHANNELS.BACKUP_RESTORE]: defineSecureHandler({
-      requireAuth: true,
-      permission: 'backup:manage',
+      requireAuth: false,
       schema: restoreBackupSchema,
-      handler: ({ input, conn, userId }) => {
+      handler: ({ input, conn, userId, session }) => {
+        const config = services.configStore.getConfig();
+        if (config.initialized) {
+          const user = session.getUser();
+          if (!user || !conn) throw new AppError('UNAUTHORIZED', 'Sessão bloqueada.');
+          assertPermission(user.roleCode, 'backup:manage');
+        } else if (input.credentialMode === 'session' || !input.secret) {
+          throw new AppError('UNAUTHORIZED', 'Informe a senha mestre ou o kit do backup.');
+        }
+        const target = assertSafeExportPath(input.targetVaultRootPath, config.vaultRootPath ? [config.vaultRootPath] : []);
+        if (detectCloudSyncPath(target).isCloudSynced) {
+          throw new AppError('VALIDATION_ERROR', 'Escolha uma pasta local fora de áreas sincronizadas.');
+        }
         const dek = input.credentialMode === 'session' ? services.session.getDekCopy() : null;
         try {
           const res = services.backupService.restoreBackupToDirectory({
             backupFilePath: input.backupFilePath,
-            targetVaultRootPath: input.targetVaultRootPath,
+            targetVaultRootPath: target,
             currentDek: dek,
             masterPassword: input.credentialMode === 'password' ? input.secret : undefined,
             recoveryKey: input.credentialMode === 'recovery_key' ? input.secret : undefined,
             allowNonEmptyTarget: input.allowNonEmptyTarget,
+            recoveryBackupRoot: config.initialized ? undefined : services.authService.getStatus().defaultBackupRootPath,
           });
+          if (!config.initialized) {
+            services.configStore.saveConfig({
+              ...config,
+              initialized: true,
+              vaultRootPath: res.restoredPath,
+              backupRootPath: services.authService.getStatus().defaultBackupRootPath,
+              dpapiEnabled: false,
+            });
+            return res;
+          }
           services.auditService.append(requireConn(conn).sqlite, {
             userId: requireUserId(userId),
             action: 'backup.restored_to_directory',
@@ -2435,7 +2496,7 @@ export function createHandlersRegistry(services: MainIpcServices) {
       requireAuth: true,
       permission: 'documents:read',
       schema: aiRunAnalysisSchema,
-      handler: async ({ conn, userId, input }) => {
+      handler: async ({ conn, userId, input, session }) => {
         if (!services.aiAssistantService) {
           throw new AppError('INTERNAL_ERROR', 'Assistente de IA indisponível.');
         }
@@ -2444,12 +2505,11 @@ export function createHandlersRegistry(services: MainIpcServices) {
           throw new AppError('UNAUTHORIZED', 'Cofre bloqueado.');
         }
         try {
-          return await services.aiAssistantService.runAnalysis(
-            requireConn(conn).sqlite,
-            dek,
-            requireUserId(userId),
-            input,
-          );
+          const sqlite = requireConn(conn).sqlite;
+          if (services.aiAssistantService.getConfig(sqlite).activeProvider !== 'ollama') {
+            assertPermission(session.getUser()!.roleCode, 'ai:external');
+          }
+          return await services.aiAssistantService.runAnalysis(sqlite, dek, requireUserId(userId), input, session.getOperationSignal());
         } finally {
           dek.fill(0);
         }
@@ -2830,6 +2890,7 @@ export function createHandlersRegistry(services: MainIpcServices) {
 export function registerAllIpcHandlers(
   services: MainIpcServices,
   getMainWindow: () => BrowserWindow | null,
+  isTrustedRendererUrl: (url: string) => boolean,
 ): void {
   const registry = createHandlersRegistry(services);
 
@@ -2841,7 +2902,9 @@ export function registerAllIpcHandlers(
         !win ||
         win.isDestroyed() ||
         event.sender.id !== win.webContents.id ||
-        event.senderFrame !== win.webContents.mainFrame
+        event.senderFrame !== win.webContents.mainFrame ||
+        !event.senderFrame ||
+        !isTrustedRendererUrl(event.senderFrame.url)
       ) {
         return {
           ok: false,

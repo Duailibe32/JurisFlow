@@ -5,7 +5,7 @@ import type Database from 'better-sqlite3-multiple-ciphers';
 import { AppError } from '@shared/errors';
 import { LOGICAL_SUBFOLDERS } from '@core/triage/documentTypes';
 import { sha256Hex } from '@security/crypto';
-import { assertPathInsideRoot, sanitizeWindowsFilename } from '@security/pathGuard';
+import { assertPathInsideRoot, assertSafeExportPath, publishNewFile, sanitizeWindowsFilename } from '@security/pathGuard';
 import type {
   DocumentItemDto,
   DocumentPreviewDto,
@@ -31,6 +31,13 @@ export class DocumentsService {
     this.vault = vault;
     this.pdf = pdf;
     this.audit = audit;
+  }
+
+  private readStoredDocument(sqlite: Database.Database, root: string, dek: Buffer, relative: string): Buffer {
+    const record = sqlite.prepare('SELECT sha256 FROM documents WHERE vault_original_relpath = ?')
+      .get(relative) as { sha256: string } | undefined;
+    if (!record) throw new AppError('SECURITY_ERROR', 'Arquivo sem registro no cofre.');
+    return this.vault.readDecrypted(root, dek, relative, record.sha256);
   }
 
   public listDocuments(
@@ -168,7 +175,7 @@ export class DocumentsService {
 
     if (!doc) throw new AppError('NOT_FOUND', 'Documento não encontrado.');
 
-    const plainBuf = this.vault.readDecrypted(vaultRootPath, dek, doc.vault_original_relpath);
+    const plainBuf = this.readStoredDocument(sqlite, vaultRootPath, dek, doc.vault_original_relpath);
     return {
       documentId: doc.id,
       filename: doc.display_name,
@@ -274,7 +281,7 @@ export class DocumentsService {
     userId: string,
     input: { targetDir: string; clientId?: string; caseId?: string },
   ): FolderExportResultDto {
-    const targetRoot = path.resolve(input.targetDir);
+    const targetRoot = assertSafeExportPath(input.targetDir, [vaultRootPath]);
     fs.mkdirSync(targetRoot, { recursive: true });
 
     const docs = this.listDocuments(sqlite, {
@@ -303,7 +310,7 @@ export class DocumentsService {
         areaSlugMap.get(doc.legalAreaId!) ?? doc.legalAreaName ?? 'Geral',
         50,
       );
-      const clientFolder = sanitizeWindowsFilename(doc.clientName ?? 'Cliente', 50);
+      const clientFolder = sanitizeWindowsFilename(doc.clientName ?? 'Cliente', 45) + ' - ' + doc.clientId;
       const caseFolder = doc.caseTitle
         ? sanitizeWindowsFilename(`${doc.caseCode ?? 'Caso'} — ${doc.caseTitle}`, 55)
         : 'Documentos Gerais';
@@ -332,10 +339,8 @@ export class DocumentsService {
         suffix += 1;
       }
 
-      const plainBytes = this.vault.readDecrypted(vaultRootPath, dek, vaultRel);
-      const tmpPath = `${destPath}.${process.pid}.tmp`;
-      fs.writeFileSync(tmpPath, plainBytes);
-      fs.renameSync(tmpPath, destPath);
+      const plainBytes = this.readStoredDocument(sqlite, vaultRootPath, dek, vaultRel);
+      publishNewFile(destPath, plainBytes, [vaultRootPath]);
       exportedFiles.push(destPath);
     }
 
@@ -391,7 +396,18 @@ export class DocumentsService {
           .get(input.caseId) as { id: string; title: string; legal_area_id: string } | undefined)
       : undefined;
 
+    if (input.caseId && (!input.clientId || !sqlite.prepare(
+      'SELECT 1 FROM legal_cases WHERE id = ? AND client_id = ? AND deleted_at IS NULL',
+    ).get(input.caseId, input.clientId))) {
+      throw new AppError('VALIDATION_ERROR', 'O caso não pertence ao cliente selecionado.');
+    }
+
     const sourceItems = input.documentIds.map((docId) => {
+      if (input.clientId && !sqlite.prepare(
+        'SELECT 1 FROM document_links WHERE document_id = ? AND client_id = ? AND (? IS NULL OR case_id IS NULL OR case_id = ?) AND deleted_at IS NULL',
+      ).get(docId, input.clientId, input.caseId, input.caseId)) {
+        throw new AppError('FORBIDDEN', 'O dossiê contém documento fora do cliente ou caso selecionado.');
+      }
       const row = sqlite
         .prepare(
           `SELECT d.id, d.extension, d.vault_original_relpath, d.has_digital_signature,
@@ -418,7 +434,7 @@ export class DocumentsService {
         documentId: row.id,
         title: row.display_name,
         extension: row.extension,
-        buffer: this.vault.readDecrypted(vaultRootPath, dek, row.vault_original_relpath),
+        buffer: this.readStoredDocument(sqlite, vaultRootPath, dek, row.vault_original_relpath),
         hasDigitalSignature: row.has_digital_signature === 1,
       };
     });
@@ -503,19 +519,17 @@ export class DocumentsService {
         }
 
         if (input.exportTargetDir) {
-          const safeDir = path.resolve(input.exportTargetDir);
+          const safeDir = assertSafeExportPath(input.exportTargetDir, [vaultRootPath]);
           fs.mkdirSync(safeDir, { recursive: true });
           const dest = assertPathInsideRoot(safeDir, sanitizeWindowsFilename(vol.filename, 120));
-          const tmp = `${dest}.${process.pid}.tmp`;
-          fs.writeFileSync(tmp, vol.buffer);
-          fs.renameSync(tmp, dest);
+          publishNewFile(dest, vol.buffer, [vaultRootPath]);
           exportedPaths.push(dest);
         }
       }
 
       this.audit.append(sqlite, {
         userId,
-        action: 'pdf.dossier_built',
+        action: 'pdf.dossier_saved',
         entityType: 'documents',
         entityId: outputDocumentIds[0] ?? null,
         summary: {
@@ -531,7 +545,7 @@ export class DocumentsService {
 
     let zipPath: string | null = null;
     if (input.preset === 'zip_package' && input.exportTargetDir) {
-      const safeDir = path.resolve(input.exportTargetDir);
+      const safeDir = assertSafeExportPath(input.exportTargetDir, [vaultRootPath]);
       const zipName = `${sanitizeWindowsFilename(input.title, 80).replace(/\.pdf$/i, '')}.zip`;
       const targetZip = assertPathInsideRoot(safeDir, zipName);
       zipPath = await this.pdf.createZipPackage(
@@ -541,6 +555,16 @@ export class DocumentsService {
         })),
         targetZip,
       );
+    }
+
+    if (zipPath) {
+      this.audit.append(sqlite, {
+        userId,
+        action: 'pdf.dossier_zip_exported',
+        entityType: 'documents',
+        entityId: outputDocumentIds[0] ?? null,
+        summary: { sourceCount: input.documentIds.length },
+      });
     }
 
     return {
@@ -575,7 +599,7 @@ export class DocumentsService {
       throw new AppError('VALIDATION_ERROR', 'Selecione um documento PDF válido.');
     }
 
-    const plainBuf = this.vault.readDecrypted(vaultRootPath, dek, src.vault_original_relpath);
+    const plainBuf = this.readStoredDocument(sqlite, vaultRootPath, dek, src.vault_original_relpath);
     const out = await this.pdf.extractOrRotatePages(
       plainBuf,
       input.pages,
@@ -696,7 +720,7 @@ export class DocumentsService {
       throw new AppError('VALIDATION_ERROR', 'Tarja definitiva disponível apenas para PDFs.');
     }
 
-    const plainBuf = this.vault.readDecrypted(vaultRootPath, dek, src.vault_original_relpath);
+    const plainBuf = this.readStoredDocument(sqlite, vaultRootPath, dek, src.vault_original_relpath);
     const res = await this.pdf.applyVerifiedRedaction(plainBuf, input.redactions);
 
     const newDocId = crypto.randomUUID();
@@ -845,7 +869,7 @@ export class DocumentsService {
     const defaultBase = (srcLink?.standardized_name || src.original_filename).replace(/\.pdf$/i, '');
     const outputBaseName = input.outputBaseName?.trim() || `${defaultBase} - Otimizado (${presetTagMap[preset]})`;
 
-    const plainBuf = this.vault.readDecrypted(vaultRootPath, dek, src.vault_original_relpath);
+    const plainBuf = this.readStoredDocument(sqlite, vaultRootPath, dek, src.vault_original_relpath);
     const optimized = await this.pdf.optimizePdfForFiling(plainBuf, {
       preset,
       customMaxSizeMb: input.customMaxSizeMb ?? null,
@@ -860,7 +884,7 @@ export class DocumentsService {
         ? 'O PDF original possui assinatura digital; a cópia otimizada para protocolo não preserva a assinatura criptográfica original (que permanece intacta no cofre).'
         : null);
 
-    const exportDir = input.exportTargetDir ? path.resolve(input.exportTargetDir) : null;
+    const exportDir = input.exportTargetDir ? assertSafeExportPath(input.exportTargetDir, [vaultRootPath]) : null;
     if (exportDir) {
       fs.mkdirSync(exportDir, { recursive: true });
     }
@@ -910,9 +934,7 @@ export class DocumentsService {
       let exportedPath: string | null = null;
       if (exportDir) {
         const dest = assertPathInsideRoot(exportDir, safeFilename);
-        const tmp = `${dest}.${process.pid}.tmp`;
-        fs.writeFileSync(tmp, vol.buffer);
-        fs.renameSync(tmp, dest);
+        publishNewFile(dest, vol.buffer, [vaultRootPath]);
         exportedPath = dest;
       }
 

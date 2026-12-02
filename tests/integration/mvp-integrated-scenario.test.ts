@@ -395,6 +395,11 @@ describe('Cenário Integrado MVP (Seção 42): Antônio Duailibe & Vanessa Lima 
       appVersion: '0.5.0-mvp',
       envelope,
     });
+    const container = fs.readFileSync(backup.filePath);
+    expect(container.subarray(0, 8).toString('ascii')).toBe('JFBK0002');
+    const backupHeader = container.subarray(12, 12 + container.readUInt32BE(8)).toString('utf8');
+    expect(backupHeader).not.toContain('passwordHash');
+    expect(backupHeader).not.toContain('fullName');
     dek.fill(0);
 
     // Encerrar banco original e restaurar em pasta limpa sem usar sessão ativa
@@ -404,6 +409,7 @@ describe('Cenário Integrado MVP (Seção 42): Antônio Duailibe & Vanessa Lima 
       backupFilePath: backup.filePath,
       targetVaultRootPath: restoreCleanDir,
       recoveryKey,
+      recoveryBackupRoot: path.join(baseDir, 'novos-backups'),
     });
     expect(restored.auditChainValid).toBe(true);
     expect(restored.fileCount).toBeGreaterThanOrEqual(14); // jurisflow.db + 12 originais + 2 dossiês
@@ -421,6 +427,13 @@ describe('Cenário Integrado MVP (Seção 42): Antônio Duailibe & Vanessa Lima 
       restoredDek,
     );
     try {
+      const restoredSettings = restoredConn.sqlite
+        .prepare('SELECT vault_root_path, backup_root_path FROM office_settings WHERE id = ?')
+        .get('default-office');
+      expect(restoredSettings).toEqual({
+        vault_root_path: restoreCleanDir,
+        backup_root_path: path.join(baseDir, 'novos-backups'),
+      });
       expect(clientsService.list(restoredConn.sqlite, { search: '', status: 'all' }).length).toBe(2);
       expect(documentsService.listDocuments(restoredConn.sqlite).length).toBeGreaterThanOrEqual(13);
       expect(checklistsService.getCaseChecklist(restoredConn.sqlite, casoAnt.caseItem.id)!.completionPercent).toBeGreaterThan(50);

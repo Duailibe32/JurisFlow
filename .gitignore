@@ -25,6 +25,9 @@ build/
 *.pfx
 *.p12
 vault/
+!/src/renderer/src/features/vault/
+/src/renderer/src/features/vault/*
+!/src/renderer/src/features/vault/VaultPage.tsx
 JurisFlowData/
 
 # Relatórios de testes e cobertura

@@ -68,7 +68,7 @@ export class DatajudService {
   private encodeApiKey(rawKey: string, dek?: Buffer | null): string {
     const trimmed = rawKey.trim();
     if (!trimmed) return '';
-    if (!dek) return trimmed;
+    if (!dek) throw new AppError('SECURITY_ERROR', 'Chave do cofre indisponível para proteger a credencial.');
     const rawBuf = Buffer.from(trimmed, 'utf8');
     try {
       const encrypted = encryptBuffer(rawBuf, dek);
@@ -257,15 +257,23 @@ export class DatajudService {
     const updatedMetadataFields: string[] = [];
 
     const tx = sqlite.transaction(() => {
-      if (!cfg.enabled && input.consentConfirmed) {
+      const latest = this.processesService.getById(sqlite, proc.id);
+      if (latest.cnjNumber !== proc.cnjNumber || latest.processKind !== 'judicial') {
+        throw new AppError('CONFLICT', 'O processo mudou durante a consulta ao DataJud.');
+      }
+      const currentConfig = this.readStoredConfig(sqlite, dek);
+      if (!currentConfig.enabled && !input.consentConfirmed) {
+        throw new AppError('FORBIDDEN', 'A consulta DataJud foi desabilitada durante a sincronização.');
+      }
+      if (!currentConfig.enabled && input.consentConfirmed) {
         this.writeStoredConfig(sqlite, userId, {
-          ...cfg,
+          ...currentConfig,
           enabled: true,
           lastSyncedAt: now,
         }, dek);
       } else {
         this.writeStoredConfig(sqlite, userId, {
-          ...cfg,
+          ...currentConfig,
           lastSyncedAt: now,
         }, dek);
       }
@@ -284,7 +292,7 @@ export class DatajudService {
         ) VALUES (?, ?, ?, ?, ?, 'datajud', ?, ?, ?)`,
       );
 
-      let newestMovementDate = proc.lastMovementAt;
+      let newestMovementDate = latest.lastMovementAt;
 
       for (const mov of result.movements) {
         const key = `${mov.movementDate}|${normalizeNameForSearch(mov.title)}`;
@@ -314,34 +322,34 @@ export class DatajudService {
       }
 
       // Enriquecer apenas campos vazios (nunca sobrescrever preenchimento manual do advogado)
-      const nextCourt = proc.courtOrOrgan.trim() ? proc.courtOrOrgan : result.tribunal;
-      if (!proc.courtOrOrgan.trim() && result.tribunal) {
+      const nextCourt = latest.courtOrOrgan.trim() ? latest.courtOrOrgan : result.tribunal;
+      if (!latest.courtOrOrgan.trim() && result.tribunal) {
         updatedMetadataFields.push('court_or_organ');
       }
 
-      const nextLegalClass = proc.legalClass.trim() ? proc.legalClass : result.legalClass;
-      if (!proc.legalClass.trim() && result.legalClass) {
+      const nextLegalClass = latest.legalClass.trim() ? latest.legalClass : result.legalClass;
+      if (!latest.legalClass.trim() && result.legalClass) {
         updatedMetadataFields.push('legal_class');
       }
 
-      const nextSubject = proc.subject.trim() ? proc.subject : result.subject;
-      if (!proc.subject.trim() && result.subject) {
+      const nextSubject = latest.subject.trim() ? latest.subject : result.subject;
+      if (!latest.subject.trim() && result.subject) {
         updatedMetadataFields.push('subject');
       }
 
-      const nextVara = proc.varaOrUnit.trim() ? proc.varaOrUnit : result.varaOrUnit;
-      if (!proc.varaOrUnit.trim() && result.varaOrUnit) {
+      const nextVara = latest.varaOrUnit.trim() ? latest.varaOrUnit : result.varaOrUnit;
+      if (!latest.varaOrUnit.trim() && result.varaOrUnit) {
         updatedMetadataFields.push('vara_or_unit');
       }
 
-      const nextFiledAt = proc.filedAt ?? result.filedAt;
-      if (!proc.filedAt && result.filedAt) {
+      const nextFiledAt = latest.filedAt ?? result.filedAt;
+      if (!latest.filedAt && result.filedAt) {
         updatedMetadataFields.push('filed_at');
       }
 
       const nextStatus =
-        proc.status === 'awaiting_filing' ? 'active' : proc.status;
-      if (nextStatus !== proc.status) {
+        latest.status === 'awaiting_filing' ? 'active' : latest.status;
+      if (nextStatus !== latest.status) {
         updatedMetadataFields.push('status');
       }
 
@@ -397,7 +405,7 @@ export class DatajudService {
       skippedDuplicatesCount,
       deadlineSuggestionsCount,
       updatedMetadataFields,
-      message,
+      message: message + (result.incompleteMovements ? ' Movimentações sem data válida ignoradas: ' + result.incompleteMovements + '.' : ''),
     };
   }
 }

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { AppError } from '@shared/errors';
 import type { CloudPathCheckDto } from '@shared/schemas/ipc';
@@ -77,13 +78,25 @@ export function assertSafeExportPath(targetPath: string, forbiddenRoots: string[
   if (DANGEROUS_EXPORT_EXTS.has(ext)) {
     throw new AppError('SECURITY_ERROR', `Extensão não permitida para exportação (${ext}).`);
   }
+  const realCandidate = (candidate: string) => {
+    const ancestor = findDeepestExistingAncestor(candidate);
+    return ancestor
+      ? path.resolve(fs.realpathSync(ancestor), path.relative(ancestor, candidate))
+      : candidate;
+  };
+  const realTarget = realCandidate(resolved);
+  if (/^[\\/]{2}/.test(realTarget) || (process.platform === 'win32' && resolved.slice(2).includes(':'))) {
+    throw new AppError('SECURITY_ERROR', 'Destino de exportação não permitido.');
+  }
   for (const root of forbiddenRoots) {
     if (!root) continue;
     const resolvedRoot = path.resolve(root);
-    const normRoot = process.platform === 'win32' ? resolvedRoot.toLowerCase() : resolvedRoot;
-    const normTarget = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
-    const rootWithSep = normRoot.endsWith(path.sep) ? normRoot : normRoot + path.sep;
-    if (normTarget === normRoot || normTarget.startsWith(rootWithSep)) {
+    const contains = (parent: string, candidate: string) => {
+      const relative = path.relative(parent, candidate);
+      return relative === '' || (relative !== '..' &&
+        !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative));
+    };
+    if (contains(resolvedRoot, resolved) || contains(realCandidate(resolvedRoot), realTarget)) {
       throw new AppError(
         'SECURITY_ERROR',
         'Não é permitido exportar diretamente para diretórios internos protegidos do cofre.',
@@ -91,6 +104,18 @@ export function assertSafeExportPath(targetPath: string, forbiddenRoots: string[
     }
   }
   return resolved;
+}
+
+export function publishNewFile(targetPath: string, data: Buffer, forbiddenRoots: string[] = []): void {
+  const target = assertSafeExportPath(targetPath, forbiddenRoots);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const temporary = path.join(path.dirname(target), '.jurisflow-' + randomUUID() + '.tmp');
+  try {
+    fs.writeFileSync(temporary, data, { flag: 'wx' });
+    fs.linkSync(temporary, assertSafeExportPath(target, forbiddenRoots));
+  } finally {
+    fs.rmSync(temporary, { force: true, recursive: false });
+  }
 }
 
 const WINDOWS_RESERVED_NAMES = new Set([
