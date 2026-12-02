@@ -3,7 +3,7 @@
 
   <h1>JurisFlow</h1>
 
-  <p><strong>Gestão jurídica no Windows, do primeiro atendimento ao acompanhamento processual.</strong></p>
+  <p><strong>Seu escritório jurídico em um aplicativo local para Windows.</strong></p>
   <p>Organize clientes, casos e processos, acompanhe prazos e transforme arquivos avulsos em um acervo pesquisável. O banco, o cofre e o processamento de documentos ficam no computador do escritório.</p>
 
   <p>
@@ -16,11 +16,25 @@
     <a href="#instalação-no-windows">Instalação</a> ·
     <a href="#galeria">Galeria</a> ·
     <a href="#funcionalidades">Funcionalidades</a> ·
-    <a href="#novidades-em-desenvolvimento">Novidades</a> ·
-    <a href="#próximas-melhorias">Roadmap</a> ·
+    <a href="#validação-e-limites">Validação</a> ·
     <a href="#documentação">Documentação</a>
   </p>
 </div>
+
+## Instalação no Windows
+
+**Candidato disponível para ensaio · 1.3.0-rc.1**
+
+| Item | Detalhes |
+| --- | --- |
+| **Plataforma** | Windows x64 |
+| **Instalador local** | `release/personal-1.3.0-rc.1/JurisFlow-Setup-1.3.0-rc.1-x64.exe` |
+| **Integridade** | Compare o SHA-256 com `SHA256SUMS.txt` na mesma pasta |
+| **Status** | Candidato para uso pessoal, sem assinatura Authenticode. A instalação em Windows limpo ainda precisa ser validada. |
+
+Faça o primeiro ensaio em um ambiente isolado com dados sintéticos. No assistente inicial, escolha a pasta local, defina a senha mestre e guarde o kit de recuperação offline. Para ensaiar uma recuperação, use uma cópia do backup e uma pasta vazia separada.
+
+[Relatório do candidato e SHA-256](./docs/definitive-release/RELEASE_CANDIDATE_REPORT.md) · [Guia do usuário](./USER_GUIDE.md)
 
 ## Como o JurisFlow entra na rotina
 
@@ -29,16 +43,9 @@
 3. **Acompanhe o trabalho.** Distribua tarefas no Kanban, agende audiências e confira o cálculo de cada prazo antes de confirmá-lo.
 4. **Cuide do escritório.** Prepare peças e mensagens, acompanhe honorários e valores de clientes e gere backups criptografados.
 
-| Versão | O que você encontra |
-| --- | --- |
-| **v1.1.0** · Instalador documentado | Gestão jurídica em 24 módulos, triagem documental, cofre criptografado e central de IA opcional. |
-| **v1.2.0-dev** · Código em desenvolvimento | Consulta manual ao DataJud e Leitor Offline de Intimações integrado à Central de Prazos. |
-
-[Histórico de versões](./CHANGELOG.md)
-
 ## Galeria
 
-Capturas do aplicativo Electron v1.1.0 com dados sintéticos. Clique em uma imagem para ampliá-la.
+Capturas da versão 1.1.0 com dados sintéticos. Clique nas imagens para explorar a interface.
 
 <table>
   <tr>
@@ -85,7 +92,7 @@ Capturas do aplicativo Electron v1.1.0 com dados sintéticos. Clique em uma imag
 | Clientes | Cadastrar pessoas físicas e jurídicas, validar CPF/CNPJ e verificar alertas de duplicidade e conflito de interesses. |
 | Atendimentos | Registrar atendimentos e retornos na agenda e anexar áudio mediante consentimento. |
 | Casos jurídicos | Reunir fatos, provas, estratégias e vínculos com clientes e processos. |
-| Processos judiciais | Registrar número CNJ, protocolos e andamentos. Na versão de desenvolvimento, consultar o DataJud sob demanda. |
+| Processos judiciais | Registrar número CNJ, protocolos e andamentos e consultar o DataJud sob demanda. |
 | Processos administrativos | Acompanhar requerimentos e movimentações de órgãos como INSS e PROCON. |
 
 ### Documentos e prazos
@@ -94,7 +101,7 @@ Capturas do aplicativo Electron v1.1.0 com dados sintéticos. Clique em uma imag
 | --- | --- |
 | Documentos | Navegar por área, cliente e caso, visualizar PDFs, exportar pastas e montar dossiês com capa, índice e numeração. Aplicar tarjas em cópias derivadas. |
 | Triagem inteligente | Importar PDFs, imagens, DOCX e TXT em lote ou por pasta monitorada. Detectar duplicatas por SHA-256 e revisar sugestões de classificação. |
-| Central de prazos | Calcular por CPC em dias úteis, Penal, CLT, Administrativo, Horas, Data Fixa ou regime personalizado. Conferir a memória de cálculo e confirmar o resultado. Na versão de desenvolvimento, preencher a calculadora a partir de uma intimação. |
+| Central de prazos | Calcular por CPC em dias úteis, Penal, CLT, Administrativo, Horas, Data Fixa ou regime personalizado. Conferir a memória de cálculo e confirmar o resultado ou preencher a calculadora a partir de uma intimação. |
 | Audiências | Controlar audiências e perícias, com links virtuais e roteiros. |
 | Tarefas | Acompanhar atividades internas, subtarefas e checklists. |
 
@@ -105,7 +112,7 @@ A triagem usa **OCR offline em português nas imagens** e extrai a camada de tex
 | Módulo | O que você pode fazer |
 | --- | --- |
 | Petições e modelos | Usar 14 modelos e 4 blocos reutilizáveis, importar modelos DOCX, revisar campos faltantes e exportar peças em DOCX ou PDF. |
-| Assistente jurídico | Consultar documentos com citações por arquivo e página, usando Ollama local ou, mediante consentimento, Gemini, OpenAI ou Claude. |
+| Assistente jurídico | Consultar documentos com citações pelo Ollama local ou usar Gemini, OpenAI ou Claude para analisar a solicitação autorizada. |
 | Comunicação | Preparar mensagens com modelos e abrir WhatsApp ou e-mail para envio manual. |
 | Financeiro | Controlar honorários, parcelas, custas e fluxo de caixa em centavos, com saldos separados para o escritório e para clientes e recibos PDF no cofre. |
 | Relatórios | Acompanhar indicadores por área, produtividade e prazos. Exportar relatórios e livro-caixa em PDF, CSV ou XLSX conforme a opção disponível. |
@@ -126,11 +133,11 @@ A triagem usa **OCR offline em português nas imagens** e extrai a camada de tex
 | `Ctrl + B` | Recolher ou expandir a barra lateral |
 | `Ctrl + L` | Bloquear a sessão |
 
-## Novidades em desenvolvimento
+## Integrações opcionais
 
 ### DataJud CNJ
 
-A consulta manual à API pública do CNJ está disponível na **v1.2.0-dev**. Em **Processos judiciais**, abra um processo com número CNJ e selecione **Atualizar Andamentos (DataJud)**. A primeira consulta pede autorização para enviar o número do processo.
+Em **Processos judiciais**, abra um processo com número CNJ e selecione **Atualizar Andamentos (DataJud)**. A primeira consulta pede autorização para enviar o número do processo.
 
 O JurisFlow importa os andamentos disponíveis no índice público, descarta duplicatas, preenche metadados em branco e sinaliza movimentações que merecem avaliação de prazo. A cobertura depende do índice público do tribunal. O advogado decide se deve abrir um prazo a partir da movimentação. [Histórico do DataJud](./CHANGELOG.md)
 
@@ -142,13 +149,7 @@ Confira os campos extraídos e use **Preencher Calculadora &amp; Abrir Novo Praz
 
 ## Assistente jurídico opcional
 
-A IA vem desativada por padrão. A central de dependências detecta o Ollama e a memória disponível, oferece instalação assistida e exibe o progresso do download de modelos. O assistente recupera trechos de documentos locais com citações e aplica verificações contra instruções maliciosas no conteúdo. O uso de provedores na nuvem exige consentimento explícito para o envio. [Guia do usuário](./USER_GUIDE.md)
-
-## Instalação no Windows
-
-O JurisFlow é destinado ao **Windows 10 e 11 de 64 bits**. A documentação registra o instalador NSIS `JurisFlow-Setup-1.1.0-x64.exe`, com interface em português, OCR offline incluído e opção de instalar o Ollama. O instalador documentado pode mostrar um alerta do SmartScreen por falta de assinatura de código. Consulte o guia para gerar o pacote e conferir o SHA-256 do artefato registrado. [Guia de instalação](./INSTALLATION.md)
-
-Na primeira execução, cadastre o escritório, escolha a pasta de dados, defina a senha mestre e guarde o kit de recuperação offline. O diretório de dados padrão é `%LOCALAPPDATA%\JurisFlowData`, separado dos binários para preservar o banco e o cofre durante atualizações e desinstalações. [Configuração inicial](./USER_GUIDE.md#2-configuração-inicial-e-segurança)
+A IA vem desativada por padrão. Com o **Ollama local**, o assistente pode consultar trechos dos documentos selecionados e citar arquivo e página. Ao autorizar um provedor na nuvem, você envia a solicitação digitada e as instruções do tipo de análise. Documentos, nomes e resumos do caso ficam fora do envio automático. [Guia do usuário](./USER_GUIDE.md)
 
 ## Privacidade e segurança
 
@@ -178,48 +179,21 @@ npm run build
 npm run test:e2e
 ~~~
 
-Para gerar o instalador NSIS x64 em `release/`, execute `npm run dist:win`.
+Para empacotar localmente, execute `npm run dist:win -- --publish never`. A configuração padrão gera o instalador em `release/personal-candidate/`.
 
-Os resultados registrados para a **v1.2.0-dev** incluem **55 testes Vitest em 25 arquivos** e **1 teste E2E Electron**. O DataJud foi testado com respostas simuladas da API. O Leitor de Intimações tem cobertura unitária e de integração com recortes sintéticos em TXT e PDF. [Resultados de testes](./TEST_RESULTS.md) · [Plano de testes](./TEST_PLAN.md)
+## Validação e limites
 
-## Próximas melhorias
-
-Propostas para evoluir o JurisFlow. O teste prático da **v1.1.0** ajuda a definir a ordem final. Para a próxima entrega, o foco sugerido é **compactar PDFs para protocolo** e **gerar relatórios de andamento para clientes**, aproveitando os fluxos de documentos e processos que já existem.
-
-### Rotina jurídica
-
-| Proposta | O que entregar |
+| Verificação do candidato | Resultado |
 | --- | --- |
-| **Compactador de PDF para protocolo** | Criar uma cópia otimizada do dossiê, com metas configuráveis de 1,5 MB, 3 MB ou 5 MB para fluxos como PJe, e-Proc e Meu INSS. Preservar o original no cofre e avisar quando a meta comprometer a legibilidade. |
-| **Relatório de andamento para o cliente** | Gerar um PDF em linguagem simples a partir da linha do tempo, com prévia para revisão e abertura assistida do WhatsApp ou e-mail. |
-| **Busca opcional por CEP e CNPJ** | Preencher dados cadastrais após consulta autorizada, com prévia antes de aplicar alterações à ficha do cliente. |
+| Testes unitários e de integração | **88 passaram** em 38 arquivos |
+| Playwright no Electron | **1 passou**, cobrindo cadastro, backup e reabertura |
+| Empacotamento | NSIS x64 gerado. Workers de OCR e PDF conferidos |
 
-### Produtividade
+- **Prazos.** Confira a memória de cálculo, o calendário e a data final antes de confirmar. Alertas são processados com a sessão ativa. Alertas atrasados são recuperados no desbloqueio.
+- **Documentos.** Imagens podem passar pelo OCR offline em português. PDFs escaneados sem texto utilizável seguem para revisão humana.
+- **Recuperação.** A restauração por kit foi verificada com dados sintéticos. A recuperação em outra máquina e a entrega nativa de alertas após suspensão ainda precisam ser validadas.
 
-| Proposta | O que entregar |
-| --- | --- |
-| **Editor visual de petições** | Editar peças com formatação jurídica, citações recuadas, listas, timbre e autocompletar de variáveis como `{{cliente.nome}}`. |
-| **Linha do tempo unificada do caso** | Reunir atendimentos, documentos, movimentações, prazos cumpridos, audiências, pagamentos e comunicações. |
-| **Criação rápida global** | Abrir formulários de prazo, tarefa ou atendimento com `Ctrl + N`, mantendo o contexto da tela atual. |
-| **Controle de horas trabalhadas** | Cronometrar atividades por caso ou tarefa, revisar os registros e converter horas aprovadas em cobrança no Financeiro. |
-| **Comparador de minutas e contratos** | Exibir duas versões lado a lado, com inserções e remoções destacadas. |
-
-### Documentos e inteligência artificial
-
-| Proposta | O que entregar |
-| --- | --- |
-| **Pré-cadastro assistido pela triagem** | Sugerir campos a partir de RG, CNH e comprovantes, além de vínculos e datas do CNIS. Mostrar a origem e exigir revisão antes de gravar os dados. |
-| **Fluxos jurídicos guiados no assistente** | Oferecer modelos de tarefa para quesitos de perícia, checklist de impugnação e resumo para reunião, com citações por página e proteção contra instruções maliciosas nos documentos. |
-
-### Distribuição, backups e equipe
-
-| Proposta | O que entregar |
-| --- | --- |
-| **Backup automático com rotação** | Agendar cópias `.jfbackup` diárias ou semanais, manter as últimas cópias configuradas e avisar na bandeja se houver falha. |
-| **Verificador de atualizações via GitHub Releases** | Mostrar novas versões e changelog dentro do app e exigir um backup validado antes de iniciar a atualização. |
-| **Modo demonstração sintético** | Criar um escritório fictício em uma área de dados isolada, com opção de limpeza em um clique. |
-| **Gestão de usuários do escritório** | Oferecer em Configurações uma interface para gerenciar logins e os seis perfis de acesso existentes. Avaliar sincronização criptografada na rede local em uma futura versão 2.0. |
-| **Assinatura Authenticode do instalador** | Assinar os pacotes e identificar o editor no Windows, reduzindo a chance de alertas do SmartScreen. |
+[Resultados de testes](./docs/definitive-release/TEST_REPORT.md) · [Correções e pendências](./docs/definitive-release/FIX_TRACKER.md)
 
 ## Documentação
 
