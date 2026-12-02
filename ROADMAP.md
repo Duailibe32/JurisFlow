@@ -1,5 +1,9 @@
 # ROADMAP.md — Plano de Evolução por Fases do JurisFlow
 
+## Operação de release definitiva
+
+A Fase 00 de proteção e baseline foi encerrada em 02/12/2026. A Fase 01 de verificação independente da auditoria anterior aguarda aprovação. O [tracker da operação](docs/definitive-release/MASTER_AUDIT_TRACKER.md) registra evidências, pendências e o ponto de recuperação.
+
 ## 1. Visão de Dependências entre Fases
 
 ```mermaid

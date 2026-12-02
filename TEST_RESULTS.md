@@ -1,5 +1,16 @@
 # TEST_RESULTS.md — Registro Factual de Verificações e Testes
 
+## Operação de release definitiva — Fase 00 (02/12/2026)
+
+| Verificação executada | Resultado observado |
+| --- | --- |
+| `git status`, `git diff --stat`, `git diff --cached --stat`, `git ls-files` e `git rev-parse` | Linha de base `ecfbfc8`, índice inicialmente vazio, README modificado, tag e commits presentes. |
+| `git check-ignore -v` e `git ls-files` no diretório do cofre do renderer | `.gitignore:27` exclui o diretório e `VaultPage.tsx` está fora do Git. |
+| Criação da branch de auditoria | A escrita padrão em `.git` foi bloqueada. A execução autorizada criou e ativou a branch no commit inicial e conservou a modificação do README. |
+| `git bundle verify` e SHA-256 das cópias | Bundle com histórico completo das referências selecionadas. Cópias idênticas aos arquivos originais pelo SHA-256. |
+
+Testes automatizados do aplicativo, build e instalação ainda não foram executados nesta operação. [Manifesto e evidências](docs/definitive-release/MASTER_AUDIT_TRACKER.md)
+
 > **Política de Honestidade:** Este arquivo registra exclusivamente comandos, saídas e resultados realmente executados e observados no ambiente. Nenhum teste não executado pode ser marcado como aprovado.
 
 ---

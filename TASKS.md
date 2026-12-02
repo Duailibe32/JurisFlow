@@ -2,6 +2,13 @@
 
 Cada tarefa abaixo possui escopo pequeno e critério objetivo de verificação.
 
+## Operação de release definitiva — Fase 00
+
+- [x] Registrar o estado inicial do Git, as referências e a edição local do README.
+- [x] Isolar o trabalho em `codex/definitive-release` e verificar o ponto de recuperação por SHA-256 e `git bundle verify`.
+- [x] Registrar o fonte ignorado e os artefatos preservados no [tracker da auditoria](docs/definitive-release/MASTER_AUDIT_TRACKER.md).
+- [ ] Após aprovação, comparar a tag e os quatro commits da auditoria anterior e classificar as alegações dos relatórios com evidências independentes.
+
 ---
 
 ## FASE 0 — Planejamento (Concluída)

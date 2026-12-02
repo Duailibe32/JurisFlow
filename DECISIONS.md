@@ -1,5 +1,9 @@
 # DECISIONS.md — Registro de Decisões Arquiteturais (ADRs)
 
+### ADR-022 — Ponto de recuperação local para a auditoria de release
+
+**Decidido em 02/12/2026.** Usar um bundle Git verificado para o histórico e as configurações rastreadas. Guardar os artefatos de release e os arquivos relevantes fora do Git em cópias verificadas por SHA-256 no diretório local de recuperação, fora do OneDrive. Usar diretórios distintos em empacotamentos posteriores. [Decisões e evidências](docs/definitive-release/DECISION_LOG.md)
+
 Todas as escolhas tecnológicas relevantes e bibliotecas adicionais adotadas no **JurisFlow** são justificadas formalmente abaixo.
 
 ---

@@ -1,5 +1,10 @@
 # KNOWN_ISSUES.md — Riscos, Limitações Conhecidas e Mitigações
 
+## Operação de release definitiva — Fase 00
+
+- **BASE-01 — Fonte necessário fora do Git.** A regra `vault/` ignora `VaultPage.tsx`, importado pelo shell. Um checkout do commit inicial omite o arquivo. A cópia local foi preservada. O build em árvore limpa está pendente.
+- **BASE-02 e BASE-03 — Divergências documentais.** O README local e os registros de release divergem quanto ao estado da v1.2.0. A especificação e os registros de limitações divergem quanto ao OCR para páginas PDF sem texto. [Evidências e estado](docs/definitive-release/MASTER_AUDIT_TRACKER.md#itens-encontrados-no-baseline)
+
 Registro transparente de restrições técnicas, riscos observados no ambiente e limites funcionais planejados.
 
 ---

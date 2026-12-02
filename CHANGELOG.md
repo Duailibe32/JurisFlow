@@ -4,6 +4,10 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ---
 
+## Operação de release definitiva — 02/12/2026
+
+- Registrada a linha de base independente, com preservação do histórico Git, da edição local do README, do fonte ignorado do cofre e dos instaladores existentes. [Registro da Fase 00](docs/definitive-release/MASTER_AUDIT_TRACKER.md)
+
 ## [1.2.0] - 2026-12-02 (Operação Final Release)
 
 ### Endurecimento de Produção, Segurança e Remoção do Modo Demonstração
