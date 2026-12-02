@@ -913,6 +913,31 @@ export const PHASE1_MIGRATIONS: readonly MigrationDefinition[] = [
       CREATE INDEX IF NOT EXISTS idx_ai_requests_created ON ai_requests(created_at);
     `,
   },
+  {
+    version: '0009',
+    name: 'v12_time_tracking',
+    sql: `
+      CREATE TABLE IF NOT EXISTS time_entries (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        client_id TEXT REFERENCES clients(id) ON DELETE SET NULL,
+        case_id TEXT REFERENCES legal_cases(id) ON DELETE SET NULL,
+        task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
+        description TEXT NOT NULL DEFAULT '',
+        started_at TEXT NOT NULL,
+        ended_at TEXT,
+        duration_seconds INTEGER NOT NULL DEFAULT 0,
+        hourly_rate_cents INTEGER NOT NULL DEFAULT 0,
+        billable INTEGER NOT NULL DEFAULT 1,
+        status TEXT NOT NULL DEFAULT 'running',
+        billed_entry_id TEXT REFERENCES financial_entries(id) ON DELETE SET NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_time_entries_case ON time_entries(case_id);
+      CREATE INDEX IF NOT EXISTS idx_time_entries_status ON time_entries(status);
+    `,
+  },
 ];
 
 export interface MigrationRunResult {

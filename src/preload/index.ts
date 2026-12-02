@@ -20,6 +20,7 @@ import type {
 import type { OfficeSettingsUpdate } from '@shared/schemas/office';
 import type {
   CaseCreateInput,
+  CaseUnifiedTimelineDto,
   CaseUpdateInput,
   CepLookupResultDto,
   ClientCreateInput,
@@ -101,6 +102,8 @@ import type {
   FinancialEntryDto,
   PaymentDto,
   ReportDataDto,
+  TimeEntryDto,
+  TimeTrackingSummaryDto,
 } from '@shared/schemas/finance';
 import type {
   AiAuthorizedDocumentDto,
@@ -246,6 +249,8 @@ const api = {
       ipcRenderer.invoke(IPC_CHANNELS.CASES_UPDATE, input),
     checkConflicts: (caseId: string): Promise<IpcResponse<ConflictAlertDto[]>> =>
       ipcRenderer.invoke(IPC_CHANNELS.CASES_CHECK_CONFLICTS, { caseId }),
+    getTimeline: (caseId: string): Promise<IpcResponse<CaseUnifiedTimelineDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CASES_TIMELINE, { caseId }),
   },
   processes: {
     list: (query?: {
@@ -873,6 +878,7 @@ const api = {
       customVariables?: Record<string, string>;
       overrideBodyText?: string;
       exportToPath?: string;
+      includeLetterhead?: boolean;
     }): Promise<IpcResponse<GeneratedDocumentDto>> =>
       ipcRenderer.invoke(IPC_CHANNELS.TEMPLATES_GENERATE, input),
     checkConsistency: (input: {
@@ -1130,6 +1136,42 @@ const api = {
         ipcRenderer.removeListener(IPC_CHANNELS.AI_EVENT_PROGRESS, wrapped);
       };
     },
+  },
+  timeTracking: {
+    list: (filters?: { caseId?: string; clientId?: string }): Promise<IpcResponse<TimeTrackingSummaryDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TIME_ENTRIES_LIST, filters ?? {}),
+    start: (input: {
+      clientId?: string | null;
+      caseId?: string | null;
+      taskId?: string | null;
+      description?: string;
+      hourlyRateCents?: number;
+      billable?: boolean;
+    }): Promise<IpcResponse<TimeEntryDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TIME_ENTRIES_START, input),
+    stop: (input: { id: string; description?: string }): Promise<IpcResponse<TimeEntryDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TIME_ENTRIES_STOP, input),
+    logManual: (input: {
+      clientId?: string | null;
+      caseId?: string | null;
+      taskId?: string | null;
+      description: string;
+      durationMinutes: number;
+      hourlyRateCents?: number;
+      billable?: boolean;
+      workDate?: string;
+    }): Promise<IpcResponse<TimeEntryDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TIME_ENTRIES_LOG_MANUAL, input),
+    delete: (id: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TIME_ENTRIES_DELETE, { id }),
+    billToFinance: (input: {
+      timeEntryIds: string[];
+      dueDate: string;
+      description?: string;
+      hourlyRateCentsOverride?: number;
+    }): Promise<
+      IpcResponse<{ financialEntryId: string; totalAmountCents: number; billedCount: number }>
+    > => ipcRenderer.invoke(IPC_CHANNELS.TIME_ENTRIES_BILL_TO_FINANCE, input),
   },
 } as const;
 

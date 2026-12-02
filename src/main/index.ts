@@ -40,6 +40,7 @@ import { SearchService } from '@modules/searchService';
 import { CommunicationsService } from '@modules/communicationsService';
 import { ImportersService } from '@modules/importersService';
 import { FinanceService } from '@modules/financeService';
+import { TimeTrackingService } from '@modules/timeTrackingService';
 import { ReportsService } from '@modules/reportsService';
 import { ClientReportService } from '@modules/clientReportService';
 import { AutomationsService } from '@modules/automationsService';
@@ -135,6 +136,7 @@ function createServices() {
     auditService,
   );
   const brLookupService = new BrLookupService(auditService);
+  const timeTrackingService = new TimeTrackingService(auditService);
 
   let reminderTicker: NodeJS.Timeout | null = null;
   const trayManager = new TrayManager({
@@ -231,6 +233,7 @@ function createServices() {
     intimationReaderService,
     clientReportService,
     brLookupService,
+    timeTrackingService,
     trayManager,
     dispatchNativeToast,
     onSessionUnlocked: () => {

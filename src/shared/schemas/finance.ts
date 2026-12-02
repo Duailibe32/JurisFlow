@@ -272,3 +272,68 @@ export interface AutomationRunDto {
   errorMessage: string;
   executedAt: string;
 }
+
+// =============================================================================
+// v1.2.0 — Controle de Horas Trabalhadas (Time Tracking)
+// =============================================================================
+
+export const timeEntryStartSchema = z.object({
+  clientId: z.string().min(1).nullable().optional(),
+  caseId: z.string().min(1).nullable().optional(),
+  taskId: z.string().min(1).nullable().optional(),
+  description: z.string().trim().max(300).default(''),
+  hourlyRateCents: z.number().int().min(0).default(0),
+  billable: z.boolean().default(true),
+});
+
+export const timeEntryStopSchema = z.object({
+  id: z.string().min(1),
+  description: z.string().trim().max(300).optional(),
+});
+
+export const timeEntryManualSchema = z.object({
+  clientId: z.string().min(1).nullable().optional(),
+  caseId: z.string().min(1).nullable().optional(),
+  taskId: z.string().min(1).nullable().optional(),
+  description: z.string().trim().min(2, 'Descreva a atividade realizada.').max(300),
+  durationMinutes: z.number().int().min(1).max(14400),
+  hourlyRateCents: z.number().int().min(0).default(0),
+  billable: z.boolean().default(true),
+  workDate: z.string().optional(),
+});
+
+export const timeEntryBillSchema = z.object({
+  timeEntryIds: z.array(z.string().min(1)).min(1, 'Selecione ao menos um apontamento.'),
+  dueDate: z.string().min(10),
+  description: z.string().trim().max(240).optional(),
+  hourlyRateCentsOverride: z.number().int().min(1).optional(),
+});
+
+export interface TimeEntryDto {
+  id: string;
+  userId: string;
+  clientId: string | null;
+  clientName: string | null;
+  caseId: string | null;
+  caseTitle: string | null;
+  taskId: string | null;
+  taskTitle: string | null;
+  description: string;
+  startedAt: string;
+  endedAt: string | null;
+  durationSeconds: number;
+  hourlyRateCents: number;
+  estimatedAmountCents: number;
+  billable: boolean;
+  status: 'running' | 'stopped' | 'billed';
+  billedEntryId: string | null;
+  createdAt: string;
+}
+
+export interface TimeTrackingSummaryDto {
+  activeEntry: TimeEntryDto | null;
+  entries: TimeEntryDto[];
+  totalSeconds: number;
+  unbilledSeconds: number;
+  unbilledAmountCents: number;
+}

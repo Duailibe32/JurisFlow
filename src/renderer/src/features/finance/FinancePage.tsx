@@ -8,6 +8,8 @@ import {
   Plus,
   Receipt,
   ShieldAlert,
+  Timer,
+  Trash2,
   Wallet,
 } from 'lucide-react';
 import type { FeeContractDto, FinancialEntryDto, PaymentDto } from '@shared/schemas/finance';
@@ -17,7 +19,13 @@ import { Card, CardContent, CardHeader } from '../../components/ui/Card';
 import { FieldLabel, Input, Select } from '../../components/ui/Input';
 import { unwrapIpc } from '../../lib/ipc';
 
-type FinanceTab = 'overview' | 'contracts' | 'entries' | 'payments';
+type FinanceTab = 'overview' | 'contracts' | 'entries' | 'payments' | 'time_tracking';
+
+function formatDurationLabel(totalSeconds: number): string {
+  const h = Math.floor(totalSeconds / 3600);
+  const m = Math.floor((totalSeconds % 3600) / 60);
+  return `${h}h ${String(m).padStart(2, '0')}m`;
+}
 
 function formatBrl(cents: number): string {
   return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -59,6 +67,19 @@ export function FinancePage() {
   const [entrySettledNow, setEntrySettledNow] = useState(true);
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentDto['paymentMethod']>('pix');
+
+  // Time Tracking (Horas Trabalhadas)
+  const [tmCaseId, setTmCaseId] = useState('');
+  const [tmDesc, setTmDesc] = useState('');
+  const [tmMinutes, setTmMinutes] = useState('60');
+  const [tmRateReais, setTmRateReais] = useState('250,00');
+  const [selectedTimeIds, setSelectedTimeIds] = useState<string[]>([]);
+  const [billDueDate, setBillDueDate] = useState(() => new Date().toISOString().slice(0, 10));
+
+  const timeQuery = useQuery({
+    queryKey: ['time-tracking'],
+    queryFn: () => unwrapIpc(window.jurisflow.timeTracking.list()),
+  });
 
   const summaryQuery = useQuery({
     queryKey: ['finance-summary'],
@@ -268,6 +289,7 @@ export function FinancePage() {
               ['contracts', 'Contratos & Parcelas'],
               ['entries', 'Lançamentos'],
               ['payments', 'Recibos & Quitações'],
+              ['time_tracking', 'Horas Trabalhadas'],
             ] as const
           ).map(([tabId, label]) => (
             <Button
@@ -813,6 +835,211 @@ export function FinancePage() {
             )}
           </CardContent>
         </Card>
+      )}
+
+      {activeTab === 'time_tracking' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <Card className="lg:col-span-4">
+            <CardHeader>
+              <span className="text-sm font-semibold flex items-center gap-2">
+                <Timer className="h-4 w-4 text-[#D6B47A]" />
+                Lançar Horas Manualmente
+              </span>
+            </CardHeader>
+            <CardContent className="space-y-2.5 text-xs">
+              <div>
+                <FieldLabel>Caso Jurídico (opcional)</FieldLabel>
+                <Select value={tmCaseId} onChange={(e) => setTmCaseId(e.target.value)}>
+                  <option value="">Atuação consultiva / geral</option>
+                  {(casesQuery.data ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.caseCode} — {c.title}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <FieldLabel required>Descrição da atividade</FieldLabel>
+                <Input
+                  value={tmDesc}
+                  onChange={(e) => setTmDesc(e.target.value)}
+                  placeholder="Ex.: Parecer jurídico / Reunião estratégica"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <FieldLabel required>Duração (minutos)</FieldLabel>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={14400}
+                    value={tmMinutes}
+                    onChange={(e) => setTmMinutes(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <FieldLabel required>Valor/hora (R$)</FieldLabel>
+                  <Input
+                    value={tmRateReais}
+                    onChange={(e) => setTmRateReais(e.target.value)}
+                  />
+                </div>
+              </div>
+              <Button
+                type="button"
+                className="w-full"
+                onClick={async () => {
+                  setFeedback(null);
+                  try {
+                    await unwrapIpc(
+                      window.jurisflow.timeTracking.logManual({
+                        caseId: tmCaseId || null,
+                        description: tmDesc.trim() || 'Atuação jurídica consultiva',
+                        durationMinutes: Math.max(1, Number(tmMinutes) || 60),
+                        hourlyRateCents: parseReaisToCents(tmRateReais),
+                        billable: true,
+                      }),
+                    );
+                    setTmDesc('');
+                    await queryClient.invalidateQueries({ queryKey: ['time-tracking'] });
+                    setFeedback({ type: 'success', msg: 'Horas trabalhadas registradas.' });
+                  } catch (err) {
+                    setFeedback({
+                      type: 'danger',
+                      msg: err instanceof Error ? err.message : 'Erro ao registrar horas.',
+                    });
+                  }
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Registrar Horas
+              </Button>
+            </CardContent>
+          </Card>
+
+          <Card className="lg:col-span-8">
+            <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs">
+                <div className="text-sm font-semibold">Apontamentos & Faturamento</div>
+                <div className="text-[11px] text-[var(--text-secondary)]">
+                  A faturar: {formatDurationLabel(timeQuery.data?.unbilledSeconds ?? 0)} •{' '}
+                  {formatBrl(timeQuery.data?.unbilledAmountCents ?? 0)}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  type="date"
+                  value={billDueDate}
+                  onChange={(e) => setBillDueDate(e.target.value)}
+                  className="h-8 w-36 text-xs"
+                />
+                <Button
+                  size="sm"
+                  disabled={selectedTimeIds.length === 0}
+                  onClick={async () => {
+                    setFeedback(null);
+                    try {
+                      const res = await unwrapIpc(
+                        window.jurisflow.timeTracking.billToFinance({
+                          timeEntryIds: selectedTimeIds,
+                          dueDate: billDueDate,
+                        }),
+                      );
+                      setSelectedTimeIds([]);
+                      await queryClient.invalidateQueries({ queryKey: ['time-tracking'] });
+                      await queryClient.invalidateQueries({ queryKey: ['finance-entries'] });
+                      await queryClient.invalidateQueries({ queryKey: ['finance-summary'] });
+                      setFeedback({
+                        type: 'success',
+                        msg: `${res.billedCount} apontamento(s) convertido(s) em cobrança de ${formatBrl(res.totalAmountCents)} no Financeiro!`,
+                      });
+                    } catch (err) {
+                      setFeedback({
+                        type: 'danger',
+                        msg: err instanceof Error ? err.message : 'Erro ao converter horas em cobrança.',
+                      });
+                    }
+                  }}
+                >
+                  <Coins className="h-3.5 w-3.5" />
+                  Converter Selecionadas em Cobrança
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-2 max-h-[32rem] overflow-y-auto text-xs">
+              {(timeQuery.data?.entries ?? []).length === 0 ? (
+                <div className="text-center text-[var(--text-secondary)] py-6">
+                  Nenhum apontamento registrado ainda. Use o cronômetro no topo ou o formulário ao lado.
+                </div>
+              ) : (
+                (timeQuery.data?.entries ?? []).map((te) => {
+                  const canSelect = te.status === 'stopped' && te.billable;
+                  const checked = selectedTimeIds.includes(te.id);
+                  return (
+                    <div
+                      key={te.id}
+                      className="p-2.5 rounded border border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2"
+                    >
+                      <label className="flex items-start gap-2 min-w-0 flex-1 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          disabled={!canSelect}
+                          checked={checked}
+                          onChange={() =>
+                            setSelectedTimeIds((prev) =>
+                              prev.includes(te.id)
+                                ? prev.filter((id) => id !== te.id)
+                                : [...prev, te.id],
+                            )
+                          }
+                          className="mt-1"
+                        />
+                        <div className="min-w-0">
+                          <div className="font-semibold truncate">{te.description || 'Atividade jurídica'}</div>
+                          <div className="text-[11px] text-[var(--text-secondary)]">
+                            {te.clientName ?? 'Geral'}
+                            {te.caseTitle ? ` • ${te.caseTitle}` : ''} •{' '}
+                            {formatDurationLabel(te.durationSeconds)} • {formatBrl(te.hourlyRateCents)}/h
+                          </div>
+                        </div>
+                      </label>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-semibold">{formatBrl(te.estimatedAmountCents)}</span>
+                        <Badge
+                          variant={
+                            te.status === 'billed'
+                              ? 'success'
+                              : te.status === 'running'
+                                ? 'warning'
+                                : 'neutral'
+                          }
+                        >
+                          {te.status === 'billed'
+                            ? 'Faturado'
+                            : te.status === 'running'
+                              ? 'Em curso'
+                              : 'A faturar'}
+                        </Badge>
+                        {te.status !== 'billed' && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={async () => {
+                              await unwrapIpc(window.jurisflow.timeTracking.delete(te.id));
+                              await queryClient.invalidateQueries({ queryKey: ['time-tracking'] });
+                            }}
+                          >
+                            <Trash2 className="h-3.5 w-3.5 text-[#B91C1C]" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </CardContent>
+          </Card>
+        </div>
       )}
     </div>
   );

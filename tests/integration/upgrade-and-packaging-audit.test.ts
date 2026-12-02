@@ -110,7 +110,7 @@ describe('Fase 9 — Preservação de Dados em Upgrade (Teste #27) e Auditoria I
     conn = openEncryptedDatabase(dbPath, dek);
     try {
       const upgradeRun = runDatabaseMigrations(conn.sqlite, dbPath, PHASE1_MIGRATIONS);
-      expect(upgradeRun.appliedVersions).toEqual(['0006', '0007', '0008']);
+      expect(upgradeRun.appliedVersions).toEqual(['0006', '0007', '0008', '0009']);
       expect(upgradeRun.preMigrationBackupPath).toBeTruthy();
       expect(fs.existsSync(upgradeRun.preMigrationBackupPath!)).toBe(true);
 
@@ -146,6 +146,10 @@ describe('Fase 9 — Preservação de Dados em Upgrade (Teste #27) e Auditoria I
         .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='ai_requests'")
         .get() as { name: string } | undefined;
       expect(aiTable?.name).toBe('ai_requests');
+      const timeTable = conn.sqlite
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='time_entries'")
+        .get() as { name: string } | undefined;
+      expect(timeTable?.name).toBe('time_entries');
       expect(audit.verifyChain(conn.sqlite).valid).toBe(true);
     } finally {
       conn.close();

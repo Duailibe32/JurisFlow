@@ -249,6 +249,19 @@
 
 ---
 
+## Lote 1 / Grupo 2 (`v1.2.0-dev`) — Produtividade e Experiência de Uso (02/12/2026)
+
+| Verificação / Comando | Resultado Real Observado |
+|---|---|
+| `npm run typecheck` | Exit code `0` (`tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json`). |
+| `npm run lint` | Exit code `0` (`eslint .`, 0 erros e 0 warnings). |
+| `npm run test` (`node scripts/run-vitest.mjs run`) | Exit code `0` — **33/33 arquivos passaram, 74/74 testes passaram** (`27.11s`), incluindo `tests/unit/productivityTools.test.ts` (3 testes), `tests/integration/group2-productivity.test.ts` (petição DOCX/PDF com timbre e recuo 4 cm, prontuário completo do caso e conversão de horas em cobrança financeira) e upgrade `0006..0009` em `tests/integration/upgrade-and-packaging-audit.test.ts`. |
+| `npm run build` (`electron-vite build`) | Exit code `0` — Main (`out/main/index.js` `848.94 kB`), Preload (`out/preload/index.cjs` `29.94 kB`), Renderer (`PetitionsPage` `56.59 kB`, `FinancePage` `50.66 kB`, `CasesPage` `29.65 kB`). |
+| `npm run test:e2e` (`playwright test`) | Exit code `0` — **1/1 teste E2E Electron passou** (`14.4s` / `15.7s` total). |
+| `npm audit --omit=dev` | Exit code `0` — `found 0 vulnerabilities`. |
+
+---
+
 ## Template para Próximas Fases
 ```markdown
 ## Fase X — <Nome> (DD/MM/AAAA)

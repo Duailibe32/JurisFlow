@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Briefcase, Plus, Search, ShieldAlert, Trash2, X } from 'lucide-react';
+import { Briefcase, Clock, Plus, Search, ShieldAlert, Trash2, X } from 'lucide-react';
 import { formatCentsToBrl, parseBrlToCents } from '@core/validators';
-import type { ConflictAlertDto } from '@shared/schemas/legal';
+import type { CaseTimelineEventKind, ConflictAlertDto } from '@shared/schemas/legal';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent } from '../../components/ui/Card';
 import { FieldLabel, Input } from '../../components/ui/Input';
@@ -45,6 +45,16 @@ export function CasesPage() {
   const [conflicts, setConflicts] = useState<ConflictAlertDto[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  // Prontuário Completo do Caso (Linha do Tempo Unificada)
+  const [timelineCaseId, setTimelineCaseId] = useState<string | null>(null);
+  const [timelineFilter, setTimelineFilter] = useState<'all' | CaseTimelineEventKind>('all');
+
+  const timelineQuery = useQuery({
+    queryKey: ['case-unified-timeline', timelineCaseId],
+    queryFn: () => unwrapIpc(window.jurisflow.cases.getTimeline(timelineCaseId!)),
+    enabled: Boolean(timelineCaseId),
+  });
 
   const casesQuery = useQuery({
     queryKey: ['cases', search, areaFilter],
@@ -230,7 +240,20 @@ export function CasesPage() {
                     Valor est.: {formatCentsToBrl(c.estimatedValueCents)} • {c.processesCount}{' '}
                     processo(s)
                   </span>
-                  <span>Próx.: {c.nextAction || 'Não definida'}</span>
+                  <div className="flex items-center gap-2">
+                    <span>Próx.: {c.nextAction || 'Não definida'}</span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setTimelineFilter('all');
+                        setTimelineCaseId(c.id);
+                      }}
+                    >
+                      <Clock className="h-3 w-3" />
+                      Prontuário Completo
+                    </Button>
+                  </div>
                 </div>
               </CardContent>
             </Card>
@@ -469,6 +492,111 @@ export function CasesPage() {
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {timelineCaseId && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          onClick={() => setTimelineCaseId(null)}
+        >
+          <div
+            className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold">
+                  Prontuário Completo — {timelineQuery.data?.caseItem.caseCode ?? ''}{' '}
+                  {timelineQuery.data?.caseItem.title ?? 'Carregando...'}
+                </h3>
+                {timelineQuery.data && (
+                  <p className="text-[11px] text-[var(--text-secondary)]">
+                    Cliente: {timelineQuery.data.caseItem.clientName} •{' '}
+                    {timelineQuery.data.totalEvents} evento(s) cronológicos integrados
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setTimelineCaseId(null)}
+                className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {timelineQuery.data && (
+              <div className="px-5 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40 flex flex-wrap gap-1.5 text-[11px]">
+                {(
+                  [
+                    ['all', `Todos (${timelineQuery.data.totalEvents})`],
+                    ['appointment', `Atendimentos (${timelineQuery.data.counts.appointment})`],
+                    ['document', `Documentos (${timelineQuery.data.counts.document})`],
+                    ['movement', `Movimentações (${timelineQuery.data.counts.movement})`],
+                    ['deadline', `Prazos (${timelineQuery.data.counts.deadline})`],
+                    ['hearing', `Audiências (${timelineQuery.data.counts.hearing})`],
+                    ['finance', `Financeiro (${timelineQuery.data.counts.finance})`],
+                    ['communication', `Mensagens (${timelineQuery.data.counts.communication})`],
+                    ['time_entry', `Horas (${timelineQuery.data.counts.time_entry})`],
+                  ] as const
+                ).map(([kind, label]) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    onClick={() => setTimelineFilter(kind)}
+                    className={`px-2.5 py-1 rounded-full border cursor-pointer ${
+                      timelineFilter === kind
+                        ? 'bg-[#14263D] text-white border-[#14263D] dark:bg-[#D6B47A] dark:text-[#0E1726] dark:border-[#D6B47A]'
+                        : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-2.5">
+              {timelineQuery.isLoading ? (
+                <div className="text-xs text-[var(--text-secondary)] py-6 text-center">
+                  Reunindo histórico completo do caso...
+                </div>
+              ) : (
+                (() => {
+                  const items = (timelineQuery.data?.events ?? []).filter(
+                    (ev) => timelineFilter === 'all' || ev.kind === timelineFilter,
+                  );
+                  if (items.length === 0) {
+                    return (
+                      <div className="text-xs text-[var(--text-secondary)] py-8 text-center">
+                        Nenhum evento registrado nesta categoria do prontuário.
+                      </div>
+                    );
+                  }
+                  return items.map((ev) => (
+                    <div
+                      key={ev.id}
+                      className="p-3 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-wrap items-start justify-between gap-2 text-xs"
+                    >
+                      <div className="space-y-0.5 min-w-0 flex-1">
+                        <div className="font-semibold">{ev.title}</div>
+                        <div className="text-[11px] text-[var(--text-secondary)]">{ev.subtitle}</div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {ev.statusLabel && (
+                          <Badge variant={ev.badgeTone ?? 'neutral'}>{ev.statusLabel}</Badge>
+                        )}
+                        <span className="font-mono text-[11px] text-[var(--text-secondary)]">
+                          {ev.occurredAt.slice(0, 16).replace('T', ' ')}
+                        </span>
+                      </div>
+                    </div>
+                  ));
+                })()
+              )}
+            </div>
           </div>
         </div>
       )}

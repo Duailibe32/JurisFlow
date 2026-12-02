@@ -134,6 +134,7 @@ export const generateDocumentSchema = z.object({
   customVariables: z.record(z.string(), z.string()).optional().default({}),
   overrideBodyText: z.string().max(150000).optional(),
   exportToPath: z.string().trim().min(1).optional(),
+  includeLetterhead: z.boolean().optional().default(true),
 });
 
 export const checkConsistencyRequestSchema = z.object({

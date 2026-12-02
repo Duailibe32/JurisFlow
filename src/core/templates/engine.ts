@@ -27,7 +27,7 @@ export interface ConsistencyWarning {
   message: string;
 }
 
-const VARIABLE_REGEX = /\{\{([a-zA-Z0-9_]+)\}\}/g;
+const VARIABLE_REGEX = /\{\{([a-zA-Z0-9_.]+)\}\}/g;
 const GENERIC_PLACEHOLDER_PATTERNS: RegExp[] = [
   /\[(?:PREENCHER|INSERIR|COMPLETAR|TODO|XXX)[^\]]*\]/gi,
   /_{5,}/g,
@@ -114,7 +114,7 @@ export function checkDocumentConsistency(input: ConsistencyCheckInput): Consiste
   }
 
   const explicitMissing = new Set(input.missingFields ?? []);
-  const inlineMissingRegex = /\[CAMPO FALTANTE:\s*([a-zA-Z0-9_]+)\s*\]/g;
+  const inlineMissingRegex = /\[CAMPO FALTANTE:\s*([a-zA-Z0-9_.]+)\s*\]/g;
   let inlineMatch = inlineMissingRegex.exec(text);
   while (inlineMatch) {
     if (inlineMatch[1]) {

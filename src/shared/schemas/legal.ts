@@ -390,3 +390,30 @@ export interface CnpjLookupResultDto {
   legalRepresentative: string;
   provider: 'BrasilAPI' | 'ReceitaWS';
 }
+
+export type CaseTimelineEventKind =
+  | 'appointment'
+  | 'document'
+  | 'movement'
+  | 'deadline'
+  | 'hearing'
+  | 'finance'
+  | 'communication'
+  | 'time_entry';
+
+export interface CaseTimelineEventDto {
+  id: string;
+  kind: CaseTimelineEventKind;
+  occurredAt: string;
+  title: string;
+  subtitle: string;
+  statusLabel?: string;
+  badgeTone?: 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
+}
+
+export interface CaseUnifiedTimelineDto {
+  caseItem: LegalCaseDto;
+  counts: Record<CaseTimelineEventKind, number>;
+  totalEvents: number;
+  events: CaseTimelineEventDto[];
+}

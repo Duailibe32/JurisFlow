@@ -4,7 +4,15 @@ import path from 'node:path';
 import type Database from 'better-sqlite3-multiple-ciphers';
 import fontkit from '@pdf-lib/fontkit';
 import Docxtemplater from 'docxtemplater';
-import { Document, Packer, Paragraph, TextRun } from 'docx';
+import {
+  AlignmentType,
+  Document,
+  Footer,
+  Header,
+  Packer,
+  Paragraph,
+  TextRun,
+} from 'docx';
 import mammoth from 'mammoth';
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib';
 import PizZip from 'pizzip';
@@ -14,6 +22,7 @@ import {
   extractTemplateVariables,
   renderTemplateText,
 } from '@core/templates/engine';
+import { parseRichLegalDocument } from '@core/templates/richDocument';
 import { formatCpfOrCnpj } from '@core/validators';
 import { sha256Hex } from '@security/crypto';
 import { sanitizeWindowsFilename } from '@security/pathGuard';
@@ -136,20 +145,30 @@ function safeJsonText(raw: string): string {
 
 async function embedFontWithPtBrSupport(
   pdfDoc: PDFDocument,
-): Promise<{ font: PDFFont; trueType: boolean }> {
-  const candidates = ['C:\\Windows\\Fonts\\arial.ttf', 'C:\\Windows\\Fonts\\segoeui.ttf'];
-  for (const fontPath of candidates) {
-    if (fs.existsSync(fontPath)) {
+): Promise<{ font: PDFFont; boldFont: PDFFont; trueType: boolean }> {
+  const candidates: Array<[string, string]> = [
+    ['C:\\Windows\\Fonts\\arial.ttf', 'C:\\Windows\\Fonts\\arialbd.ttf'],
+    ['C:\\Windows\\Fonts\\segoeui.ttf', 'C:\\Windows\\Fonts\\segoeuib.ttf'],
+  ];
+  for (const [regPath, boldPath] of candidates) {
+    if (fs.existsSync(regPath)) {
       try {
         pdfDoc.registerFontkit(fontkit);
-        const bytes = fs.readFileSync(fontPath);
-        return { font: await pdfDoc.embedFont(bytes), trueType: true };
+        const font = await pdfDoc.embedFont(fs.readFileSync(regPath));
+        const boldFont = fs.existsSync(boldPath)
+          ? await pdfDoc.embedFont(fs.readFileSync(boldPath))
+          : font;
+        return { font, boldFont, trueType: true };
       } catch {
         // tenta próxima
       }
     }
   }
-  return { font: await pdfDoc.embedFont(StandardFonts.Helvetica), trueType: false };
+  return {
+    font: await pdfDoc.embedFont(StandardFonts.Helvetica),
+    boldFont: await pdfDoc.embedFont(StandardFonts.HelveticaBold),
+    trueType: false,
+  };
 }
 
 function wrapTextLine(line: string, font: PDFFont, size: number, maxWidth: number): string[] {
@@ -576,6 +595,39 @@ export class TemplatesService {
       }
     }
 
+    // Aliases com notação de ponto (ex.: {{cliente.nome}}, {{processo.cnj}})
+    const assignAlias = (dotKey: string, snakeKey: string) => {
+      const val = vars[snakeKey];
+      if (val && !vars[dotKey]) {
+        vars[dotKey] = val;
+      }
+    };
+    assignAlias('cliente.nome', 'client_name');
+    assignAlias('cliente.cpf_cnpj', 'client_cpf_cnpj');
+    assignAlias('cliente.rg', 'client_rg');
+    assignAlias('cliente.nacionalidade', 'client_nationality');
+    assignAlias('cliente.estado_civil', 'client_marital_status');
+    assignAlias('cliente.profissao', 'client_profession');
+    assignAlias('cliente.endereco', 'client_address');
+    assignAlias('cliente.telefone', 'client_phone');
+    assignAlias('cliente.email', 'client_email');
+    assignAlias('processo.cnj', 'process_number');
+    assignAlias('processo.tribunal', 'court');
+    assignAlias('processo.vara', 'court_unit');
+    assignAlias('caso.titulo', 'case_title');
+    assignAlias('caso.area', 'legal_area_name');
+    assignAlias('caso.valor_causa', 'claim_value');
+    assignAlias('caso.parte_contraria', 'opposing_party');
+    assignAlias('escritorio.nome', 'office_name');
+    assignAlias('escritorio.endereco', 'office_address');
+    assignAlias('escritorio.telefone', 'office_phone');
+    assignAlias('escritorio.email', 'office_email');
+    assignAlias('advogado.nome', 'lawyer_name');
+    if (vars.oab_number && !vars['advogado.oab']) {
+      vars['advogado.oab'] = `OAB/${vars.oab_uf ?? ''} ${vars.oab_number}`.trim();
+    }
+    assignAlias('data.extenso', 'current_date_extenso');
+
     return {
       variables: vars,
       clientName,
@@ -655,12 +707,14 @@ export class TemplatesService {
       customVariables?: Record<string, string>;
       overrideBodyText?: string;
       exportToPath?: string;
+      includeLetterhead?: boolean;
     },
   ): Promise<GeneratedDocumentDto> {
     const tpl = this.getTemplate(sqlite, input.templateId);
     const ctx = this.resolveContextVariables(sqlite, input);
     const baseTemplateText = input.overrideBodyText ?? tpl.bodyTemplate;
     const rendered = renderTemplateText(baseTemplateText, ctx.variables);
+    const includeLetterhead = input.includeLetterhead ?? true;
     const warnings = checkDocumentConsistency({
       bodyText: rendered.renderedText,
       missingFields: rendered.missingFields,
@@ -673,6 +727,17 @@ export class TemplatesService {
       0,
       200,
     );
+
+    const officeHeaderLabel =
+      ctx.variables.doc_header ||
+      [ctx.variables.office_name, ctx.variables.lawyer_name ? `${ctx.variables.lawyer_name}${ctx.variables.oab_number ? ` (OAB/${ctx.variables.oab_uf ?? ''} ${ctx.variables.oab_number})` : ''}` : '']
+        .filter(Boolean)
+        .join(' • ');
+    const officeFooterLabel =
+      ctx.variables.doc_footer ||
+      [ctx.variables.office_address, ctx.variables.office_phone, ctx.variables.office_email]
+        .filter(Boolean)
+        .join(' • ');
 
     let outputBuffer: Buffer;
     let ext: '.docx' | '.pdf';
@@ -694,15 +759,128 @@ export class TemplatesService {
         doc.render(rendered.resolvedVariables);
         outputBuffer = doc.getZip().generate({ type: 'nodebuffer', compression: 'DEFLATE' });
       } else {
-        const paragraphs = rendered.renderedText.split(/\r?\n/).map(
-          (line) =>
-            new Paragraph({
-              spacing: { after: 120 },
-              children: [new TextRun({ text: line, font: 'Calibri', size: 24 })],
-            }),
-        );
+        const richBlocks = parseRichLegalDocument(rendered.renderedText);
+        const paragraphs = richBlocks.map((block) => {
+          if (block.kind === 'blank') {
+            return new Paragraph({ spacing: { after: 120 }, children: [] });
+          }
+          if (block.kind === 'heading') {
+            return new Paragraph({
+              alignment: AlignmentType.CENTER,
+              spacing: { before: 160, after: 140 },
+              children: block.runs.map(
+                (r) =>
+                  new TextRun({
+                    text: r.text,
+                    font: 'Calibri',
+                    size: 26,
+                    bold: true,
+                    italics: r.italic,
+                  }),
+              ),
+            });
+          }
+          if (block.kind === 'quote_4cm') {
+            return new Paragraph({
+              alignment: AlignmentType.JUSTIFIED,
+              indent: { left: 2268 }, // 4 cm em twips (4 * 567)
+              spacing: { after: 120, line: 276 },
+              children: block.runs.map(
+                (r) =>
+                  new TextRun({
+                    text: r.text,
+                    font: 'Calibri',
+                    size: 20, // 10 pt conforme padrão forense/ABNT
+                    bold: r.bold,
+                    italics: r.italic,
+                  }),
+              ),
+            });
+          }
+          if (block.kind === 'ordered_item' || block.kind === 'bullet_item') {
+            const prefix = block.kind === 'ordered_item' ? `${block.marker} ` : '• ';
+            return new Paragraph({
+              alignment: AlignmentType.JUSTIFIED,
+              indent: { left: 720, hanging: 360 },
+              spacing: { after: 100 },
+              children: [
+                new TextRun({ text: prefix, font: 'Calibri', size: 24, bold: true }),
+                ...block.runs.map(
+                  (r) =>
+                    new TextRun({
+                      text: r.text,
+                      font: 'Calibri',
+                      size: 24,
+                      bold: r.bold,
+                      italics: r.italic,
+                    }),
+                ),
+              ],
+            });
+          }
+          return new Paragraph({
+            alignment: AlignmentType.JUSTIFIED,
+            spacing: { after: 120, line: 300 },
+            children: block.runs.map(
+              (r) =>
+                new TextRun({
+                  text: r.text,
+                  font: 'Calibri',
+                  size: 24,
+                  bold: r.bold,
+                  italics: r.italic,
+                }),
+            ),
+          });
+        });
+
         const doc = new Document({
-          sections: [{ children: paragraphs }],
+          sections: [
+            {
+              headers:
+                includeLetterhead && officeHeaderLabel
+                  ? {
+                      default: new Header({
+                        children: [
+                          new Paragraph({
+                            alignment: AlignmentType.CENTER,
+                            children: [
+                              new TextRun({
+                                text: officeHeaderLabel,
+                                font: 'Calibri',
+                                size: 18,
+                                bold: true,
+                                color: '14263D',
+                              }),
+                            ],
+                          }),
+                        ],
+                      }),
+                    }
+                  : undefined,
+              footers:
+                includeLetterhead && officeFooterLabel
+                  ? {
+                      default: new Footer({
+                        children: [
+                          new Paragraph({
+                            alignment: AlignmentType.CENTER,
+                            children: [
+                              new TextRun({
+                                text: officeFooterLabel,
+                                font: 'Calibri',
+                                size: 16,
+                                color: '555555',
+                              }),
+                            ],
+                          }),
+                        ],
+                      }),
+                    }
+                  : undefined,
+              children: paragraphs,
+            },
+          ],
         });
         outputBuffer = await Packer.toBuffer(doc);
       }
@@ -710,39 +888,100 @@ export class TemplatesService {
       ext = '.pdf';
       mimeType = 'application/pdf';
       const pdfDoc = await PDFDocument.create();
-      const { font, trueType } = await embedFontWithPtBrSupport(pdfDoc);
+      const { font, boldFont, trueType } = await embedFontWithPtBrSupport(pdfDoc);
       const safeText = trueType
         ? rendered.renderedText
         : rendered.renderedText.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
+      const richBlocks = parseRichLegalDocument(safeText);
       const pageW = 595.28;
       const pageH = 841.89;
       const marginX = 56;
-      const marginY = 56;
-      const fontSize = 11;
-      const lineHeight = 16;
-      const maxWidth = pageW - marginX * 2;
+      const topY = includeLetterhead && officeHeaderLabel ? pageH - 82 : pageH - 56;
+      const bottomY = includeLetterhead && officeFooterLabel ? 64 : 48;
 
       let page = pdfDoc.addPage([pageW, pageH]);
-      let cursorY = pageH - marginY;
+      let cursorY = topY;
 
-      for (const rawLine of safeText.split(/\r?\n/)) {
-        const wrapped = wrapTextLine(rawLine, font, fontSize, maxWidth);
+      for (const block of richBlocks) {
+        if (block.kind === 'blank') {
+          cursorY -= 12;
+          continue;
+        }
+        const isQuote = block.kind === 'quote_4cm';
+        const isHeading = block.kind === 'heading';
+        const isList = block.kind === 'ordered_item' || block.kind === 'bullet_item';
+        const leftX = isQuote ? marginX + 113.4 : isList ? marginX + 24 : marginX; // 4 cm = 113.386 pt
+        const fontSize = isQuote ? 9.5 : isHeading ? 12.5 : 11;
+        const lineHeight = isQuote ? 13 : isHeading ? 18 : 16;
+        const maxWidth = pageW - leftX - marginX;
+        const plainLine =
+          block.kind === 'ordered_item'
+            ? `${block.marker} ${block.runs.map((r) => r.text).join('')}`
+            : block.kind === 'bullet_item'
+              ? `• ${block.runs.map((r) => r.text).join('')}`
+              : block.runs.map((r) => r.text).join('');
+        const useBold = isHeading || block.runs.some((r) => r.bold && r.text === plainLine);
+        const activeFont = useBold ? boldFont : font;
+
+        const wrapped = wrapTextLine(plainLine, activeFont, fontSize, maxWidth);
         for (const piece of wrapped) {
-          if (cursorY < marginY) {
+          if (cursorY < bottomY) {
             page = pdfDoc.addPage([pageW, pageH]);
-            cursorY = pageH - marginY;
+            cursorY = topY;
           }
           if (piece.length > 0) {
             page.drawText(piece, {
-              x: marginX,
+              x: leftX,
               y: cursorY,
               size: fontSize,
-              font,
+              font: activeFont,
               color: rgb(0.08, 0.15, 0.24),
             });
           }
           cursorY -= lineHeight;
+        }
+        cursorY -= isHeading ? 6 : 4;
+      }
+
+      if (includeLetterhead && (officeHeaderLabel || officeFooterLabel)) {
+        const cleanHeader = trueType
+          ? officeHeaderLabel
+          : officeHeaderLabel.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const cleanFooter = trueType
+          ? officeFooterLabel
+          : officeFooterLabel.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        for (const pg of pdfDoc.getPages()) {
+          if (cleanHeader) {
+            pg.drawText(cleanHeader.slice(0, 95), {
+              x: marginX,
+              y: pageH - 42,
+              size: 8.5,
+              font: boldFont,
+              color: rgb(0.08, 0.15, 0.24),
+            });
+            pg.drawLine({
+              start: { x: marginX, y: pageH - 48 },
+              end: { x: pageW - marginX, y: pageH - 48 },
+              thickness: 0.6,
+              color: rgb(0.84, 0.71, 0.48),
+            });
+          }
+          if (cleanFooter) {
+            pg.drawLine({
+              start: { x: marginX, y: 42 },
+              end: { x: pageW - marginX, y: 42 },
+              thickness: 0.5,
+              color: rgb(0.82, 0.85, 0.89),
+            });
+            pg.drawText(cleanFooter.slice(0, 105), {
+              x: marginX,
+              y: 28,
+              size: 7.5,
+              font,
+              color: rgb(0.38, 0.42, 0.48),
+            });
+          }
         }
       }
       outputBuffer = Buffer.from(await pdfDoc.save());

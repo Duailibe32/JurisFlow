@@ -25,11 +25,15 @@ import {
   Lock,
   MessageSquare,
   Moon,
+  Play,
+  Plus,
   Scale,
   Search,
   Settings,
+  Square,
   Sun,
   SunMedium,
+  Timer,
   Users,
   Wallet,
   Workflow,
@@ -44,7 +48,8 @@ import type { ThemeMode } from '@shared/schemas/auth';
 import type { SystemStatusDto } from '@shared/schemas/ipc';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
-import { Input } from '../../components/ui/Input';
+import { Input, Select } from '../../components/ui/Input';
+import { QuickCreateModal } from '../../components/QuickCreateModal';
 import { unwrapIpc } from '../../lib/ipc';
 import { PlannedModuleView } from '../workspace/PlannedModuleView';
 
@@ -158,8 +163,67 @@ export function AppShell({
   const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [commandSearch, setCommandSearch] = useState('');
+  const [quickCreateOpen, setQuickCreateOpen] = useState(false);
+  const [timerPopoverOpen, setTimerPopoverOpen] = useState(false);
+  const [timerCaseId, setTimerCaseId] = useState('');
+  const [timerDesc, setTimerDesc] = useState('');
+  const [timerRateReais, setTimerRateReais] = useState('250');
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [notifOpen, setNotifOpen] = useState(false);
   const lastHeartbeatRef = useRef<number>(0);
+
+  const timeSummaryQuery = useQuery({
+    queryKey: ['time-tracking'],
+    queryFn: () => unwrapIpc(window.jurisflow.timeTracking.list()),
+    refetchInterval: 30_000,
+  });
+
+  const shellCasesQuery = useQuery({
+    queryKey: ['cases-mini'],
+    queryFn: () => unwrapIpc(window.jurisflow.cases.list({ search: '', status: 'all' })),
+    enabled: timerPopoverOpen,
+  });
+
+  const activeTimer = timeSummaryQuery.data?.activeEntry ?? null;
+
+  useEffect(() => {
+    if (!activeTimer) return;
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [activeTimer]);
+
+  const activeElapsedLabel = useMemo(() => {
+    if (!activeTimer) return '00:00:00';
+    const secs = Math.max(
+      0,
+      Math.floor((nowMs - new Date(activeTimer.startedAt).getTime()) / 1000),
+    );
+    const h = String(Math.floor(secs / 3600)).padStart(2, '0');
+    const m = String(Math.floor((secs % 3600) / 60)).padStart(2, '0');
+    const s = String(secs % 60).padStart(2, '0');
+    return `${h}:${m}:${s}`;
+  }, [activeTimer, nowMs]);
+
+  const handleStartQuickTimer = async () => {
+    const rate = Math.max(0, Math.round(Number(timerRateReais.replace(',', '.')) * 100) || 0);
+    await unwrapIpc(
+      window.jurisflow.timeTracking.start({
+        caseId: timerCaseId || null,
+        description: timerDesc.trim() || 'Atuação consultiva / processual',
+        hourlyRateCents: rate,
+        billable: true,
+      }),
+    );
+    setTimerPopoverOpen(false);
+    setTimerDesc('');
+    await queryClient.invalidateQueries({ queryKey: ['time-tracking'] });
+  };
+
+  const handleStopQuickTimer = async () => {
+    if (!activeTimer) return;
+    await unwrapIpc(window.jurisflow.timeTracking.stop({ id: activeTimer.id }));
+    await queryClient.invalidateQueries({ queryKey: ['time-tracking'] });
+  };
 
   const notifQuery = useQuery({
     queryKey: ['notifications-list'],
@@ -254,6 +318,9 @@ export function AppShell({
       if (e.ctrlKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCommandPaletteOpen((prev) => !prev);
+      } else if (e.ctrlKey && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        setQuickCreateOpen(true);
       } else if (e.ctrlKey && e.key.toLowerCase() === 'l') {
         e.preventDefault();
         void handleLockNow();
@@ -265,6 +332,8 @@ export function AppShell({
         navigateTo('triage');
       } else if (e.key === 'Escape') {
         setCommandPaletteOpen(false);
+        setQuickCreateOpen(false);
+        setTimerPopoverOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -374,6 +443,92 @@ export function AppShell({
         </button>
 
         <div className="flex items-center gap-1.5 shrink-0 titlebar-no-drag">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setQuickCreateOpen(true)}
+            title="Criação Rápida Global (Ctrl+N)"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">Novo (Ctrl+N)</span>
+          </Button>
+
+          <div className="relative">
+            {activeTimer ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => void handleStopQuickTimer()}
+                title={`Parar cronômetro (${activeTimer.description || 'Em andamento'})`}
+              >
+                <Square className="h-3 w-3 text-[#B91C1C]" />
+                <span className="font-mono text-[11px]">{activeElapsedLabel}</span>
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setTimerPopoverOpen((prev) => !prev)}
+                title="Iniciar cronômetro de horas trabalhadas"
+              >
+                <Timer className="h-4 w-4" />
+              </Button>
+            )}
+
+            {timerPopoverOpen && !activeTimer && (
+              <div className="absolute right-0 mt-2 w-80 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl z-50 p-3 space-y-2.5 text-xs">
+                <div className="font-semibold flex items-center justify-between">
+                  <span>Cronômetro de Horas (Time Tracking)</span>
+                  <button
+                    type="button"
+                    onClick={() => setTimerPopoverOpen(false)}
+                    className="text-[var(--text-secondary)] cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <div>
+                  <span className="text-[11px] text-[var(--text-secondary)]">Caso (opcional)</span>
+                  <Select
+                    value={timerCaseId}
+                    onChange={(e) => setTimerCaseId(e.target.value)}
+                    className="mt-0.5"
+                  >
+                    <option value="">Atuação avulsa / Consultivo</option>
+                    {(shellCasesQuery.data ?? []).map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.caseCode} — {c.title}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div>
+                  <span className="text-[11px] text-[var(--text-secondary)]">Atividade</span>
+                  <Input
+                    value={timerDesc}
+                    onChange={(e) => setTimerDesc(e.target.value)}
+                    placeholder="Ex.: Elaboração de parecer / audiência"
+                    className="mt-0.5 h-8 text-xs"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2 items-end">
+                  <div>
+                    <span className="text-[11px] text-[var(--text-secondary)]">Valor/hora (R$)</span>
+                    <Input
+                      value={timerRateReais}
+                      onChange={(e) => setTimerRateReais(e.target.value)}
+                      className="mt-0.5 h-8 text-xs"
+                    />
+                  </div>
+                  <Button size="sm" onClick={() => void handleStartQuickTimer()}>
+                    <Play className="h-3.5 w-3.5" />
+                    Iniciar Timer
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+
           <div className="relative">
             <Button
               size="sm"
@@ -760,6 +915,8 @@ export function AppShell({
           </div>
         </div>
       )}
+
+      <QuickCreateModal open={quickCreateOpen} onClose={() => setQuickCreateOpen(false)} />
     </div>
   );
 }

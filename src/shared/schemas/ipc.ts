@@ -292,4 +292,11 @@ export const IPC_CHANNELS = {
   PROCESSES_GENERATE_CLIENT_REPORT: 'processes:generateClientReport',
   CLIENTS_LOOKUP_CEP: 'clients:lookupCep',
   CLIENTS_LOOKUP_CNPJ: 'clients:lookupCnpj',
+  CASES_TIMELINE: 'cases:timeline',
+  TIME_ENTRIES_LIST: 'time:entries:list',
+  TIME_ENTRIES_START: 'time:entries:start',
+  TIME_ENTRIES_STOP: 'time:entries:stop',
+  TIME_ENTRIES_LOG_MANUAL: 'time:entries:logManual',
+  TIME_ENTRIES_DELETE: 'time:entries:delete',
+  TIME_ENTRIES_BILL_TO_FINANCE: 'time:entries:billToFinance',
 } as const;

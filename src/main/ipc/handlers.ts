@@ -94,6 +94,7 @@ import { ClientReportService } from '@modules/clientReportService';
 import { VaultService } from '@services/vaultService';
 import type { ImportersService } from '@modules/importersService';
 import type { FinanceService } from '@modules/financeService';
+import { TimeTrackingService } from '@modules/timeTrackingService';
 import type { ReportsService } from '@modules/reportsService';
 import type { AutomationsService } from '@modules/automationsService';
 import type { AiAssistantService } from '@modules/aiAssistantService';
@@ -117,6 +118,10 @@ import {
   recordPaymentSchema,
   reportExportSchema,
   reportQuerySchema,
+  timeEntryBillSchema,
+  timeEntryManualSchema,
+  timeEntryStartSchema,
+  timeEntryStopSchema,
 } from '@shared/schemas/finance';
 import { formatCentsBrl } from '@core/finance/calculations';
 import {
@@ -200,6 +205,7 @@ export interface MainIpcServices {
   intimationReaderService?: IntimationReaderService;
   clientReportService?: ClientReportService;
   brLookupService?: BrLookupService;
+  timeTrackingService?: TimeTrackingService;
   emitAiProgress?: (event: AiProgressEventDto) => void;
   onSessionUnlocked?: () => void;
   onSessionLocked?: () => void;
@@ -2589,6 +2595,73 @@ export function createHandlersRegistry(services: MainIpcServices) {
       handler: async ({ input, conn, userId }) => {
         const svc = services.brLookupService ?? new BrLookupService(services.auditService);
         return svc.lookupCnpj(requireConn(conn).sqlite, requireUserId(userId), input.cnpj);
+      },
+    }),
+    [IPC_CHANNELS.CASES_TIMELINE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'cases:read',
+      schema: z.object({ caseId: z.string().min(1) }),
+      handler: ({ input, conn }) =>
+        services.casesService.getUnifiedTimeline(requireConn(conn).sqlite, input.caseId),
+    }),
+    [IPC_CHANNELS.TIME_ENTRIES_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'tasks:read',
+      schema: z
+        .object({
+          caseId: z.string().optional(),
+          clientId: z.string().optional(),
+        })
+        .optional(),
+      handler: ({ input, conn }) => {
+        const svc = services.timeTrackingService ?? new TimeTrackingService(services.auditService);
+        return svc.list(requireConn(conn).sqlite, input ?? {});
+      },
+    }),
+    [IPC_CHANNELS.TIME_ENTRIES_START]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'tasks:write',
+      schema: timeEntryStartSchema,
+      handler: ({ input, conn, userId }) => {
+        const svc = services.timeTrackingService ?? new TimeTrackingService(services.auditService);
+        return svc.startTimer(requireConn(conn).sqlite, requireUserId(userId), input);
+      },
+    }),
+    [IPC_CHANNELS.TIME_ENTRIES_STOP]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'tasks:write',
+      schema: timeEntryStopSchema,
+      handler: ({ input, conn, userId }) => {
+        const svc = services.timeTrackingService ?? new TimeTrackingService(services.auditService);
+        return svc.stopTimer(requireConn(conn).sqlite, requireUserId(userId), input);
+      },
+    }),
+    [IPC_CHANNELS.TIME_ENTRIES_LOG_MANUAL]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'tasks:write',
+      schema: timeEntryManualSchema,
+      handler: ({ input, conn, userId }) => {
+        const svc = services.timeTrackingService ?? new TimeTrackingService(services.auditService);
+        return svc.logManual(requireConn(conn).sqlite, requireUserId(userId), input);
+      },
+    }),
+    [IPC_CHANNELS.TIME_ENTRIES_DELETE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'tasks:write',
+      schema: z.object({ id: z.string().min(1) }),
+      handler: ({ input, conn, userId }) => {
+        const svc = services.timeTrackingService ?? new TimeTrackingService(services.auditService);
+        svc.deleteEntry(requireConn(conn).sqlite, requireUserId(userId), input.id);
+        return true;
+      },
+    }),
+    [IPC_CHANNELS.TIME_ENTRIES_BILL_TO_FINANCE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'finance:write',
+      schema: timeEntryBillSchema,
+      handler: ({ input, conn, userId }) => {
+        const svc = services.timeTrackingService ?? new TimeTrackingService(services.auditService);
+        return svc.billToFinance(requireConn(conn).sqlite, requireUserId(userId), input);
       },
     }),
   };

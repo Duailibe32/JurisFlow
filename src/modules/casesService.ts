@@ -5,6 +5,9 @@ import { normalizeNameForSearch, onlyDigits } from '@core/validators';
 import type {
   CaseCreateInput,
   CasePartyDto,
+  CaseTimelineEventDto,
+  CaseTimelineEventKind,
+  CaseUnifiedTimelineDto,
   CaseUpdateInput,
   ConflictAlertDto,
   LegalCaseDto,
@@ -487,6 +490,258 @@ export class CasesService {
       parties,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
+    };
+  }
+
+  public getUnifiedTimeline(sqlite: Database.Database, caseId: string): CaseUnifiedTimelineDto {
+    const caseItem = this.getById(sqlite, caseId);
+    const events: CaseTimelineEventDto[] = [];
+
+    const appointments = sqlite
+      .prepare(
+        `SELECT id, attendance_at, title, channel, summary, status
+         FROM appointments
+         WHERE case_id = ?`,
+      )
+      .all(caseId) as Array<{
+      id: string;
+      attendance_at: string;
+      title: string;
+      channel: string;
+      summary: string;
+      status: string;
+    }>;
+    for (const a of appointments) {
+      events.push({
+        id: `apt-${a.id}`,
+        kind: 'appointment',
+        occurredAt: a.attendance_at,
+        title: `${a.title || 'Atendimento'} (${a.channel})`,
+        subtitle: a.summary || 'Atendimento jurídico registrado',
+        statusLabel: a.status,
+        badgeTone: 'accent',
+      });
+    }
+
+    const documents = sqlite
+      .prepare(
+        `SELECT d.id, dl.standardized_name, dl.subfolder_code, d.byte_size, d.created_at, d.status
+         FROM document_links dl
+         JOIN documents d ON d.id = dl.document_id
+         WHERE dl.case_id = ? AND dl.deleted_at IS NULL AND d.deleted_at IS NULL`,
+      )
+      .all(caseId) as Array<{
+      id: string;
+      standardized_name: string;
+      subfolder_code: string;
+      byte_size: number;
+      created_at: string;
+      status: string;
+    }>;
+    for (const doc of documents) {
+      events.push({
+        id: `doc-${doc.id}`,
+        kind: 'document',
+        occurredAt: doc.created_at,
+        title: doc.standardized_name,
+        subtitle: `Subpasta ${doc.subfolder_code} • ${Math.max(1, Math.round(doc.byte_size / 1024))} KB no Cofre`,
+        statusLabel: doc.status,
+        badgeTone: 'neutral',
+      });
+    }
+
+    const movements = sqlite
+      .prepare(
+        `SELECT pm.id, pm.movement_date, pm.title, pm.description, pm.source, p.cnj_number, p.admin_number
+         FROM process_movements pm
+         JOIN processes p ON p.id = pm.process_id
+         WHERE p.case_id = ? AND p.deleted_at IS NULL`,
+      )
+      .all(caseId) as Array<{
+      id: string;
+      movement_date: string;
+      title: string;
+      description: string;
+      source: string;
+      cnj_number: string;
+      admin_number: string;
+    }>;
+    for (const m of movements) {
+      events.push({
+        id: `mov-${m.id}`,
+        kind: 'movement',
+        occurredAt: m.movement_date,
+        title: m.title,
+        subtitle: `${m.cnj_number || m.admin_number || 'Processo'}${m.description ? ` — ${m.description}` : ''}`,
+        statusLabel: m.source === 'datajud' ? 'DataJud CNJ' : 'Movimentação',
+        badgeTone: 'accent',
+      });
+    }
+
+    const deadlines = sqlite
+      .prepare(
+        `SELECT id, title, counting_regime, COALESCE(confirmed_due_at, calculated_due_at) AS due_at, status, is_preliminary
+         FROM deadlines
+         WHERE case_id = ? AND deleted_at IS NULL`,
+      )
+      .all(caseId) as Array<{
+      id: string;
+      title: string;
+      counting_regime: string;
+      due_at: string;
+      status: string;
+      is_preliminary: number;
+    }>;
+    for (const d of deadlines) {
+      events.push({
+        id: `dl-${d.id}`,
+        kind: 'deadline',
+        occurredAt: d.due_at,
+        title: `Prazo: ${d.title}`,
+        subtitle: `Regime ${d.counting_regime}${d.is_preliminary === 1 ? ' (Preliminar)' : ' (Confirmado)'}`,
+        statusLabel: d.status,
+        badgeTone: d.status === 'completed' ? 'success' : d.status === 'overdue' ? 'danger' : 'warning',
+      });
+    }
+
+    const hearings = sqlite
+      .prepare(
+        `SELECT id, title, hearing_type, scheduled_at, location_or_link, modality, status
+         FROM hearings
+         WHERE case_id = ? AND deleted_at IS NULL`,
+      )
+      .all(caseId) as Array<{
+      id: string;
+      title: string;
+      hearing_type: string;
+      scheduled_at: string;
+      location_or_link: string;
+      modality: string;
+      status: string;
+    }>;
+    for (const h of hearings) {
+      events.push({
+        id: `hr-${h.id}`,
+        kind: 'hearing',
+        occurredAt: h.scheduled_at,
+        title: `Audiência: ${h.title}`,
+        subtitle: `${h.modality}${h.location_or_link ? ` — ${h.location_or_link}` : ''}`,
+        statusLabel: h.status,
+        badgeTone: 'accent',
+      });
+    }
+
+    const financeEntries = sqlite
+      .prepare(
+        `SELECT id, entry_kind, ownership_type, description, amount_cents, due_date, status
+         FROM financial_entries
+         WHERE case_id = ? AND deleted_at IS NULL`,
+      )
+      .all(caseId) as Array<{
+      id: string;
+      entry_kind: string;
+      ownership_type: string;
+      description: string;
+      amount_cents: number;
+      due_date: string;
+      status: string;
+    }>;
+    for (const f of financeEntries) {
+      const brl = (f.amount_cents / 100).toLocaleString('pt-BR', {
+        style: 'currency',
+        currency: 'BRL',
+      });
+      events.push({
+        id: `fin-${f.id}`,
+        kind: 'finance',
+        occurredAt: f.due_date,
+        title: `${f.description || 'Lançamento financeiro'} (${brl})`,
+        subtitle: `${f.entry_kind} • ${f.ownership_type === 'client_funds' ? 'Terceiros' : 'Escritório'}`,
+        statusLabel: f.status,
+        badgeTone: f.status === 'paid' || f.status === 'received' ? 'success' : 'neutral',
+      });
+    }
+
+    const comms = sqlite
+      .prepare(
+        `SELECT id, channel, subject, message_body, status, COALESCE(sent_at, created_at) AS comm_at
+         FROM communications
+         WHERE case_id = ?`,
+      )
+      .all(caseId) as Array<{
+      id: string;
+      channel: string;
+      subject: string;
+      message_body: string;
+      status: string;
+      comm_at: string;
+    }>;
+    for (const cm of comms) {
+      events.push({
+        id: `com-${cm.id}`,
+        kind: 'communication',
+        occurredAt: cm.comm_at,
+        title: `Comunicação (${cm.channel.toUpperCase()}): ${cm.subject || 'Mensagem'}`,
+        subtitle: cm.message_body.slice(0, 140),
+        statusLabel: cm.status,
+        badgeTone: cm.status === 'enviado_confirmado' ? 'success' : 'neutral',
+      });
+    }
+
+    const hasTimeTable = Boolean(
+      sqlite
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='time_entries'")
+        .get(),
+    );
+    if (hasTimeTable) {
+      const timeRows = sqlite
+        .prepare(
+          `SELECT id, description, duration_seconds, status, started_at
+           FROM time_entries
+           WHERE case_id = ?`,
+        )
+        .all(caseId) as Array<{
+        id: string;
+        description: string;
+        duration_seconds: number;
+        status: string;
+        started_at: string;
+      }>;
+      for (const t of timeRows) {
+        const mins = Math.max(1, Math.round(t.duration_seconds / 60));
+        events.push({
+          id: `tm-${t.id}`,
+          kind: 'time_entry',
+          occurredAt: t.started_at,
+          title: `Horas trabalhadas (${mins} min)`,
+          subtitle: t.description || 'Apontamento de horas no caso',
+          statusLabel: t.status,
+          badgeTone: t.status === 'billed' ? 'success' : 'neutral',
+        });
+      }
+    }
+
+    events.sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+
+    const counts: Record<CaseTimelineEventKind, number> = {
+      appointment: 0,
+      document: 0,
+      movement: 0,
+      deadline: 0,
+      hearing: 0,
+      finance: 0,
+      communication: 0,
+      time_entry: 0,
+    };
+    for (const ev of events) {
+      counts[ev.kind] += 1;
+    }
+
+    return {
+      caseItem,
+      counts,
+      totalEvents: events.length,
+      events,
     };
   }
 }
