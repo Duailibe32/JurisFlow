@@ -2,7 +2,7 @@
 
 ## Estado em 02/12/2026
 
-**Fase 00 concluída. Fase 01 aguardando aprovação conforme AGENTS.md.**
+**Fases 00 e 01 concluídas. Fase 02 aguardando aprovação conforme AGENTS.md.**
 
 A auditoria começa no commit `ecfbfc8b1880a8e9a91b713c539ab0b72ff02af7`, antes em `main`, 11 commits à frente da referência local `origin/main`. A branch `codex/definitive-release` foi criada nesse commit. O índice estava vazio e a única alteração rastreada era `README.md` (+59/−6). A edição permaneceu no workspace, fora do índice.
 
@@ -29,14 +29,16 @@ O SHA-256 do instalador 1.2.0 coincide com o manifesto anterior. O executável o
 
 | ID | Evidência | Estado |
 | --- | --- | --- |
-| BASE-01 | [A regra `vault/`](../../.gitignore#L27) ignora `src/renderer/src/features/vault/VaultPage.tsx`. A listagem do Git para esse diretório está vazia e o [AppShell importa o módulo](../../src/renderer/src/features/shell/AppShell.tsx#L105). | Bloqueio de reprodutibilidade confirmado no Git. Build limpo não executado. |
+| BASE-01 | [A regra `vault/`](../../.gitignore#L27) ignora `src/renderer/src/features/vault/VaultPage.tsx`. A listagem do Git para esse diretório está vazia e o [AppShell importa o módulo](../../src/renderer/src/features/shell/AppShell.tsx#L105). | Na Fase 01, a tipagem do renderer no snapshot Git falhou com `TS2307` no import. |
 | BASE-02 | [README](../../README.md#L34) descreve a v1.2.0-dev, enquanto [KNOWN_ISSUES](../../KNOWN_ISSUES.md#L24) registra entrega v1.2.0. | Divergência documental. A edição local do README foi preservada. |
 | BASE-03 | A [especificação](../../PRODUCT_SPEC.md#L68) prevê OCR para páginas sem texto, enquanto [KNOWN_ISSUES](../../KNOWN_ISSUES.md#L26) descreve revisão humana nesses casos. | Divergência documental. Comportamento em execução pendente. |
 
-O inventário de ignorados também encontrou `node_modules/`, `out/`, `release/`, `test-results/`, `tsconfig.node.tsbuildinfo` e `tsconfig.web.tsbuildinfo`. São entradas locais fora da árvore versionada. Testes, build, benchmarks e instalação ficam para as fases correspondentes. Os resultados anteriores são alegações a verificar.
+O inventário de ignorados também encontrou `node_modules/`, `out/`, `release/`, `test-results/`, `tsconfig.node.tsbuildinfo` e `tsconfig.web.tsbuildinfo`. São entradas locais fora da árvore versionada. Os resultados históricos e as verificações desta operação estão no relatório da Fase 01.
 
 ## Próxima fase
 
-Após aprovação, comparar a tag e os quatro commits, examinar as alterações em código e testes, ler os relatórios anteriores e classificar cada alegação relevante com sua evidência. Manter BASE-01 a BASE-03 abertos até a verificação e o tratamento nas fases cabíveis.
+A [verificação independente](PREVIOUS_AUDIT_VERIFICATION.md) classifica as alegações anteriores e registra sete achados novos para tratamento. O parecer anterior de produção permanece sem validação independente.
+
+Após aprovação, inventariar módulos, rotas, IPC, serviços, workers, tabelas, permissões, integrações, tarefas, backups e empacotamento. Produzir mapa de arquitetura e matriz de funcionalidades a partir da implementação.
 
 [Contexto de retomada](RESUME_CONTEXT.md) · [Decisões](DECISION_LOG.md) · [Alterações](CHANGE_TRACKER.md)

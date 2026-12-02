@@ -2,7 +2,7 @@
 
 ## Operação de release definitiva
 
-A Fase 00 de proteção e baseline foi encerrada em 02/12/2026. A Fase 01 de verificação independente da auditoria anterior aguarda aprovação. O [tracker da operação](docs/definitive-release/MASTER_AUDIT_TRACKER.md) registra evidências, pendências e o ponto de recuperação.
+As Fases 00 de proteção e 01 de verificação da auditoria anterior foram encerradas em 02/12/2026. A Fase 02 de inventário e arquitetura aguarda aprovação. O [tracker da operação](docs/definitive-release/MASTER_AUDIT_TRACKER.md) registra evidências, pendências e o ponto de recuperação.
 
 ## 1. Visão de Dependências entre Fases
 

@@ -1,8 +1,13 @@
 # KNOWN_ISSUES.md — Riscos, Limitações Conhecidas e Mitigações
 
+## Operação de release definitiva — Fase 01
+
+- **REV-01 a REV-04.** A revisão estática identificou lacunas de autorização em respostas agregadas, verificação tardia na restauração, possível colisão de números de recibo e possível duplicidade de vínculos em aprovações em lote.
+- **REV-05 a REV-07.** O dossiê pode registrar sucesso antes da geração do ZIP. O Meu Dia perdeu metadados de cartões no retorno. A busca pode ocultar erros operacionais como listagem vazia. [Evidência e tratamento](docs/definitive-release/PREVIOUS_AUDIT_VERIFICATION.md#correções-funcionais-alegadas-e-regressões)
+
 ## Operação de release definitiva — Fase 00
 
-- **BASE-01 — Fonte necessário fora do Git.** A regra `vault/` ignora `VaultPage.tsx`, importado pelo shell. Um checkout do commit inicial omite o arquivo. A cópia local foi preservada. O build em árvore limpa está pendente.
+- **BASE-01 — Fonte necessário fora do Git.** A regra `vault/` ignora `VaultPage.tsx`, importado pelo shell. A cópia local foi preservada. Na Fase 01, a tipagem do renderer falhou ao compilar o snapshot do commit inicial por falta desse módulo.
 - **BASE-02 e BASE-03 — Divergências documentais.** O README local e os registros de release divergem quanto ao estado da v1.2.0. A especificação e os registros de limitações divergem quanto ao OCR para páginas PDF sem texto. [Evidências e estado](docs/definitive-release/MASTER_AUDIT_TRACKER.md#itens-encontrados-no-baseline)
 
 Registro transparente de restrições técnicas, riscos observados no ambiente e limites funcionais planejados.

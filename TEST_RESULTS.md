@@ -1,5 +1,18 @@
 # TEST_RESULTS.md — Registro Factual de Verificações e Testes
 
+## Operação de release definitiva — Fase 01 (02/12/2026)
+
+| Verificação | Resultado atual |
+| --- | --- |
+| `npm run typecheck` e `npm run lint` | Código de saída 0 em ambos. |
+| `npm run build -- --outDir <diretório temporário>` | Código de saída 0 para Main, Preload e Renderer. O build usou o fonte ignorado presente no workspace. |
+| Tipagem do renderer em snapshot de `ecfbfc8` por `git archive` | Código de saída 1. `TS2307` no import de `VaultPage` e `TS2322` no uso do componente em `AppShell.tsx`. |
+| Vitest nas suítes `deadlineCalculator`, `plainLanguageTranslator` e `triageClassifier` | 3 arquivos e 13 testes aprovados. Aviso de compatibilidade futura no carregamento da configuração Vite. |
+| `npm run test:e2e -- --list` | 1 teste em 1 arquivo. Listagem sem executar o cenário. |
+| Inspeção local de ASAR e PE | 12.709 entradas, CSP no HTML, marcadores demo pesquisados ausentes e diretório de certificados vazio nos dois executáveis. |
+
+Suíte completa, execução E2E, auditoria de dependências e teste de instalação seguem pendentes. [Detalhes da verificação](docs/definitive-release/PREVIOUS_AUDIT_VERIFICATION.md)
+
 ## Operação de release definitiva — Fase 00 (02/12/2026)
 
 | Verificação executada | Resultado observado |

@@ -7,7 +7,8 @@ Cada tarefa abaixo possui escopo pequeno e critério objetivo de verificação.
 - [x] Registrar o estado inicial do Git, as referências e a edição local do README.
 - [x] Isolar o trabalho em `codex/definitive-release` e verificar o ponto de recuperação por SHA-256 e `git bundle verify`.
 - [x] Registrar o fonte ignorado e os artefatos preservados no [tracker da auditoria](docs/definitive-release/MASTER_AUDIT_TRACKER.md).
-- [ ] Após aprovação, comparar a tag e os quatro commits da auditoria anterior e classificar as alegações dos relatórios com evidências independentes.
+- [x] Comparar a tag e os quatro commits e classificar as alegações dos relatórios. [Evidência da Fase 01](docs/definitive-release/PREVIOUS_AUDIT_VERIFICATION.md)
+- [ ] Após aprovação da Fase 01, inventariar implementação, superfícies e funcionalidades na Fase 02.
 
 ---
 
