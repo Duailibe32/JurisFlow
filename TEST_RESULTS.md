@@ -1,27 +1,30 @@
 # TEST_RESULTS.md — Registro Factual de Verificações e Testes
 
-## Versão `1.5.0` — Revisão Obrigatória, Document Studio, Explorador de Documentos e Visualizador PDF (`feature/document-studio`, 02/12/2026)
+## Versão `1.5.0` final congelada — instalador para conferência (`feature/document-studio`, commit `9d2b377`, 02/12/2026)
 
-Execução sequencial única (log local da sessão), sobre o código final desta versão:
+Execução sequencial sobre o código final (após a correção do isolamento da memória por cliente + processo):
 
 | Verificação | Comando / Alvo | Resultado observado |
 | :--- | :--- | :--- |
-| TypeScript (`strict`, `noUncheckedIndexedAccess`) | `npm run typecheck` | Exit code `0` (5 s). |
-| ESLint (TS + React 19 hooks) | `npm run lint` | Exit code `0` (13 s). |
-| Unitários + Integração (Vitest) | `npm test` | **41/41 arquivos**, **106/106 testes** aprovados (inclui o novo `document-explorer.test.ts`, 3 testes: pastas virtuais, homônimos, importação recursiva com laço de junção, mover/desfazer, lixeira, exportação sem sobrescrita com SHA idêntico, migração `0013` idempotente, gravação inteligente de cadastro com CPF/CNJ validados e auditoria). |
+| TypeScript (`strict`, `noUncheckedIndexedAccess`) | `npm run typecheck` | Exit code `0`. |
+| ESLint (TS + React 19 hooks) | `npm run lint` | Exit code `0`. |
+| Unitários + Integração (Vitest) | `npm test` | **42/42 arquivos**, **109/109 testes** aprovados (inclui `explorer-content-and-memory.test.ts`: busca no conteúdo, miniaturas, sugestão por hábito e memória isolada por cliente + processo). |
 | Build de Produção | `npm run build` | Exit code `0` (Main, Preload, Renderer). |
-| E2E Electron (Playwright) | `npm run test:e2e` | **4/4 aprovados** em 27,2 s: `electron-document-explorer.spec.ts` (9,9 s), `electron-document-studio.spec.ts` (4,9 s), `electron-mvp-persistence.spec.ts` (4,2 s), `electron-review-modal.spec.ts` (7,3 s). |
-| Geometria do visualizador PDF (E2E) | PDF A4 paisagem sintético | Proporção renderizada `882 × 623,64` (CSS) para página `1102 × 779` px → `1,4143`, igual à esperada (`1,4143`, tolerância `0,01`); retrato também conferido. Arquivo `test-results/screenshots-1.5.0/pdf-geometry-landscape.json`. |
-| Capturas reais (E2E) | `test-results/screenshots-1.5.0/` | Explorador 1366×768 e 1920×1080 (claro/escuro), ferramentas PDF 1280 px, modal de revisão e documento gerado no Studio. |
+| E2E Electron (Playwright) | `npm run test:e2e` | **5/5 aprovados** em 35,3 s (Explorador, Studio, persistência MVP, modal de revisão e comparação automática de telas claro/escuro). |
+| Verificação dirigida da `0014` (teste temporário, executado e removido para manter a suíte em 109) | onboarding real → importação de PDF sintético → busca, miniatura, pasta, memória → `.jfbackup` → restauração | `0014` aplicada; após a restauração: busca no conteúdo encontra o documento, miniatura idêntica, memória só no mesmo cliente + processo, item de pasta preservado, gatilhos FTS presentes, `integrity_check = ok`, cadeia de auditoria válida. Arquivo da verificação preservado fora do repositório (scratchpad da sessão). |
+| Criptografia (mesma verificação) | bytes de `jurisflow.db`/`-wal`/`-shm` e do `.jfbackup` | Nenhum marcador sintético (texto, memória, PNG) em claro; cabeçalho não é `SQLite format 3`; chave errada não abre o banco. |
+| RBAC e sessão (mesma verificação, opções idênticas às de `handlers.ts`) | `executeSecureHandler` | Perfil Financeiro: `FORBIDDEN` em busca, miniaturas e memória; Visualizador: busca permitida, memória `FORBIDDEN`; sessão bloqueada: `UNAUTHORIZED` nos 5 canais novos; miniatura não imagem: `VALIDATION_ERROR`. |
 | Auditoria de dependências de produção | `npm audit --omit=dev` | **0 vulnerabilities** (nenhum pacote npm novo). |
-| Empacotamento Windows NSIS x64 | `npm run dist:win` | Exit code `0` (119 s); `release/v1.5.0/JurisFlow-Setup-1.5.0-x64.exe` (`195.254.748` bytes), SHA-256 `44bd08d35bf1c68d7f3d76f1c39c7b13db6a5c4172593754b7c7856ee86ab2c7`; `SHA256SUMS.txt` gerado (instalador, `.blockmap`, `JurisFlow.exe`). Sem assinatura Authenticode (nenhum certificado configurado). |
-| Inspeção `app.asar` | `@electron/asar` 3.4.1 (`listPackage`) | `12.712` entradas, **0 suspeitas** (`.db`, `.jfbackup`, `.env`, `src/`, `tests/`, segredos). |
-| Smoke test nativo no binário empacotado | `JurisFlow.exe` com `ELECTRON_RUN_AS_NODE=1` (Node `24.22.3`) | SQLCipher: cabeçalho cifrado `true`, chave errada rejeitada `true`, ida e volta `"sintetico"`; `sharp` SVG → PNG `40×20` (`144` bytes). |
+| Processos bloqueando arquivos | `Get-Process` | Nenhum processo do JurisFlow em execução antes do empacotamento e após o smoke test. |
+| Empacotamento Windows NSIS x64 | `npm run dist:win` | Exit code `0` (150 s), árvore de trabalho limpa; `release/v1.5.0/JurisFlow-Setup-1.5.0-x64.exe` (`195.261.848` bytes), SHA-256 `2b7505e79e586fbbf5ebed442100d48b2e46727a74777c613812f3bd32229dbd`; `.blockmap` `002bb795…3ede632`; `JurisFlow.exe` `0fcaa297…b2e66`. `SHA256SUMS.txt` regenerado e conferido de forma independente com `Get-FileHash`. Sem assinatura Authenticode. |
+| Correspondência instalador × código | `app.asar` × `out/` do build do commit `9d2b377` | **42/42** arquivos JS/CSS/HTML idênticos (SHA-256); o `main` empacotado contém a migração `0014` e a chave `(client_id, process_id, token)`. |
+| Inspeção `app.asar` | `@electron/asar` (`listPackage`) | `12.714` entradas, **0 suspeitas** (`.db`, `.jfbackup`, `.env`, `src/`, `tests/`, segredos). |
+| Smoke test nativo no binário empacotado | `JurisFlow.exe` com `ELECTRON_RUN_AS_NODE=1` (Node `24.22.3`) | Exit `0`. SQLCipher: cabeçalho cifrado `true`, chave errada rejeitada `true`, ida e volta `"sintetico"`; `sharp` SVG → PNG `40×20` (`144` bytes). |
 | Instaladores anteriores intactos | SHA-256 recalculado | `1.3.0` = `3d1c0323…9973374` e `1.4.0-rc.1` = `ca409742…10b390a2a3ace` (idênticos aos registrados). |
 
 ### Observações honestamente registradas
-- A primeira execução do smoke test falhou por defeitos do **script de verificação** (carregava o `sharp` direto de `app.asar.unpacked`, sem o `detect-libc` que fica no `app.asar`; e não fechava a conexão de chave errada antes de apagar o diretório temporário). Corrigido o script; o binário não foi alterado.
-- Nenhum teste foi desativado ou afrouxado para passar. A aprovação visual final do usuário ainda está pendente: a versão não foi publicada (sem merge na `main`, tag, push ou Release).
+- Antes do congelamento, a memória de campos oferecia valores do escopo geral a clientes e compartilhava valores entre processos do mesmo cliente. Corrigido (escopo exato cliente + processo); a `0014` ainda não havia sido aplicada em nenhum banco real, então a alteração não exige migração adicional.
+- Nenhum teste foi desativado ou afrouxado. Não executados: instalação/atualização em máquina limpa e conferência visual humana (pendentes com o usuário). Nada foi publicado: sem merge na `main`, tag, push ou Release.
 
 ## Candidato `1.4.0-rc.1` — Estúdio de Documentos e Identidade Visual (`feature/document-studio`, 02/12/2026)
 
