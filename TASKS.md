@@ -2,6 +2,18 @@
 
 Cada tarefa abaixo possui escopo pequeno e critério objetivo de verificação.
 
+## JurisFlow 1.5.0 — Document Studio + Explorador (branch `feature/document-studio`)
+
+- [x] Diagnosticar e corrigir a causa raiz do modal de revisão que fechava/perdia foco (E2E `electron-review-modal.spec.ts`, dados do CPF/CNJ conferidos no PDF gerado).
+- [x] Redesenhar a revisão pré-geração (categorias, máscaras, validação, obrigatórios/opcionais, formatos, destino, nome previsto, prévia).
+- [x] Gravação opcional no cadastro com RBAC, validação, isolamento e auditoria (`document-explorer.test.ts`).
+- [x] Corrigir a distorção do visualizador PDF e entregar visualizador profissional (proporção medida no E2E: paisagem 882×624 ≈ 1,414).
+- [x] Explorador de Documentos com pastas virtuais (`0013`), Lixeira, favoritos, exportação segura, importação recursiva e Ferramentas PDF recolhíveis.
+- [x] Corrigir os 4 testes herdados do Studio e o itálico indevido em variáveis com sublinhado.
+- [x] E2E `electron-document-studio.spec.ts` e `electron-document-explorer.spec.ts`.
+- [x] Versão 1.5.0, instalador, SHA-256, auditoria do asar e smoke test nativo (ver `TEST_RESULTS.md`).
+- [ ] **Aguardando aprovação visual do usuário** para merge na `main`, tag `v1.5.0` e publicação.
+
 ## Operação de release definitiva — Fase 00
 
 - [x] Registrar o estado inicial do Git, as referências e a edição local do README.

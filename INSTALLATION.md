@@ -1,4 +1,4 @@
-# INSTALLATION.md — Empacotamento e Instalação no Windows (`v1.3.0`)
+# INSTALLATION.md — Empacotamento e Instalação no Windows (`v1.5.0`)
 
 ---
 
@@ -11,11 +11,13 @@
 
 ## 2. Artefato Oficial Gerado (`electron-builder` NSIS x64)
 
-- **Nome do Produto:** JurisFlow — Intelligent Legal Workspace (`v1.3.0` Uso Pessoal)
+- **Nome do Produto:** JurisFlow — Intelligent Legal Workspace (`v1.5.0` Uso Pessoal — candidato final, aguardando aprovação visual)
 - **Identificador da Aplicação (`appId`):** `br.com.jurisflow.desktop`
-- **Instalador Gerado:** `release/v1.3.0/JurisFlow-Setup-1.3.0-x64.exe` (`195.139.199 bytes`, ~186,1 MiB)
-- **SHA-256 Verificado (Instalador):** `3d1c0323dcd160196f1fac8f6fc3bdeb5a908519054b6fd434c1596bd9973374` (registrado também em [release/v1.3.0/SHA256SUMS.txt](./release/v1.3.0/SHA256SUMS.txt))
-- **Executável Principal (`win-unpacked`):** `release/v1.3.0/win-unpacked/JurisFlow.exe` (`250.417.152 bytes`, SHA-256 `b23878d0aef37f629b9f3c5acd0abb949c20b4f3403fe4888d7e890963a3f8a6`)
+- **Instalador Gerado:** `release/v1.5.0/JurisFlow-Setup-1.5.0-x64.exe` (`195.254.748 bytes`, ~186,2 MiB)
+- **SHA-256 Verificado (Instalador):** `44bd08d35bf1c68d7f3d76f1c39c7b13db6a5c4172593754b7c7856ee86ab2c7` (registrado também em `release/v1.5.0/SHA256SUMS.txt`, junto do `.blockmap` e do executável)
+- **Executável Principal (`win-unpacked`):** `release/v1.5.0/win-unpacked/JurisFlow.exe` (`250.417.152 bytes`, SHA-256 `775f5b6811d85b9b6a5a8ac3352396a0e870c05184d52ac4f044ce3955a3a80c`)
+- **Versões anteriores preservadas (hash conferido em 02/12/2026):** `release/v1.3.0/JurisFlow-Setup-1.3.0-x64.exe` (SHA-256 `3d1c0323dcd160196f1fac8f6fc3bdeb5a908519054b6fd434c1596bd9973374`) e `release/v1.4.0-rc.1/JurisFlow-Setup-1.4.0-rc.1-x64.exe` (SHA-256 `ca409742421db7e769392d64a380af833d35a4993fc9fc8943d10b390a2a3ace`).
+- **Atualização a partir da 1.3.0/1.4.0-rc.1:** banco, cofre e backups ficam em `%LOCALAPPDATA%\JurisFlowData\` e são preservados (seção 3); a migração aditiva `0013` (pastas virtuais do Explorador) roda uma única vez após o backup automático pré-migração.
 - **Configuração em [electron-builder.yml](./electron-builder.yml):**
   - Assistente NSIS interativo em **Português do Brasil (`pt_BR`, código `1046`)** (`oneClick: false`, `allowToChangeInstallationDirectory: true`, `perMachine: false` — dispensa elevação UAC desnecessária).
   - **Página de Componentes Opcionais (`nsDialogs`):** permite marcar opcionalmente durante o setup a instalação do motor local **Ollama** (via `winget`) e a inicialização automática com o Windows (Bandeja), mantendo 100% opt-in.
@@ -42,7 +44,7 @@
 ## 4. Transparência sobre Assinatura de Código (SmartScreen)
 
 - **Situação atual:** Não há certificado comercial EV/OV de assinatura de código configurado neste ambiente; o `electron-builder` registra explicitamente *"no code signing certificate configured, signing is skipped"*.
-- Ao executar `JurisFlow-Setup-1.3.0-x64.exe` pela primeira vez em outra máquina Windows, o **Microsoft Defender SmartScreen** poderá exibir aviso de editor desconhecido ("Mais informações -> Executar assim mesmo"). A integridade local pode ser conferida previamente comparando o hash `Get-FileHash JurisFlow-Setup-1.3.0-x64.exe -Algorithm SHA256`.
+- Ao executar `JurisFlow-Setup-1.5.0-x64.exe` pela primeira vez em outra máquina Windows, o **Microsoft Defender SmartScreen** poderá exibir aviso de editor desconhecido ("Mais informações -> Executar assim mesmo"). A integridade local pode ser conferida previamente comparando o hash `Get-FileHash JurisFlow-Setup-1.5.0-x64.exe -Algorithm SHA256`.
 
 ---
 

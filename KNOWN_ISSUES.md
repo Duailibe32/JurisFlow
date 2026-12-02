@@ -38,4 +38,13 @@ Registro transparente de restrições técnicas, riscos observados no ambiente e
    - Arquivos `.docm` (com suporte a macros), binários ActiveX e archives ZIP com expansão excessiva são rejeitados por segurança.
    - **Assinaturas visuais** gravadas no Estúdio são representações gráficas ilustrativas que exigem autorização explícita por documento e **não substituem** assinatura eletrônica avançada/qualificada (ICP-Brasil).
 8. **Status de candidato (`1.4.0-rc.1`):** aguarda homologação visual humana das interfaces do Estúdio e teste de instalação/upgrade em máquina limpa antes de promoção à versão estável.
+9. **Limitações do Explorador e do visualizador (`1.5.0`):**
+   - **Sem anotações nem impressão direta no visualizador.** Não foram adicionados botões fictícios: para imprimir, use "Exportar cópia" (o arquivo exportado deixa de estar protegido pelo cofre) ou o formato "PDF para impressão" do Studio.
+   - **DOCX e formatos não PDF/imagem/TXT** são exibidos como **prévia textual simplificada** (aviso explícito na tela); a fidelidade de leiaute só é garantida abrindo o arquivo exportado no Word.
+   - **PDF digitalizado sem camada de texto:** a busca usa o texto do OCR e informa a contagem, mas não destaca posições na página.
+   - **Ferramentas PDF geram derivados:** "Girar" e "Reorganizar" incluem só as páginas informadas; "Dividir" gera uma parte por operação; "Unir" usa o Montador de Dossiês. O original nunca é alterado.
+   - **Arrastar arquivos do Windows** para o Explorador envia à Triagem (revisão humana obrigatória), não direto a uma pasta.
+   - **Miniaturas** são geradas sob demanda e mantidas só em memória (até 80); não há cache em disco.
+   - **Nó "Modelos e papéis timbrados"** apenas direciona ao Document Studio, onde modelos e papéis timbrados são gerenciados.
+10. **Status (`1.5.0`):** instalador gerado e validado localmente; **aguarda aprovação visual do usuário** antes de merge na `main`, tag `v1.5.0`, `git push` ou GitHub Release (nenhum desses passos foi executado).
 7. **PDFs exclusivamente escaneados sem camada de texto embutida:** a extração direta de PDF usa `pdfjs-dist` (`getTextContent`); quando um PDF tiver menos de 15 caracteres extraíveis (`hasSearchableText = false`), ele é sinalizado para revisão humana na triagem, enquanto imagens (`.png`, `.jpg`, `.jpeg`, `.webp`, `.tif`, `.tiff`) passam diretamente por OCR offline (`tesseract_por`). Rasterização automática página a página de PDFs puramente imagem para OCR em lote pode ser adicionada como melhoria incremental sem alterar o banco.

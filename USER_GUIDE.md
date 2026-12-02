@@ -1,4 +1,4 @@
-# USER_GUIDE.md — Manual do Usuário (`JurisFlow v1.0.0`)
+# USER_GUIDE.md — Manual do Usuário (`JurisFlow v1.5.0`)
 
 > **Seu escritório. Seus processos. Tudo sob controle.**
 
@@ -48,6 +48,25 @@ O **JurisFlow** funciona **100% offline / local-first** no Windows 10/11 (x64) e
 - **Assistente Jurídico (IA Opcional):** desabilitado por padrão; permite conectar **Ollama local** ou **Gemini/OpenAI/Claude** sob consentimento explícito por envio, com recuperação RAG por página/arquivo e proteção anti-*Prompt Injection*.
 
 ---
+
+## 3.1 Novidades da versão 1.5.0
+
+### Explorador de Documentos (`Documentos → Explorador de Documentos`)
+- **Navegação:** à esquerda, Todos, Recentes, Favoritos, Clientes (com as subpastas 01–10), Pastas personalizadas, Arquivadas, Documentos do escritório e Lixeira. Os painéis laterais podem ser redimensionados (arraste a borda) ou recolhidos.
+- **Pastas personalizadas:** "Nova pasta" cria pastas e subpastas. Pastas são apenas organização: o arquivo continua único e protegido no cofre. Uma pasta criada dentro de um cliente só aceita documentos desse cliente.
+- **Organizar:** selecione (Ctrl/Shift + clique, Ctrl+A) e use "Adicionar à pasta", "Mover" ou arraste para uma pasta da árvore (segure Ctrl para copiar). "Desfazer" aparece na barra inferior.
+- **Atalhos:** Enter abre, F2 renomeia, Delete envia à Lixeira (com confirmação), Ctrl+F busca, Esc limpa a seleção.
+- **Importar:** "Importar arquivos", "Importar pasta (recursiva)" ou arraste arquivos do Windows — tudo passa pela Triagem para revisão humana.
+- **Exportar:** documento ou pasta inteira para uma pasta do Windows; nada é sobrescrito. A cópia exportada deixa de estar protegida pelo cofre.
+
+### Visualizador PDF
+- Zoom de 25% a 400%, ajustar à largura/altura/página, tamanho real, rolagem contínua ou página a página, miniaturas, ir para página, girar a visualização (não altera o arquivo), selecionar/copiar texto, pesquisar com destaque (Ctrl+F), propriedades e tela cheia.
+- "Ferramentas PDF" abre um painel lateral: extrair, girar, reorganizar, dividir, unir (Montador de Dossiês), otimizar para PJe/e-Proc/Meu INSS, tarja definitiva verificada e exportar. Toda ferramenta gera um **novo derivado**; o original é preservado.
+
+### Revisar documento (Petições e modelos → Revisar e Gerar)
+- Campos agrupados por categoria com máscaras e validação. Campos obrigatórios (*) bloqueiam a geração; opcionais em branco exigem confirmação.
+- Valores do cadastro aparecem preenchidos; digitar substitui **apenas neste documento**, a menos que você escolha "atualizar o cadastro" (com confirmação).
+- Escolha PDF Digital, PDF para impressão ou Word DOCX e o destino. O aviso de sucesso só aparece após o arquivo ser realmente gerado.
 
 ## 4. Backup e Recuperação Segura
 

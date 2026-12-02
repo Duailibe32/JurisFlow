@@ -1,5 +1,17 @@
 # DECISIONS.md — Registro de Decisões Arquiteturais (ADRs)
 
+### ADR-024 — Pastas virtuais no banco, visualizador com geometria por viewport e revisão com lista estável (JurisFlow 1.5.0)
+
+**Decidido em 02/12/2026.**
+
+- **Contexto:** o modal de revisão perdia o foco ao digitar; páginas PDF apareciam distorcidas; o repositório não permitia organização livre sem duplicar arquivos.
+- **Decisão:**
+  1. A lista de campos da revisão deriva apenas dos tokens do documento (`buildReviewFieldStates`); valores digitados nunca entram na chave de consultas. O diálogo é um portal com foco preso e controle de teclado mesmo quando o foco sai do painel.
+  2. O visualizador calcula a caixa CSS de cada página pelo `viewport` do pdf.js (com `/Rotate`), usa `devicePixelRatio` com teto de 16 MP por canvas e renderiza só páginas próximas da área visível.
+  3. Pastas do Explorador são **metadados** no SQLCipher (`0013`, aditiva). Documentos continuam únicos no cofre; vínculo de cliente/processo do documento nunca muda ao mover entre pastas; pasta de cliente só aceita documentos do mesmo cliente; exclusão definitiva de pasta remove só a organização.
+  4. Miniaturas existem apenas em memória do renderer (limite de 80) e são descartadas ao desmontar (o bloqueio da sessão desmonta a área autenticada).
+- **Consequências:** sem cópias físicas, backup/restauração cobre pastas automaticamente, e nenhuma decisão de organização altera originais. Visualização fiel de DOCX não é feita (prévia textual sinalizada).
+
 ### ADR-023 — Verificação de release a partir da árvore versionada
 
 **Decidido em 02/12/2026.** A validação de reprodutibilidade de release deve usar uma cópia limpa do commit candidato. No baseline, a tipagem passou no workspace com `VaultPage.tsx` local e falhou na árvore exportada pelo Git. Verificações de execução do produto instalado exigem evidência do pacote candidato. [Verificação da Fase 01](docs/definitive-release/PREVIOUS_AUDIT_VERIFICATION.md)
