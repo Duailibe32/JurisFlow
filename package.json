@@ -20,6 +20,7 @@
     "db:generate": "drizzle-kit generate",
     "icon:generate": "node scripts/generate-icon.mjs",
     "branding:generate": "node scripts/generate-branding.mjs",
+    "verify:signing": "node scripts/verify-signing-env.mjs",
     "dist:dir": "npm run build && electron-builder --win dir",
     "dist:win": "npm run branding:generate && npm run build && electron-builder --win nsis"
   },

@@ -4,10 +4,19 @@ import path from 'node:path';
 import { AppError } from '@shared/errors';
 import {
   onboardingInputSchema,
+  teamUserCreateSchema,
+  teamUserResetPasswordSchema,
+  teamUserUpdateSchema,
+  type AvailableLoginUserDto,
   type ChangePasswordInput,
   type OnboardingInput,
   type RecoverPasswordInput,
+  type RoleCode,
   type SecuritySettingsUpdate,
+  type TeamUserCreateInput,
+  type TeamUserDto,
+  type TeamUserResetPasswordInput,
+  type TeamUserUpdateInput,
 } from '@shared/schemas/auth';
 import type { SystemStatusDto } from '@shared/schemas/ipc';
 import {
@@ -24,7 +33,31 @@ import { openEncryptedDatabase, type DatabaseConnection } from '@database/connec
 import { runDatabaseMigrations } from '@database/migrations';
 import { runDatabaseSeeds } from '@database/seed';
 import type { AuditService } from './auditService';
-import type { BootstrapConfigStore, VaultEnvelopeFile } from './bootstrapConfig';
+import type {
+  BootstrapConfigStore,
+  VaultEnvelopeFile,
+  VaultEnvelopeUserEntry,
+} from './bootstrapConfig';
+
+function splitOabDisplay(oabDisplay: string): { oabNumber: string | null; oabUf: string | null } {
+  const trimmed = oabDisplay.trim();
+  if (!trimmed) return { oabNumber: null, oabUf: null };
+  const slashIdx = trimmed.indexOf('/');
+  if (slashIdx > 0) {
+    return {
+      oabNumber: trimmed.slice(0, slashIdx).trim() || null,
+      oabUf: trimmed.slice(slashIdx + 1).trim().toUpperCase() || null,
+    };
+  }
+  return { oabNumber: trimmed, oabUf: null };
+}
+
+function formatOabDisplay(oabNumber: string | null, oabUf: string | null): string {
+  const num = (oabNumber ?? '').trim();
+  const uf = (oabUf ?? '').trim();
+  if (num && uf) return `${num}/${uf}`;
+  return num || uf;
+}
 
 export interface DpapiProvider {
   isAvailable: () => boolean;
@@ -54,6 +87,28 @@ export class AuthService {
   public getStatus(): SystemStatusDto {
     const cfg = this.ctx.configStore.getConfig();
     const user = this.ctx.session.getUser();
+    const envelope =
+      cfg.initialized && cfg.vaultRootPath
+        ? this.ctx.configStore.getVaultEnvelope(cfg.vaultRootPath)
+        : null;
+
+    const availableUsers: AvailableLoginUserDto[] = envelope
+      ? [
+          {
+            username: envelope.username,
+            fullName: envelope.fullName,
+            roleCode: envelope.roleCode,
+          },
+          ...(envelope.additionalUsers ?? [])
+            .filter((u) => u.isActive)
+            .map((u) => ({
+              username: u.username,
+              fullName: u.fullName,
+              roleCode: u.roleCode,
+            })),
+        ]
+      : [];
+
     return {
       initialized: cfg.initialized,
       unlocked: this.ctx.session.isUnlocked() && this.ctx.getConnection() !== null,
@@ -74,6 +129,7 @@ export class AuthService {
             oabDisplay: user.oabDisplay,
           }
         : null,
+      availableUsers,
     };
   }
 
@@ -275,7 +331,7 @@ export class AuthService {
     }
   }
 
-  public loginWithPassword(password: string): SystemStatusDto {
+  public loginWithPassword(password: string, username?: string): SystemStatusDto {
     const cfg = this.ctx.configStore.getConfig();
     if (!cfg.initialized || !cfg.vaultRootPath) {
       throw new AppError('NOT_FOUND', 'O JurisFlow ainda não foi configurado.');
@@ -289,14 +345,62 @@ export class AuthService {
       );
     }
 
-    const valid = verifyPassword(password, envelope.passwordSalt, envelope.passwordHash);
+    const normalizedUsername = username?.trim().toLowerCase() ?? '';
+    const isPrimary = !normalizedUsername || normalizedUsername === envelope.username.toLowerCase();
+
+    if (isPrimary) {
+      const valid = verifyPassword(password, envelope.passwordSalt, envelope.passwordHash);
+      if (!valid) {
+        throw new AppError('UNAUTHORIZED', 'Senha incorreta.');
+      }
+
+      const dek = unwrapDekWithSecret(envelope.wrappedDek, password);
+      try {
+        return this.openSessionWithDek(
+          cfg.vaultRootPath,
+          cfg.inactivityMinutes,
+          {
+            userId: envelope.userId,
+            username: envelope.username,
+            fullName: envelope.fullName,
+            oabDisplay: envelope.oabDisplay,
+            roleCode: envelope.roleCode,
+          },
+          dek,
+          'password',
+        );
+      } finally {
+        dek.fill(0);
+      }
+    }
+
+    const matched = (envelope.additionalUsers ?? []).find(
+      (u) => u.username.toLowerCase() === normalizedUsername,
+    );
+    if (!matched || !matched.isActive) {
+      throw new AppError('UNAUTHORIZED', 'Usuário não encontrado ou desativado.');
+    }
+
+    const valid = verifyPassword(password, matched.passwordSalt, matched.passwordHash);
     if (!valid) {
       throw new AppError('UNAUTHORIZED', 'Senha incorreta.');
     }
 
-    const dek = unwrapDekWithSecret(envelope.wrappedDek, password);
+    const dek = unwrapDekWithSecret(matched.wrappedDek, password);
     try {
-      return this.openSessionWithDek(cfg.vaultRootPath, cfg.inactivityMinutes, envelope, dek, 'password');
+      return this.openSessionWithDek(
+        cfg.vaultRootPath,
+        cfg.inactivityMinutes,
+        {
+          userId: matched.userId,
+          username: matched.username,
+          fullName: matched.fullName,
+          oabDisplay: matched.oabDisplay,
+          roleCode: matched.roleCode,
+        },
+        dek,
+        'password',
+      );
     } finally {
       dek.fill(0);
     }
@@ -318,7 +422,19 @@ export class AuthService {
 
     const dek = this.ctx.dpapi.decrypt(envelope.dpapiWrappedDekBase64);
     try {
-      return this.openSessionWithDek(cfg.vaultRootPath, cfg.inactivityMinutes, envelope, dek, 'dpapi');
+      return this.openSessionWithDek(
+        cfg.vaultRootPath,
+        cfg.inactivityMinutes,
+        {
+          userId: envelope.userId,
+          username: envelope.username,
+          fullName: envelope.fullName,
+          oabDisplay: envelope.oabDisplay,
+          roleCode: envelope.roleCode,
+        },
+        dek,
+        'dpapi',
+      );
     } finally {
       dek.fill(0);
     }
@@ -409,7 +525,23 @@ export class AuthService {
       throw new AppError('SECURITY_ERROR', 'Envelope não encontrado.');
     }
 
-    const valid = verifyPassword(input.currentPassword, envelope.passwordSalt, envelope.passwordHash);
+    const isPrimary = user.id === envelope.userId;
+    const additionalIndex = isPrimary
+      ? -1
+      : (envelope.additionalUsers ?? []).findIndex((u) => u.userId === user.id);
+
+    const targetSalt = isPrimary
+      ? envelope.passwordSalt
+      : envelope.additionalUsers?.[additionalIndex]?.passwordSalt;
+    const targetHash = isPrimary
+      ? envelope.passwordHash
+      : envelope.additionalUsers?.[additionalIndex]?.passwordHash;
+
+    if (!targetSalt || !targetHash) {
+      throw new AppError('SECURITY_ERROR', 'Credencial do usuário não localizada no envelope.');
+    }
+
+    const valid = verifyPassword(input.currentPassword, targetSalt, targetHash);
     if (!valid) {
       throw new AppError('UNAUTHORIZED', 'A senha atual informada está incorreta.');
     }
@@ -432,13 +564,29 @@ export class AuthService {
         )
         .run(hashHex, saltHex, JSON.stringify(nextWrappedDek), now, user.id);
 
-      this.ctx.configStore.saveVaultEnvelope(cfg.vaultRootPath, {
-        ...envelope,
-        passwordSalt: saltHex,
-        passwordHash: hashHex,
-        wrappedDek: nextWrappedDek,
-        updatedAt: now,
-      });
+      if (isPrimary) {
+        this.ctx.configStore.saveVaultEnvelope(cfg.vaultRootPath, {
+          ...envelope,
+          passwordSalt: saltHex,
+          passwordHash: hashHex,
+          wrappedDek: nextWrappedDek,
+          updatedAt: now,
+        });
+      } else {
+        const nextAdditional = [...(envelope.additionalUsers ?? [])];
+        const prev = nextAdditional[additionalIndex]!;
+        nextAdditional[additionalIndex] = {
+          ...prev,
+          passwordSalt: saltHex,
+          passwordHash: hashHex,
+          wrappedDek: nextWrappedDek,
+        };
+        this.ctx.configStore.saveVaultEnvelope(cfg.vaultRootPath, {
+          ...envelope,
+          additionalUsers: nextAdditional,
+          updatedAt: now,
+        });
+      }
 
       this.ctx.audit.append(conn.sqlite, {
         userId: user.id,
@@ -523,6 +671,382 @@ export class AuthService {
     return this.getStatus();
   }
 
+  public listTeamUsers(): TeamUserDto[] {
+    const cfg = this.ctx.configStore.getConfig();
+    const conn = this.ctx.getConnection();
+    if (!cfg.vaultRootPath || !conn) {
+      throw new AppError('UNAUTHORIZED', 'Sessão bloqueada.');
+    }
+    const envelope = this.ctx.configStore.getVaultEnvelope(cfg.vaultRootPath);
+    const primaryUserId = envelope?.userId ?? '';
+
+    const rows = conn.sqlite
+      .prepare(
+        `SELECT u.id, u.username, u.full_name, u.oab_number, u.oab_uf, u.email,
+                u.is_active, u.last_login_at, u.created_at, r.code AS role_code
+         FROM users u
+         JOIN roles r ON r.id = u.role_id
+         WHERE u.deleted_at IS NULL
+         ORDER BY CASE WHEN u.id = ? THEN 0 ELSE 1 END, u.created_at ASC`,
+      )
+      .all(primaryUserId) as Array<{
+      id: string;
+      username: string;
+      full_name: string;
+      oab_number: string | null;
+      oab_uf: string | null;
+      email: string | null;
+      is_active: number;
+      last_login_at: string | null;
+      created_at: string;
+      role_code: RoleCode;
+    }>;
+
+    return rows.map((r) => ({
+      id: r.id,
+      username: r.username,
+      fullName: r.full_name,
+      oabDisplay: formatOabDisplay(r.oab_number, r.oab_uf),
+      email: r.email ?? '',
+      roleCode: r.role_code,
+      isActive: r.is_active === 1,
+      isPrimaryAdmin: r.id === primaryUserId,
+      lastLoginAt: r.last_login_at,
+      createdAt: r.created_at,
+    }));
+  }
+
+  public createTeamUser(rawInput: TeamUserCreateInput): TeamUserDto {
+    const cfg = this.ctx.configStore.getConfig();
+    const actor = this.ctx.session.getUser();
+    const conn = this.ctx.getConnection();
+    if (!cfg.vaultRootPath || !actor || !conn) {
+      throw new AppError('UNAUTHORIZED', 'Sessão bloqueada.');
+    }
+
+    const input = teamUserCreateSchema.parse(rawInput);
+    const envelope = this.ctx.configStore.getVaultEnvelope(cfg.vaultRootPath);
+    if (!envelope) {
+      throw new AppError('SECURITY_ERROR', 'Envelope do cofre não encontrado.');
+    }
+
+    const existing = conn.sqlite
+      .prepare('SELECT id FROM users WHERE LOWER(username) = LOWER(?) AND deleted_at IS NULL')
+      .get(input.username) as { id: string } | undefined;
+    if (
+      existing ||
+      envelope.username.toLowerCase() === input.username ||
+      (envelope.additionalUsers ?? []).some((u) => u.username.toLowerCase() === input.username)
+    ) {
+      throw new AppError('CONFLICT', `O usuário "${input.username}" já está cadastrado.`);
+    }
+
+    const roleRow = conn.sqlite
+      .prepare('SELECT id FROM roles WHERE code = ?')
+      .get(input.roleCode) as { id: string } | undefined;
+    if (!roleRow) {
+      throw new AppError('NOT_FOUND', `Perfil RBAC "${input.roleCode}" não encontrado.`);
+    }
+
+    const dek = this.ctx.session.getDekCopy();
+    if (!dek) {
+      throw new AppError('UNAUTHORIZED', 'Chave da sessão indisponível.');
+    }
+
+    try {
+      const userId = crypto.randomUUID();
+      const now = new Date().toISOString();
+      const { saltHex, hashHex } = hashPassword(input.password);
+      const wrappedDek = wrapDekWithSecret(dek, input.password);
+      const { oabNumber, oabUf } = splitOabDisplay(input.oabDisplay);
+
+      conn.sqlite
+        .prepare(
+          `INSERT INTO users (
+            id, role_id, username, full_name, oab_number, oab_uf, email,
+            password_hash, password_salt, wrapped_dek, recovery_wrapped_dek,
+            is_active, last_login_at, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, ?, ?)`,
+        )
+        .run(
+          userId,
+          roleRow.id,
+          input.username,
+          input.fullName,
+          oabNumber,
+          oabUf,
+          input.email || null,
+          hashHex,
+          saltHex,
+          JSON.stringify(wrappedDek),
+          JSON.stringify(envelope.recoveryWrappedDek),
+          now,
+          now,
+        );
+
+      const newEntry: VaultEnvelopeUserEntry = {
+        userId,
+        username: input.username,
+        fullName: input.fullName,
+        oabDisplay: formatOabDisplay(oabNumber, oabUf),
+        roleCode: input.roleCode,
+        passwordSalt: saltHex,
+        passwordHash: hashHex,
+        wrappedDek,
+        isActive: true,
+      };
+
+      this.ctx.configStore.saveVaultEnvelope(cfg.vaultRootPath, {
+        ...envelope,
+        additionalUsers: [...(envelope.additionalUsers ?? []), newEntry],
+        updatedAt: now,
+      });
+
+      this.ctx.audit.append(conn.sqlite, {
+        userId: actor.id,
+        action: 'users.created',
+        entityType: 'users',
+        entityId: userId,
+        summary: {
+          username: input.username,
+          roleCode: input.roleCode,
+        },
+      });
+
+      return {
+        id: userId,
+        username: input.username,
+        fullName: input.fullName,
+        oabDisplay: newEntry.oabDisplay,
+        email: input.email,
+        roleCode: input.roleCode,
+        isActive: true,
+        isPrimaryAdmin: false,
+        lastLoginAt: null,
+        createdAt: now,
+      };
+    } finally {
+      dek.fill(0);
+    }
+  }
+
+  public updateTeamUser(rawInput: TeamUserUpdateInput): TeamUserDto {
+    const cfg = this.ctx.configStore.getConfig();
+    const actor = this.ctx.session.getUser();
+    const conn = this.ctx.getConnection();
+    if (!cfg.vaultRootPath || !actor || !conn) {
+      throw new AppError('UNAUTHORIZED', 'Sessão bloqueada.');
+    }
+
+    const input = teamUserUpdateSchema.parse(rawInput);
+    const envelope = this.ctx.configStore.getVaultEnvelope(cfg.vaultRootPath);
+    if (!envelope) {
+      throw new AppError('SECURITY_ERROR', 'Envelope do cofre não encontrado.');
+    }
+
+    const isPrimary = input.userId === envelope.userId;
+    if (isPrimary && input.isActive === false) {
+      throw new AppError('VALIDATION_ERROR', 'O administrador titular principal não pode ser desativado.');
+    }
+    if (isPrimary && input.roleCode && input.roleCode !== 'admin') {
+      throw new AppError('VALIDATION_ERROR', 'O administrador titular principal deve manter o perfil Administrador.');
+    }
+    if (input.userId === actor.id && input.isActive === false) {
+      throw new AppError('VALIDATION_ERROR', 'Você não pode desativar o próprio usuário autenticado.');
+    }
+
+    const currentRow = conn.sqlite
+      .prepare(
+        `SELECT u.id, u.role_id, u.username, u.full_name, u.oab_number, u.oab_uf, u.email,
+                u.is_active, u.last_login_at, u.created_at, r.code AS role_code
+         FROM users u
+         JOIN roles r ON r.id = u.role_id
+         WHERE u.id = ? AND u.deleted_at IS NULL`,
+      )
+      .get(input.userId) as
+      | {
+          id: string;
+          role_id: string;
+          username: string;
+          full_name: string;
+          oab_number: string | null;
+          oab_uf: string | null;
+          email: string | null;
+          is_active: number;
+          last_login_at: string | null;
+          created_at: string;
+          role_code: RoleCode;
+        }
+      | undefined;
+
+    if (!currentRow) {
+      throw new AppError('NOT_FOUND', 'Usuário não encontrado.');
+    }
+
+    const nextRoleCode = input.roleCode ?? currentRow.role_code;
+    const roleRow = conn.sqlite
+      .prepare('SELECT id FROM roles WHERE code = ?')
+      .get(nextRoleCode) as { id: string } | undefined;
+    if (!roleRow) {
+      throw new AppError('NOT_FOUND', `Perfil RBAC "${nextRoleCode}" não encontrado.`);
+    }
+
+    const nextFullName = input.fullName ?? currentRow.full_name;
+    const nextEmail = input.email !== undefined ? input.email : (currentRow.email ?? '');
+    const nextIsActive = input.isActive !== undefined ? input.isActive : currentRow.is_active === 1;
+    const nextOab =
+      input.oabDisplay !== undefined
+        ? splitOabDisplay(input.oabDisplay)
+        : { oabNumber: currentRow.oab_number, oabUf: currentRow.oab_uf };
+    const nextOabDisplay = formatOabDisplay(nextOab.oabNumber, nextOab.oabUf);
+    const now = new Date().toISOString();
+
+    conn.sqlite
+      .prepare(
+        `UPDATE users
+         SET role_id = ?, full_name = ?, oab_number = ?, oab_uf = ?, email = ?, is_active = ?, updated_at = ?
+         WHERE id = ?`,
+      )
+      .run(
+        roleRow.id,
+        nextFullName,
+        nextOab.oabNumber,
+        nextOab.oabUf,
+        nextEmail || null,
+        nextIsActive ? 1 : 0,
+        now,
+        input.userId,
+      );
+
+    if (isPrimary) {
+      this.ctx.configStore.saveVaultEnvelope(cfg.vaultRootPath, {
+        ...envelope,
+        fullName: nextFullName,
+        oabDisplay: nextOabDisplay,
+        updatedAt: now,
+      });
+    } else {
+      const nextAdditional = (envelope.additionalUsers ?? []).map((u) =>
+        u.userId === input.userId
+          ? {
+              ...u,
+              fullName: nextFullName,
+              oabDisplay: nextOabDisplay,
+              roleCode: nextRoleCode,
+              isActive: nextIsActive,
+            }
+          : u,
+      );
+      this.ctx.configStore.saveVaultEnvelope(cfg.vaultRootPath, {
+        ...envelope,
+        additionalUsers: nextAdditional,
+        updatedAt: now,
+      });
+    }
+
+    this.ctx.audit.append(conn.sqlite, {
+      userId: actor.id,
+      action: 'users.updated',
+      entityType: 'users',
+      entityId: input.userId,
+      summary: {
+        username: currentRow.username,
+        roleCode: nextRoleCode,
+        isActive: nextIsActive,
+      },
+    });
+
+    return {
+      id: currentRow.id,
+      username: currentRow.username,
+      fullName: nextFullName,
+      oabDisplay: nextOabDisplay,
+      email: nextEmail,
+      roleCode: nextRoleCode,
+      isActive: nextIsActive,
+      isPrimaryAdmin: isPrimary,
+      lastLoginAt: currentRow.last_login_at,
+      createdAt: currentRow.created_at,
+    };
+  }
+
+  public resetTeamUserPassword(rawInput: TeamUserResetPasswordInput): void {
+    const cfg = this.ctx.configStore.getConfig();
+    const actor = this.ctx.session.getUser();
+    const conn = this.ctx.getConnection();
+    if (!cfg.vaultRootPath || !actor || !conn) {
+      throw new AppError('UNAUTHORIZED', 'Sessão bloqueada.');
+    }
+
+    const input = teamUserResetPasswordSchema.parse(rawInput);
+    const envelope = this.ctx.configStore.getVaultEnvelope(cfg.vaultRootPath);
+    if (!envelope) {
+      throw new AppError('SECURITY_ERROR', 'Envelope do cofre não encontrado.');
+    }
+
+    const dek = this.ctx.session.getDekCopy();
+    if (!dek) {
+      throw new AppError('UNAUTHORIZED', 'Chave da sessão indisponível.');
+    }
+
+    try {
+      const target = conn.sqlite
+        .prepare('SELECT id, username FROM users WHERE id = ? AND deleted_at IS NULL')
+        .get(input.userId) as { id: string; username: string } | undefined;
+      if (!target) {
+        throw new AppError('NOT_FOUND', 'Usuário não encontrado.');
+      }
+
+      const { saltHex, hashHex } = hashPassword(input.newPassword);
+      const nextWrappedDek = wrapDekWithSecret(dek, input.newPassword);
+      const now = new Date().toISOString();
+
+      conn.sqlite
+        .prepare(
+          `UPDATE users
+           SET password_hash = ?, password_salt = ?, wrapped_dek = ?, updated_at = ?
+           WHERE id = ?`,
+        )
+        .run(hashHex, saltHex, JSON.stringify(nextWrappedDek), now, input.userId);
+
+      if (input.userId === envelope.userId) {
+        this.ctx.configStore.saveVaultEnvelope(cfg.vaultRootPath, {
+          ...envelope,
+          passwordSalt: saltHex,
+          passwordHash: hashHex,
+          wrappedDek: nextWrappedDek,
+          updatedAt: now,
+        });
+      } else {
+        const nextAdditional = (envelope.additionalUsers ?? []).map((u) =>
+          u.userId === input.userId
+            ? {
+                ...u,
+                passwordSalt: saltHex,
+                passwordHash: hashHex,
+                wrappedDek: nextWrappedDek,
+              }
+            : u,
+        );
+        this.ctx.configStore.saveVaultEnvelope(cfg.vaultRootPath, {
+          ...envelope,
+          additionalUsers: nextAdditional,
+          updatedAt: now,
+        });
+      }
+
+      this.ctx.audit.append(conn.sqlite, {
+        userId: actor.id,
+        action: 'users.password_reset',
+        entityType: 'users',
+        entityId: input.userId,
+        summary: { username: target.username },
+      });
+    } finally {
+      dek.fill(0);
+    }
+  }
+
   public lock(reason: 'manual' | 'inactivity' = 'manual'): SystemStatusDto {
     const conn = this.ctx.getConnection();
     const user = this.ctx.session.getUser();
@@ -550,7 +1074,13 @@ export class AuthService {
   private openSessionWithDek(
     vaultRootPath: string,
     inactivityMinutes: number,
-    envelope: VaultEnvelopeFile,
+    identity: {
+      userId: string;
+      username: string;
+      fullName: string;
+      oabDisplay: string;
+      roleCode: RoleCode;
+    },
     dek: Buffer,
     method: 'password' | 'dpapi',
   ): SystemStatusDto {
@@ -561,19 +1091,46 @@ export class AuthService {
       if (migrationResult.appliedVersions.length > 0) {
         runDatabaseSeeds(conn.sqlite);
       }
+
+      const dbUser = conn.sqlite
+        .prepare(
+          `SELECT u.id, u.username, u.full_name, u.oab_number, u.oab_uf, u.is_active, u.deleted_at,
+                  r.code AS role_code
+           FROM users u
+           JOIN roles r ON r.id = u.role_id
+           WHERE u.id = ?`,
+        )
+        .get(identity.userId) as
+        | {
+            id: string;
+            username: string;
+            full_name: string;
+            oab_number: string | null;
+            oab_uf: string | null;
+            is_active: number;
+            deleted_at: string | null;
+            role_code: RoleCode;
+          }
+        | undefined;
+
+      if (dbUser && (dbUser.is_active !== 1 || dbUser.deleted_at !== null)) {
+        throw new AppError('UNAUTHORIZED', 'Esta conta de usuário foi desativada pelo administrador.');
+      }
+
       const now = new Date().toISOString();
 
       conn.sqlite
         .prepare('UPDATE users SET last_login_at = ? WHERE id = ?')
-        .run(now, envelope.userId);
+        .run(now, identity.userId);
 
       this.ctx.audit.append(conn.sqlite, {
-        userId: envelope.userId,
+        userId: identity.userId,
         action: 'auth.unlocked',
         entityType: 'session',
-        entityId: envelope.userId,
+        entityId: identity.userId,
         summary: {
           method,
+          username: dbUser?.username ?? identity.username,
           migrationsApplied: migrationResult.appliedVersions,
         },
       });
@@ -582,11 +1139,13 @@ export class AuthService {
       this.ctx.setConnection(conn);
       this.ctx.session.startSession(
         {
-          id: envelope.userId,
-          username: envelope.username,
-          fullName: envelope.fullName,
-          oabDisplay: envelope.oabDisplay,
-          roleCode: envelope.roleCode,
+          id: identity.userId,
+          username: dbUser?.username ?? identity.username,
+          fullName: dbUser?.full_name ?? identity.fullName,
+          oabDisplay: dbUser
+            ? formatOabDisplay(dbUser.oab_number, dbUser.oab_uf) || identity.oabDisplay
+            : identity.oabDisplay,
+          roleCode: dbUser?.role_code ?? identity.roleCode,
         },
         dek,
         inactivityMinutes,

@@ -34,6 +34,8 @@ import { DeadlinesService } from '@modules/deadlinesService';
 import { AgendaService } from '@modules/agendaService';
 import { NotificationService } from '@services/notificationService';
 import { BackupService } from '@services/backupService';
+import { UpdateCheckService } from '@services/updateCheckService';
+import { DemoModeService } from '@modules/demoModeService';
 import { AppointmentsService } from '@modules/appointmentsService';
 import { TemplatesService } from '@modules/templatesService';
 import { SearchService } from '@modules/searchService';
@@ -137,6 +139,8 @@ function createServices() {
   );
   const brLookupService = new BrLookupService(auditService);
   const timeTrackingService = new TimeTrackingService(auditService);
+  const updateCheckService = new UpdateCheckService();
+  const demoModeService = new DemoModeService(auditService);
 
   let reminderTicker: NodeJS.Timeout | null = null;
   const trayManager = new TrayManager({
@@ -176,11 +180,16 @@ function createServices() {
     body: string;
     severity: 'info' | 'warning' | 'urgent';
   }) => {
+    const targetModule = notif.title.includes('Backup')
+      ? 'backup'
+      : notif.title.includes('Audiência')
+        ? 'hearings'
+        : 'deadlines';
     trayManager.showNativeToast({
       title: notif.title,
       body: notif.body,
       severity: notif.severity,
-      targetModule: notif.title.includes('Audiência') ? 'hearings' : 'deadlines',
+      targetModule,
     });
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(IPC_CHANNELS.NOTIFICATIONS_EVENT_NEW, notif);
@@ -198,6 +207,33 @@ function createServices() {
       isStartupRecovery,
       dispatchNativeToast,
     });
+
+    const cfg = configStore.getConfig();
+    const dek = sessionManager.getDekCopy();
+    if (cfg.vaultRootPath && dek) {
+      try {
+        const envelope = configStore.getVaultEnvelope(cfg.vaultRootPath);
+        if (envelope) {
+          const backupResult = backupService.runScheduledBackup(conn.sqlite, dek, {
+            vaultRootPath: cfg.vaultRootPath,
+            defaultBackupRootPath,
+            userId: user.id,
+            appVersion: authService.getStatus().appVersion,
+            envelope,
+          });
+          if (backupResult.error) {
+            dispatchNativeToast({
+              title: 'Falha no Backup Automático',
+              body: backupResult.error,
+              severity: 'urgent',
+            });
+          }
+        }
+      } finally {
+        dek.fill(0);
+      }
+    }
+
     trayManager.updateBriefing(notificationService.getDailyBriefing(conn.sqlite, user.id));
   };
 
@@ -234,6 +270,8 @@ function createServices() {
     clientReportService,
     brLookupService,
     timeTrackingService,
+    updateCheckService,
+    demoModeService,
     trayManager,
     dispatchNativeToast,
     onSessionUnlocked: () => {

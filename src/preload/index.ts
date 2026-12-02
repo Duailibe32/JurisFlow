@@ -5,16 +5,22 @@ import {
   type AuditLogDto,
   type AuditVerifyDto,
   type CloudPathCheckDto,
+  type DemoModeStatusDto,
   type IpcResponse,
   type LegalAreaDto,
   type OfficeSettingsDto,
   type SystemStatusDto,
+  type UpdateCheckResultDto,
 } from '@shared/schemas/ipc';
 import type {
   ChangePasswordInput,
   OnboardingInput,
   RecoverPasswordInput,
   SecuritySettingsUpdate,
+  TeamUserCreateInput,
+  TeamUserDto,
+  TeamUserResetPasswordInput,
+  TeamUserUpdateInput,
   ThemeMode,
 } from '@shared/schemas/auth';
 import type { OfficeSettingsUpdate } from '@shared/schemas/office';
@@ -81,6 +87,9 @@ import type {
   BackupDryRunResultDto,
   BackupRecordDto,
   BackupRestoreResultDto,
+  BackupRotationResultDto,
+  BackupScheduleConfigDto,
+  BackupScheduleConfigInput,
 } from '@shared/schemas/backup';
 import type {
   AppointmentRecordDto,
@@ -147,14 +156,16 @@ const api = {
       ext: 'docx' | 'pdf' | 'csv' | 'xlsx',
     ): Promise<IpcResponse<string | null>> =>
       ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_SELECT_SAVE_FILE, { defaultName, ext }),
+    checkUpdates: (): Promise<IpcResponse<UpdateCheckResultDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_CHECK_UPDATES),
   },
   auth: {
     generateRecoveryKey: (): Promise<IpcResponse<string>> =>
       ipcRenderer.invoke(IPC_CHANNELS.AUTH_GENERATE_RECOVERY_KEY),
     completeOnboarding: (input: OnboardingInput): Promise<IpcResponse<SystemStatusDto>> =>
       ipcRenderer.invoke(IPC_CHANNELS.AUTH_COMPLETE_ONBOARDING, input),
-    login: (password: string): Promise<IpcResponse<SystemStatusDto>> =>
-      ipcRenderer.invoke(IPC_CHANNELS.AUTH_LOGIN, { password }),
+    login: (password: string, username?: string): Promise<IpcResponse<SystemStatusDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AUTH_LOGIN, { password, username }),
     unlockDpapi: (): Promise<IpcResponse<SystemStatusDto>> =>
       ipcRenderer.invoke(IPC_CHANNELS.AUTH_UNLOCK_DPAPI),
     recover: (input: RecoverPasswordInput): Promise<IpcResponse<SystemStatusDto>> =>
@@ -759,6 +770,14 @@ const api = {
       allowNonEmptyTarget?: boolean;
     }): Promise<IpcResponse<BackupRestoreResultDto>> =>
       ipcRenderer.invoke(IPC_CHANNELS.BACKUP_RESTORE, input),
+    getSchedule: (): Promise<IpcResponse<BackupScheduleConfigDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BACKUP_SCHEDULE_GET),
+    saveSchedule: (
+      input: BackupScheduleConfigInput,
+    ): Promise<IpcResponse<BackupScheduleConfigDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BACKUP_SCHEDULE_SAVE, input),
+    runScheduledNow: (): Promise<IpcResponse<BackupRotationResultDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BACKUP_SCHEDULE_RUN_NOW),
   },
   appointments: {
     list: (filters?: {
@@ -1172,6 +1191,24 @@ const api = {
     }): Promise<
       IpcResponse<{ financialEntryId: string; totalAmountCents: number; billedCount: number }>
     > => ipcRenderer.invoke(IPC_CHANNELS.TIME_ENTRIES_BILL_TO_FINANCE, input),
+  },
+  demo: {
+    getStatus: (): Promise<IpcResponse<DemoModeStatusDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DEMO_STATUS),
+    load: (): Promise<IpcResponse<DemoModeStatusDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DEMO_LOAD),
+    clear: (): Promise<IpcResponse<DemoModeStatusDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DEMO_CLEAR),
+  },
+  users: {
+    list: (): Promise<IpcResponse<TeamUserDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.USERS_LIST),
+    create: (input: TeamUserCreateInput): Promise<IpcResponse<TeamUserDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.USERS_CREATE, input),
+    update: (input: TeamUserUpdateInput): Promise<IpcResponse<TeamUserDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.USERS_UPDATE, input),
+    resetPassword: (input: TeamUserResetPasswordInput): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.USERS_RESET_PASSWORD, input),
   },
 } as const;
 

@@ -59,3 +59,46 @@ npm run dist:win
 ```
 
 O executável instalador será gravado em `release/JurisFlow-Setup-1.1.0-x64.exe` (e a versão descompactada para diagnóstico em `release/win-unpacked/JurisFlow.exe`).
+
+---
+
+## Assinatura Digital Authenticode (SmartScreen Windows)
+
+Builds gerados localmente sem certificado comercial funcionam perfeitamente na máquina do desenvolvedor e para testes internos, mas o Windows Defender SmartScreen pode exibir a tela azul **"O Windows protegeu o computador"** quando o instalador é distribuído para terceiros.
+
+Para eliminar definitivamente esse aviso em distribuições comerciais ou para clientes/colegas, assine o executável e o instalador NSIS com um certificado **Authenticode** válido usando uma das duas opções suportadas:
+
+### Opção A — Certificado Comercial (.pfx OV/EV) com `electron-builder`
+
+Defina as variáveis de ambiente no PowerShell antes de rodar `npm run dist:win`:
+
+```powershell
+$env:CSC_LINK = "C:\caminho\seguro\certificado-authenticode.pfx"
+$env:CSC_KEY_PASSWORD = "SENHA_DO_CERTIFICADO"
+npm run verify:signing
+npm run dist:win
+```
+
+O `electron-builder` assinará automaticamente `JurisFlow.exe`, os binários empacotados e o instalador `JurisFlow-Setup-*.exe` com carimbo de tempo (RFC 3161).
+
+### Opção B — Microsoft Azure Trusted Signing
+
+Para equipes que utilizam assinatura em nuvem via **Azure Trusted Signing** (Identity Validation):
+
+1. Provisione a conta Trusted Signing e o *Certificate Profile* no portal Azure.
+2. Defina as 6 variáveis no ambiente de build / GitHub Actions:
+   - `AZURE_TENANT_ID`
+   - `AZURE_CLIENT_ID`
+   - `AZURE_CLIENT_SECRET`
+   - `AZURE_TRUSTED_SIGNING_ENDPOINT`
+   - `AZURE_TRUSTED_SIGNING_ACCOUNT`
+   - `AZURE_TRUSTED_SIGNING_CERT_PROFILE`
+3. Execute `npm run verify:signing` para conferir o ambiente e utilize o `signtool.exe` com o dlib do Azure Trusted Signing sobre o instalador em `release/`.
+
+### Conferência pós-build
+
+```powershell
+signtool verify /pa /v release\JurisFlow-Setup-*.exe
+```
+
+> **Transparência:** Nunca distribuir executáveis alegando assinatura comercial sem que `signtool verify /pa` confirme cadeia válida emitida por Autoridade Certificadora confiável.

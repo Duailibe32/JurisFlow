@@ -275,6 +275,20 @@
 
 ---
 
+## Lote 3 / Grupo 4 (`v1.2.0-dev`) — Distribuição Profissional, Backups e Equipe (02/12/2026)
+
+| Verificação / Comando | Resultado Real Observado |
+|---|---|
+| `npm run verify:signing` | Exit code `0` — diagnóstico executado confirmando ausência de certificado `.pfx` ou variáveis Azure Trusted Signing no ambiente local (comportamento transparente). |
+| `npm run typecheck` | Exit code `0` (`tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json`). |
+| `npm run lint` | Exit code `0` (`eslint .`, 0 erros e 0 warnings). |
+| `npm run test` (`node scripts/run-vitest.mjs run`) | Exit code `0` — **37/37 arquivos passaram, 84/84 testes passaram** (`47.47s`), incluindo `tests/unit/opsAndDistribution.test.ts` (5 testes: SemVer, GitHub Releases mockado, rotação preservando manuais e periodicidade diária/semanal) e `tests/integration/group4-ops-team-demo.test.ts` (rotação `N=2` em SQLCipher real, carga/limpeza cirúrgica do Modo Demo preservando cliente real e multi-login RBAC `secretary` com `audit.verifyChain`). |
+| `npm run build` (`electron-vite build`) | Exit code `0` — Main (`out/main/index.js` `899.70 kB`), Preload (`out/preload/index.cjs` `31.31 kB`), Renderer (`BackupPage` `26.43 kB`, `SettingsPage` `74.59 kB`). |
+| `npm run test:e2e` (`playwright test`) | Exit code `0` — **1/1 teste E2E Electron passou** (`16.3s` / `17.7s` total). |
+| `npm audit --omit=dev` | Exit code `0` — `found 0 vulnerabilities`. |
+
+---
+
 ## Template para Próximas Fases
 ```markdown
 ## Fase X — <Nome> (DD/MM/AAAA)

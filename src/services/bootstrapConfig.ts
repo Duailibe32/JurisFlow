@@ -13,6 +13,18 @@ export interface BootstrapConfig {
   dpapiEnabled: boolean;
 }
 
+export interface VaultEnvelopeUserEntry {
+  userId: string;
+  username: string;
+  fullName: string;
+  oabDisplay: string;
+  roleCode: RoleCode;
+  passwordSalt: string;
+  passwordHash: string;
+  wrappedDek: WrappedKeyEnvelope;
+  isActive: boolean;
+}
+
 export interface VaultEnvelopeFile {
   version: 1;
   userId: string;
@@ -26,6 +38,7 @@ export interface VaultEnvelopeFile {
   recoveryWrappedDek: WrappedKeyEnvelope;
   dpapiWrappedDekBase64: string | null;
   updatedAt: string;
+  additionalUsers?: VaultEnvelopeUserEntry[];
 }
 
 export function atomicWriteJson(filePath: string, data: unknown): void {

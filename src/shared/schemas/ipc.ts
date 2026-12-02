@@ -1,4 +1,4 @@
-import type { RoleCode, ThemeMode } from './auth';
+import type { AvailableLoginUserDto, RoleCode, ThemeMode } from './auth';
 import type { SerializedAppError } from '../errors';
 
 export type IpcResponse<T> =
@@ -23,6 +23,40 @@ export interface SystemStatusDto {
     roleCode: RoleCode;
     oabDisplay: string;
   } | null;
+  availableUsers?: AvailableLoginUserDto[];
+}
+
+export interface UpdateCheckResultDto {
+  currentVersion: string;
+  latestVersion: string;
+  updateAvailable: boolean;
+  releaseName: string;
+  releaseNotes: string;
+  releaseUrl: string;
+  publishedAt: string | null;
+  assetUrls: Array<{
+    name: string;
+    downloadUrl: string;
+    sizeBytes: number;
+  }>;
+  requiresPreUpdateBackup: true;
+  checkedAt: string;
+}
+
+export interface DemoModeStatusDto {
+  active: boolean;
+  loadedAt: string | null;
+  counts: {
+    clients: number;
+    cases: number;
+    processes: number;
+    deadlines: number;
+    hearings: number;
+    tasks: number;
+    appointments: number;
+    financialEntries: number;
+    communications: number;
+  };
 }
 
 export interface CloudPathCheckDto {
@@ -299,4 +333,16 @@ export const IPC_CHANNELS = {
   TIME_ENTRIES_LOG_MANUAL: 'time:entries:logManual',
   TIME_ENTRIES_DELETE: 'time:entries:delete',
   TIME_ENTRIES_BILL_TO_FINANCE: 'time:entries:billToFinance',
+  // v1.2.0 — Grupo 4: Backup Agendado, Atualizações GitHub, Modo Demo e Usuários RBAC
+  BACKUP_SCHEDULE_GET: 'backup:schedule:get',
+  BACKUP_SCHEDULE_SAVE: 'backup:schedule:save',
+  BACKUP_SCHEDULE_RUN_NOW: 'backup:schedule:runNow',
+  SYSTEM_CHECK_UPDATES: 'system:checkUpdates',
+  DEMO_STATUS: 'demo:status',
+  DEMO_LOAD: 'demo:load',
+  DEMO_CLEAR: 'demo:clear',
+  USERS_LIST: 'users:list',
+  USERS_CREATE: 'users:create',
+  USERS_UPDATE: 'users:update',
+  USERS_RESET_PASSWORD: 'users:resetPassword',
 } as const;

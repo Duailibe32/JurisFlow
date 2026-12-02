@@ -34,6 +34,11 @@ win:
       arch:
         - x64
   icon: resources/icons/jurisflow.ico
+  # Assinatura Digital Authenticode (opcional — ativada automaticamente quando variáveis de ambiente existem):
+  # - Certificado Comercial (.pfx OV/EV): definir CSC_LINK (caminho/base64) e CSC_KEY_PASSWORD.
+  # - Microsoft Azure Trusted Signing: consultar INSTALLATION.md seção "Assinatura Digital Authenticode".
+  # - Sem essas variáveis, o build local NSIS gera instalador funcional não assinado comercialmente.
+  verifyUpdateCodeSignature: false
 
 nsis:
   oneClick: false

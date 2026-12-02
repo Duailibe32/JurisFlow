@@ -6,6 +6,9 @@ import {
   onboardingInputSchema,
   recoverPasswordInputSchema,
   securitySettingsUpdateSchema,
+  teamUserCreateSchema,
+  teamUserResetPasswordSchema,
+  teamUserUpdateSchema,
   themeModeSchema,
 } from '@shared/schemas/auth';
 import { IPC_CHANNELS } from '@shared/schemas/ipc';
@@ -95,6 +98,8 @@ import { VaultService } from '@services/vaultService';
 import type { ImportersService } from '@modules/importersService';
 import type { FinanceService } from '@modules/financeService';
 import { TimeTrackingService } from '@modules/timeTrackingService';
+import { UpdateCheckService } from '@services/updateCheckService';
+import { DemoModeService } from '@modules/demoModeService';
 import type { ReportsService } from '@modules/reportsService';
 import type { AutomationsService } from '@modules/automationsService';
 import type { AiAssistantService } from '@modules/aiAssistantService';
@@ -141,6 +146,7 @@ import {
   trelloPreviewSchema,
 } from '@shared/schemas/productivity';
 import {
+  backupScheduleConfigSchema,
   createBackupSchema,
   restoreBackupSchema,
   validateBackupSchema,
@@ -206,6 +212,8 @@ export interface MainIpcServices {
   clientReportService?: ClientReportService;
   brLookupService?: BrLookupService;
   timeTrackingService?: TimeTrackingService;
+  updateCheckService?: UpdateCheckService;
+  demoModeService?: DemoModeService;
   emitAiProgress?: (event: AiProgressEventDto) => void;
   onSessionUnlocked?: () => void;
   onSessionLocked?: () => void;
@@ -297,7 +305,7 @@ export function createHandlersRegistry(services: MainIpcServices) {
       requireAuth: false,
       schema: loginInputSchema,
       handler: ({ input }) => {
-        const status = services.authService.loginWithPassword(input.password);
+        const status = services.authService.loginWithPassword(input.password, input.username);
         services.applyNativeTheme(status.theme);
         services.onSessionUnlocked?.();
         return status;
@@ -2662,6 +2670,149 @@ export function createHandlersRegistry(services: MainIpcServices) {
       handler: ({ input, conn, userId }) => {
         const svc = services.timeTrackingService ?? new TimeTrackingService(services.auditService);
         return svc.billToFinance(requireConn(conn).sqlite, requireUserId(userId), input);
+      },
+    }),
+    [IPC_CHANNELS.BACKUP_SCHEDULE_GET]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'backup:manage',
+      schema: emptySchema,
+      handler: ({ conn }) => {
+        const status = services.authService.getStatus();
+        const fallbackDir = status.backupRootPath ?? status.defaultBackupRootPath;
+        return services.backupService.getScheduleConfig(requireConn(conn).sqlite, fallbackDir);
+      },
+    }),
+    [IPC_CHANNELS.BACKUP_SCHEDULE_SAVE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'backup:manage',
+      schema: backupScheduleConfigSchema,
+      handler: ({ input, conn, userId }) => {
+        const status = services.authService.getStatus();
+        const fallbackDir = status.backupRootPath ?? status.defaultBackupRootPath;
+        return services.backupService.saveScheduleConfig(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+          fallbackDir,
+        );
+      },
+    }),
+    [IPC_CHANNELS.BACKUP_SCHEDULE_RUN_NOW]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'backup:manage',
+      schema: emptySchema,
+      handler: ({ conn, userId }) => {
+        const cfg = services.configStore.getConfig();
+        const status = services.authService.getStatus();
+        const dek = services.session.getDekCopy();
+        if (!cfg.vaultRootPath || !dek) {
+          throw new AppError('UNAUTHORIZED', 'Cofre bloqueado.');
+        }
+        try {
+          const envelope = services.configStore.getVaultEnvelope(cfg.vaultRootPath);
+          if (!envelope) {
+            throw new AppError('SECURITY_ERROR', 'Envelope do cofre não encontrado.');
+          }
+          const result = services.backupService.runScheduledBackup(
+            requireConn(conn).sqlite,
+            dek,
+            {
+              vaultRootPath: cfg.vaultRootPath,
+              defaultBackupRootPath: status.backupRootPath ?? status.defaultBackupRootPath,
+              userId: requireUserId(userId),
+              appVersion: status.appVersion,
+              envelope,
+              force: true,
+            },
+          );
+          if (result.error) {
+            services.dispatchNativeToast?.({
+              id: `backup-fail-${Date.now()}`,
+              reminderId: null,
+              title: 'Falha no Backup Automático',
+              body: result.error,
+              severity: 'urgent',
+              deliveryChannel: 'windows_toast',
+              deliveredAt: new Date().toISOString(),
+              readAt: null,
+              acknowledgedAt: null,
+              recoveredAfterRestart: false,
+            });
+          }
+          return result;
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.SYSTEM_CHECK_UPDATES]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'settings:read',
+      schema: emptySchema,
+      handler: async () => {
+        const svc = services.updateCheckService ?? new UpdateCheckService();
+        const status = services.authService.getStatus();
+        return svc.checkLatestRelease(status.appVersion);
+      },
+    }),
+    [IPC_CHANNELS.DEMO_STATUS]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'settings:read',
+      schema: emptySchema,
+      handler: ({ conn }) => {
+        const svc = services.demoModeService ?? new DemoModeService(services.auditService);
+        return svc.getStatus(requireConn(conn).sqlite);
+      },
+    }),
+    [IPC_CHANNELS.DEMO_LOAD]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'settings:write',
+      schema: emptySchema,
+      handler: ({ conn, userId }) => {
+        const db = requireConn(conn).sqlite;
+        const svc = services.demoModeService ?? new DemoModeService(services.auditService);
+        const res = svc.loadSyntheticDemo(db, requireUserId(userId));
+        services.searchService?.rebuildIndex(db);
+        return res;
+      },
+    }),
+    [IPC_CHANNELS.DEMO_CLEAR]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'settings:write',
+      schema: emptySchema,
+      handler: ({ conn, userId }) => {
+        const db = requireConn(conn).sqlite;
+        const svc = services.demoModeService ?? new DemoModeService(services.auditService);
+        const res = svc.clearSyntheticDemo(db, requireUserId(userId));
+        services.searchService?.rebuildIndex(db);
+        return res;
+      },
+    }),
+    [IPC_CHANNELS.USERS_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'security:manage',
+      schema: emptySchema,
+      handler: () => services.authService.listTeamUsers(),
+    }),
+    [IPC_CHANNELS.USERS_CREATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'security:manage',
+      schema: teamUserCreateSchema,
+      handler: ({ input }) => services.authService.createTeamUser(input),
+    }),
+    [IPC_CHANNELS.USERS_UPDATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'security:manage',
+      schema: teamUserUpdateSchema,
+      handler: ({ input }) => services.authService.updateTeamUser(input),
+    }),
+    [IPC_CHANNELS.USERS_RESET_PASSWORD]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'security:manage',
+      schema: teamUserResetPasswordSchema,
+      handler: ({ input }) => {
+        services.authService.resetTeamUserPassword(input);
+        return true;
       },
     }),
   };

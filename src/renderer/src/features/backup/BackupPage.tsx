@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  CalendarClock,
   CheckCircle2,
   FolderOpen,
   HardDriveDownload,
+  Play,
   RotateCcw,
   ShieldCheck,
 } from 'lucide-react';
@@ -11,7 +13,7 @@ import type { BackupDryRunResultDto, BackupRestoreResultDto } from '@shared/sche
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader } from '../../components/ui/Card';
 import { FieldLabel, Input, Select } from '../../components/ui/Input';
-import { Alert, Badge } from '../../components/ui/Badge';
+import { Alert, Badge, Switch } from '../../components/ui/Badge';
 import { unwrapIpc } from '../../lib/ipc';
 
 type BackupTab = 'backups' | 'restore';
@@ -42,6 +44,92 @@ export function BackupPage() {
     queryKey: ['office'],
     queryFn: () => unwrapIpc(window.jurisflow.office.get()),
   });
+
+  const scheduleQuery = useQuery({
+    queryKey: ['backup-schedule'],
+    queryFn: () => unwrapIpc(window.jurisflow.backup.getSchedule()),
+  });
+
+  const [scheduleDraft, setScheduleDraft] = useState<{
+    enabled?: boolean;
+    frequency?: 'daily' | 'weekly';
+    targetDir?: string;
+    keepLastN?: number;
+  } | null>(null);
+  const [savingSchedule, setSavingSchedule] = useState(false);
+  const [runningSchedule, setRunningSchedule] = useState(false);
+
+  const schedEnabled = scheduleDraft?.enabled ?? scheduleQuery.data?.enabled ?? false;
+  const schedFrequency = scheduleDraft?.frequency ?? scheduleQuery.data?.frequency ?? 'daily';
+  const schedTargetDir = scheduleDraft?.targetDir ?? scheduleQuery.data?.targetDir ?? '';
+  const schedKeepLastN = scheduleDraft?.keepLastN ?? scheduleQuery.data?.keepLastN ?? 7;
+
+  const updateDraft = (patch: Partial<NonNullable<typeof scheduleDraft>>) => {
+    setScheduleDraft((prev) => ({
+      enabled: prev?.enabled ?? scheduleQuery.data?.enabled ?? false,
+      frequency: prev?.frequency ?? scheduleQuery.data?.frequency ?? 'daily',
+      targetDir: prev?.targetDir ?? scheduleQuery.data?.targetDir ?? '',
+      keepLastN: prev?.keepLastN ?? scheduleQuery.data?.keepLastN ?? 7,
+      ...patch,
+    }));
+  };
+
+  const handleSaveSchedule = async () => {
+    setFeedback(null);
+    setSavingSchedule(true);
+    try {
+      await unwrapIpc(
+        window.jurisflow.backup.saveSchedule({
+          enabled: schedEnabled,
+          frequency: schedFrequency,
+          targetDir: schedTargetDir.trim(),
+          keepLastN: schedKeepLastN,
+        }),
+      );
+      setScheduleDraft(null);
+      await queryClient.invalidateQueries({ queryKey: ['backup-schedule'] });
+      setFeedback({
+        type: 'success',
+        msg: 'Agendamento automático e rotação de backups salvos.',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'danger',
+        msg: err instanceof Error ? err.message : 'Erro ao salvar agendamento.',
+      });
+    } finally {
+      setSavingSchedule(false);
+    }
+  };
+
+  const handleRunScheduleNow = async () => {
+    setFeedback(null);
+    setRunningSchedule(true);
+    try {
+      const res = await unwrapIpc(window.jurisflow.backup.runScheduledNow());
+      await queryClient.invalidateQueries({ queryKey: ['backup-schedule'] });
+      await queryClient.invalidateQueries({ queryKey: ['backups-list'] });
+      if (res.error) {
+        setFeedback({ type: 'danger', msg: `Falha no backup automático: ${res.error}` });
+      } else if (res.backup) {
+        const prunedMsg =
+          res.prunedFiles.length > 0
+            ? ` ${res.prunedFiles.length} cópia(s) antiga(s) removida(s) pela rotação.`
+            : '';
+        setFeedback({
+          type: 'success',
+          msg: `Backup agendado gerado com sucesso (${res.backup.filePath}).${prunedMsg}`,
+        });
+      }
+    } catch (err) {
+      setFeedback({
+        type: 'danger',
+        msg: err instanceof Error ? err.message : 'Erro ao executar rotação de backup.',
+      });
+    } finally {
+      setRunningSchedule(false);
+    }
+  };
 
   const handleCreateBackup = async () => {
     setFeedback(null);
@@ -205,6 +293,124 @@ export function BackupPage() {
                   <ShieldCheck className="h-3.5 w-3.5" />
                   {creating ? 'Gerando...' : 'Criar Backup Completo'}
                 </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CalendarClock className="h-4 w-4 text-[#D6B47A]" />
+                <span className="text-sm font-semibold">
+                  Backup Automático Agendado com Rotação
+                </span>
+              </div>
+              {scheduleQuery.data && (
+                <Badge
+                  variant={
+                    scheduleQuery.data.lastStatus === 'failed'
+                      ? 'danger'
+                      : scheduleQuery.data.lastStatus === 'success'
+                        ? 'success'
+                        : 'neutral'
+                  }
+                >
+                  {scheduleQuery.data.lastStatus === 'failed'
+                    ? 'Última execução falhou'
+                    : scheduleQuery.data.lastStatus === 'success'
+                      ? `Último em ${scheduleQuery.data.lastRunAt?.slice(0, 16).replace('T', ' ')}`
+                      : 'Aguardando 1ª execução'}
+                </Badge>
+              )}
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex items-center justify-between text-xs">
+                <span>Ativar rotina automática em segundo plano (com alerta na bandeja se falhar)</span>
+                <Switch
+                  checked={schedEnabled}
+                  onChange={(v) => updateDraft({ enabled: v })}
+                  label="Ativar backup automático"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+                <div className="md:col-span-3">
+                  <FieldLabel>Frequência</FieldLabel>
+                  <Select
+                    value={schedFrequency}
+                    onChange={(e) =>
+                      updateDraft({ frequency: e.target.value as 'daily' | 'weekly' })
+                    }
+                  >
+                    <option value="daily">Diário (24h)</option>
+                    <option value="weekly">Semanal (7 dias)</option>
+                  </Select>
+                </div>
+                <div className="md:col-span-6">
+                  <FieldLabel>Pasta dedicada / HD externo</FieldLabel>
+                  <div className="flex gap-2">
+                    <Input
+                      value={schedTargetDir}
+                      onChange={(e) => updateDraft({ targetDir: e.target.value })}
+                      placeholder="Ex.: E:\\BackupsJurisFlow"
+                    />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        void unwrapIpc(
+                          window.jurisflow.system.selectDirectory(schedTargetDir || undefined),
+                        ).then((dir) => {
+                          if (dir) updateDraft({ targetDir: dir });
+                        });
+                      }}
+                    >
+                      <FolderOpen className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+                <div className="md:col-span-3">
+                  <FieldLabel>Manter últimas N cópias</FieldLabel>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={30}
+                    value={schedKeepLastN}
+                    onChange={(e) =>
+                      updateDraft({
+                        keepLastN: Math.max(1, Math.min(30, Number(e.target.value) || 7)),
+                      })
+                    }
+                  />
+                </div>
+              </div>
+
+              {scheduleQuery.data?.lastError && (
+                <Alert variant="danger">Último erro: {scheduleQuery.data.lastError}</Alert>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span className="text-[11px] text-[var(--text-secondary)]">
+                  A rotação remove apenas arquivos <code className="font-mono">jurisflow-auto-*.jfbackup</code> excedentes, preservando backups manuais.
+                </span>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={runningSchedule}
+                    onClick={() => void handleRunScheduleNow()}
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    {runningSchedule ? 'Executando...' : 'Executar Rotação Agora'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={savingSchedule}
+                    onClick={() => void handleSaveSchedule()}
+                  >
+                    {savingSchedule ? 'Salvando...' : 'Salvar Agendamento'}
+                  </Button>
+                </div>
               </div>
             </CardContent>
           </Card>

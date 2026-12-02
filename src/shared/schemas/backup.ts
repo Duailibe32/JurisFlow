@@ -19,6 +19,34 @@ export const restoreBackupSchema = z.object({
   allowNonEmptyTarget: z.boolean().default(false),
 });
 
+export const backupScheduleConfigSchema = z.object({
+  enabled: z.boolean().default(false),
+  frequency: z.enum(['daily', 'weekly']).default('daily'),
+  targetDir: z.string().trim().default(''),
+  keepLastN: z.number().int().min(1).max(30).default(7),
+});
+
+export type BackupScheduleConfigInput = z.infer<typeof backupScheduleConfigSchema>;
+
+export interface BackupScheduleConfigDto {
+  enabled: boolean;
+  frequency: 'daily' | 'weekly';
+  targetDir: string;
+  keepLastN: number;
+  lastRunAt: string | null;
+  lastStatus: 'never' | 'success' | 'failed';
+  lastError: string;
+  lastBackupPath: string | null;
+}
+
+export interface BackupRotationResultDto {
+  executed: boolean;
+  backup: BackupRecordDto | null;
+  prunedFiles: string[];
+  skippedReason?: string;
+  error?: string;
+}
+
 export interface BackupRecordDto {
   id: string;
   backupKind: string;

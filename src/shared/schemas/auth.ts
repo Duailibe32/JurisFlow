@@ -73,8 +73,106 @@ export type OnboardingInput = z.infer<typeof onboardingInputSchema>;
 
 export const loginInputSchema = z.object({
   password: z.string().min(1, 'Informe a senha de acesso.'),
+  username: z.string().trim().min(1).max(60).optional(),
 });
 export type LoginInput = z.infer<typeof loginInputSchema>;
+
+export const teamUserCreateSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(3, 'O usuário de login deve ter ao menos 3 caracteres.')
+    .max(40, 'Usuário muito longo.')
+    .regex(/^[a-z0-9._-]+$/, 'Use apenas letras minúsculas, números, ponto, hífen ou sublinhado.'),
+  fullName: z
+    .string()
+    .trim()
+    .min(3, 'Informe o nome completo.')
+    .max(120, 'Nome muito longo.'),
+  oabDisplay: z.string().trim().max(40).optional().default(''),
+  email: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), 'E-mail inválido.')
+    .optional()
+    .default(''),
+  roleCode: roleCodeSchema,
+  password: z
+    .string()
+    .min(8, 'A senha do usuário deve ter no mínimo 8 caracteres.')
+    .max(128, 'Senha muito longa.'),
+});
+export type TeamUserCreateInput = z.infer<typeof teamUserCreateSchema>;
+
+export const teamUserUpdateSchema = z.object({
+  userId: z.string().min(1),
+  fullName: z.string().trim().min(3).max(120).optional(),
+  oabDisplay: z.string().trim().max(40).optional(),
+  email: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), 'E-mail inválido.')
+    .optional(),
+  roleCode: roleCodeSchema.optional(),
+  isActive: z.boolean().optional(),
+});
+export type TeamUserUpdateInput = z.infer<typeof teamUserUpdateSchema>;
+
+export const teamUserResetPasswordSchema = z.object({
+  userId: z.string().min(1),
+  newPassword: z
+    .string()
+    .min(8, 'A nova senha deve ter no mínimo 8 caracteres.')
+    .max(128, 'Senha muito longa.'),
+});
+export type TeamUserResetPasswordInput = z.infer<typeof teamUserResetPasswordSchema>;
+
+export interface AvailableLoginUserDto {
+  username: string;
+  fullName: string;
+  roleCode: RoleCode;
+}
+
+export interface TeamUserDto {
+  id: string;
+  username: string;
+  fullName: string;
+  oabDisplay: string;
+  email: string;
+  roleCode: RoleCode;
+  isActive: boolean;
+  isPrimaryAdmin: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
+}
+
+export const ROLE_METADATA: Record<RoleCode, { name: string; description: string }> = {
+  admin: {
+    name: 'Administrador',
+    description: 'Acesso completo à configuração, equipe, segurança, backup e operação jurídica.',
+  },
+  lawyer: {
+    name: 'Advogado',
+    description: 'Gestão jurídica completa, aprovação documental, financeiro (leitura) e prazos.',
+  },
+  intern: {
+    name: 'Estagiário',
+    description: 'Apoio operacional em clientes, casos, Kanban, documentos e prazos preliminares.',
+  },
+  secretary: {
+    name: 'Secretária',
+    description: 'Atendimento inicial, organização de agenda, Kanban e triagem.',
+  },
+  finance: {
+    name: 'Financeiro',
+    description: 'Gestão de honorários, parcelas, custas e fluxo de caixa.',
+  },
+  viewer: {
+    name: 'Visualizador',
+    description: 'Somente leitura de informações autorizadas.',
+  },
+};
 
 export const recoverPasswordInputSchema = z.object({
   recoveryKey: z.string().trim().min(16, 'Informe a chave do Kit de Recuperação Offline.'),

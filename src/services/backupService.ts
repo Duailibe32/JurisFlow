@@ -13,15 +13,85 @@ import {
   unwrapDekWithSecret,
 } from '@security/crypto';
 import { assertPathInsideRoot } from '@security/pathGuard';
-import type {
-  BackupDryRunResultDto,
-  BackupRecordDto,
-  BackupRestoreResultDto,
+import {
+  backupScheduleConfigSchema,
+  type BackupDryRunResultDto,
+  type BackupRecordDto,
+  type BackupRestoreResultDto,
+  type BackupScheduleConfigDto,
+  type BackupScheduleConfigInput,
+  type BackupRotationResultDto,
 } from '@shared/schemas/backup';
 import type { AuditService } from './auditService';
 import { atomicWriteJson, type VaultEnvelopeFile } from './bootstrapConfig';
 
 const MAGIC = Buffer.from('JFBK0001', 'ascii');
+export const BACKUP_SCHEDULE_SETTINGS_KEY = 'backup_schedule_config';
+const AUTO_BACKUP_PREFIX = 'jurisflow-auto-';
+
+export function pruneScheduledBackups(targetDir: string, keepLastN: number): string[] {
+  if (!fs.existsSync(targetDir)) {
+    return [];
+  }
+  const safeKeep = Math.max(1, Math.min(30, Math.floor(keepLastN)));
+  const candidates = fs
+    .readdirSync(targetDir, { withFileTypes: true })
+    .filter(
+      (entry) =>
+        entry.isFile() &&
+        entry.name.startsWith(AUTO_BACKUP_PREFIX) &&
+        entry.name.endsWith('.jfbackup'),
+    )
+    .map((entry) => {
+      const fullPath = path.join(targetDir, entry.name);
+      const stat = fs.statSync(fullPath);
+      return {
+        fullPath,
+        name: entry.name,
+        mtimeMs: stat.mtimeMs,
+      };
+    })
+    .sort((a, b) => {
+      if (b.mtimeMs !== a.mtimeMs) return b.mtimeMs - a.mtimeMs;
+      return b.name.localeCompare(a.name);
+    });
+
+  const toDelete = candidates.slice(safeKeep);
+  const removed: string[] = [];
+  for (const item of toDelete) {
+    try {
+      fs.unlinkSync(item.fullPath);
+      removed.push(item.fullPath);
+    } catch {
+      // Ignora arquivo bloqueado externamente durante rotação
+    }
+  }
+  return removed;
+}
+
+export function isScheduledBackupDue(
+  config: Pick<BackupScheduleConfigDto, 'enabled' | 'frequency' | 'targetDir' | 'lastRunAt' | 'lastStatus'>,
+  now: Date = new Date(),
+): boolean {
+  if (!config.enabled || !config.targetDir.trim()) {
+    return false;
+  }
+  if (!config.lastRunAt) {
+    return true;
+  }
+  const lastMs = Date.parse(config.lastRunAt);
+  if (Number.isNaN(lastMs)) {
+    return true;
+  }
+  const elapsedMs = now.getTime() - lastMs;
+  if (config.lastStatus === 'failed') {
+    // Cooldown mínimo de 15 minutos após falha para evitar spam de alertas na bandeja
+    return elapsedMs >= 15 * 60 * 1000;
+  }
+  const intervalMs =
+    config.frequency === 'weekly' ? 7 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
+  return elapsedMs >= intervalMs;
+}
 
 interface BackupOuterHeader {
   formatVersion: 1;
@@ -247,7 +317,14 @@ export class BackupService {
 
     fs.mkdirSync(params.targetDir, { recursive: true });
     const stamp = createdAt.replace(/[:.]/g, '-');
-    const destPath = path.join(params.targetDir, `jurisflow-backup-${stamp}.jfbackup`);
+    const prefix = kind === 'scheduled' ? AUTO_BACKUP_PREFIX : 'jurisflow-backup-';
+    let destPath = path.join(params.targetDir, `${prefix}${stamp}.jfbackup`);
+    if (fs.existsSync(destPath)) {
+      destPath = path.join(
+        params.targetDir,
+        `${prefix}${stamp}-${crypto.randomUUID().slice(0, 6)}.jfbackup`,
+      );
+    }
     const tmpPath = `${destPath}.${process.pid}.tmp`;
     fs.writeFileSync(tmpPath, finalBuffer);
     fs.renameSync(tmpPath, destPath);
@@ -489,6 +566,214 @@ export class BackupService {
       if (shouldZeroDek && dek) {
         dek.fill(0);
       }
+    }
+  }
+
+  public getScheduleConfig(
+    sqlite: Database.Database,
+    defaultBackupRootPath: string,
+  ): BackupScheduleConfigDto {
+    const row = sqlite
+      .prepare('SELECT value_json FROM app_settings WHERE key = ?')
+      .get(BACKUP_SCHEDULE_SETTINGS_KEY) as { value_json: string } | undefined;
+
+    const fallback: BackupScheduleConfigDto = {
+      enabled: false,
+      frequency: 'daily',
+      targetDir: defaultBackupRootPath,
+      keepLastN: 7,
+      lastRunAt: null,
+      lastStatus: 'never',
+      lastError: '',
+      lastBackupPath: null,
+    };
+
+    if (!row) {
+      return fallback;
+    }
+
+    try {
+      const parsed = JSON.parse(row.value_json) as Partial<BackupScheduleConfigDto>;
+      return {
+        enabled: Boolean(parsed.enabled),
+        frequency: parsed.frequency === 'weekly' ? 'weekly' : 'daily',
+        targetDir:
+          typeof parsed.targetDir === 'string' && parsed.targetDir.trim().length > 0
+            ? parsed.targetDir
+            : defaultBackupRootPath,
+        keepLastN:
+          typeof parsed.keepLastN === 'number' && parsed.keepLastN >= 1 && parsed.keepLastN <= 30
+            ? Math.floor(parsed.keepLastN)
+            : 7,
+        lastRunAt: typeof parsed.lastRunAt === 'string' ? parsed.lastRunAt : null,
+        lastStatus:
+          parsed.lastStatus === 'success' || parsed.lastStatus === 'failed'
+            ? parsed.lastStatus
+            : 'never',
+        lastError: typeof parsed.lastError === 'string' ? parsed.lastError : '',
+        lastBackupPath: typeof parsed.lastBackupPath === 'string' ? parsed.lastBackupPath : null,
+      };
+    } catch {
+      return fallback;
+    }
+  }
+
+  public saveScheduleConfig(
+    sqlite: Database.Database,
+    userId: string,
+    rawInput: BackupScheduleConfigInput,
+    defaultBackupRootPath: string,
+  ): BackupScheduleConfigDto {
+    const parsed = backupScheduleConfigSchema.parse(rawInput);
+    const current = this.getScheduleConfig(sqlite, defaultBackupRootPath);
+    const resolvedDir = parsed.targetDir.trim() || defaultBackupRootPath;
+    const next: BackupScheduleConfigDto = {
+      enabled: parsed.enabled,
+      frequency: parsed.frequency,
+      targetDir: resolvedDir,
+      keepLastN: parsed.keepLastN,
+      lastRunAt: current.lastRunAt,
+      lastStatus: current.lastStatus,
+      lastError: current.lastError,
+      lastBackupPath: current.lastBackupPath,
+    };
+
+    const now = new Date().toISOString();
+    sqlite
+      .prepare(
+        `INSERT OR REPLACE INTO app_settings (key, value_json, is_sensitive, updated_by, updated_at)
+         VALUES (?, ?, 0, ?, ?)`,
+      )
+      .run(BACKUP_SCHEDULE_SETTINGS_KEY, JSON.stringify(next), userId, now);
+
+    this.audit.append(sqlite, {
+      userId,
+      action: 'backup.schedule_updated',
+      entityType: 'app_settings',
+      entityId: BACKUP_SCHEDULE_SETTINGS_KEY,
+      summary: {
+        enabled: next.enabled,
+        frequency: next.frequency,
+        targetDir: next.targetDir,
+        keepLastN: next.keepLastN,
+      },
+    });
+
+    return next;
+  }
+
+  public runScheduledBackup(
+    sqlite: Database.Database,
+    dek: Buffer,
+    params: {
+      vaultRootPath: string;
+      defaultBackupRootPath: string;
+      userId: string;
+      appVersion: string;
+      envelope: VaultEnvelopeFile;
+      force?: boolean;
+      now?: Date;
+    },
+  ): BackupRotationResultDto {
+    const config = this.getScheduleConfig(sqlite, params.defaultBackupRootPath);
+    const now = params.now ?? new Date();
+    const nowIso = now.toISOString();
+
+    if (!params.force && !isScheduledBackupDue(config, now)) {
+      return {
+        executed: false,
+        backup: null,
+        prunedFiles: [],
+        skippedReason: config.enabled ? 'not_due' : 'disabled',
+      };
+    }
+
+    const targetDir = config.targetDir.trim() || params.defaultBackupRootPath;
+
+    try {
+      const backup = this.createBackup(sqlite, dek, {
+        vaultRootPath: params.vaultRootPath,
+        targetDir,
+        userId: params.userId,
+        appVersion: params.appVersion,
+        envelope: params.envelope,
+        backupKind: 'scheduled',
+      });
+
+      const prunedFiles = pruneScheduledBackups(targetDir, config.keepLastN);
+
+      const updated: BackupScheduleConfigDto = {
+        ...config,
+        targetDir,
+        lastRunAt: nowIso,
+        lastStatus: 'success',
+        lastError: '',
+        lastBackupPath: backup.filePath,
+      };
+
+      sqlite
+        .prepare(
+          `INSERT OR REPLACE INTO app_settings (key, value_json, is_sensitive, updated_by, updated_at)
+           VALUES (?, ?, 0, ?, ?)`,
+        )
+        .run(BACKUP_SCHEDULE_SETTINGS_KEY, JSON.stringify(updated), params.userId, nowIso);
+
+      if (prunedFiles.length > 0) {
+        this.audit.append(sqlite, {
+          userId: params.userId,
+          action: 'backup.scheduled_rotated',
+          entityType: 'backups',
+          entityId: backup.id,
+          summary: {
+            keptLastN: config.keepLastN,
+            removedCount: prunedFiles.length,
+          },
+        });
+      }
+
+      return {
+        executed: true,
+        backup,
+        prunedFiles,
+      };
+    } catch (err) {
+      const errorMsg =
+        err instanceof Error
+          ? err.message
+          : 'Falha ao gravar backup automático na pasta configurada.';
+
+      const failedConfig: BackupScheduleConfigDto = {
+        ...config,
+        targetDir,
+        lastRunAt: nowIso,
+        lastStatus: 'failed',
+        lastError: errorMsg,
+      };
+
+      sqlite
+        .prepare(
+          `INSERT OR REPLACE INTO app_settings (key, value_json, is_sensitive, updated_by, updated_at)
+           VALUES (?, ?, 0, ?, ?)`,
+        )
+        .run(BACKUP_SCHEDULE_SETTINGS_KEY, JSON.stringify(failedConfig), params.userId, nowIso);
+
+      this.audit.append(sqlite, {
+        userId: params.userId,
+        action: 'backup.scheduled_failed',
+        entityType: 'backups',
+        entityId: BACKUP_SCHEDULE_SETTINGS_KEY,
+        summary: {
+          targetDir,
+          error: errorMsg,
+        },
+      });
+
+      return {
+        executed: false,
+        backup: null,
+        prunedFiles: [],
+        error: errorMsg,
+      };
     }
   }
 }

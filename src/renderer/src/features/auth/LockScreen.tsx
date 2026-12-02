@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { KeyRound, Lock, Scale, Shield } from 'lucide-react';
+import { ROLE_METADATA } from '@shared/schemas/auth';
 import type { SystemStatusDto } from '@shared/schemas/ipc';
 import { Button } from '../../components/ui/Button';
-import { FieldLabel, Input } from '../../components/ui/Input';
+import { FieldLabel, Input, Select } from '../../components/ui/Input';
 import { Alert } from '../../components/ui/Badge';
 import { unwrapIpc } from '../../lib/ipc';
 
@@ -13,6 +14,14 @@ export function LockScreen({
   status: SystemStatusDto;
   onUnlocked: (nextStatus: SystemStatusDto) => void;
 }) {
+  const availableUsers = status.availableUsers ?? [];
+  const hasMultipleUsers = availableUsers.length > 1;
+  const [selectedUsername, setSelectedUsername] = useState(
+    availableUsers[0]?.username ?? '',
+  );
+  const effectiveUsername = availableUsers.some((u) => u.username === selectedUsername)
+    ? selectedUsername
+    : (availableUsers[0]?.username ?? '');
   const [mode, setMode] = useState<'login' | 'recover'>('login');
   const [password, setPassword] = useState('');
   const [recoveryKey, setRecoveryKey] = useState('');
@@ -25,7 +34,9 @@ export function LockScreen({
     setErrorMsg(null);
     setLoading(true);
     try {
-      const next = await unwrapIpc(window.jurisflow.auth.login(password));
+      const next = await unwrapIpc(
+        window.jurisflow.auth.login(password, hasMultipleUsers ? effectiveUsername : undefined),
+      );
       onUnlocked(next);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Falha ao desbloquear.');
@@ -116,9 +127,27 @@ export function LockScreen({
 
             {mode === 'login' ? (
               <form onSubmit={(e) => void handleLogin(e)} className="space-y-3.5">
+                {hasMultipleUsers && (
+                  <div>
+                    <FieldLabel htmlFor="loginUsername" required>
+                      Integrante da equipe
+                    </FieldLabel>
+                    <Select
+                      id="loginUsername"
+                      value={effectiveUsername}
+                      onChange={(e) => setSelectedUsername(e.target.value)}
+                    >
+                      {availableUsers.map((u) => (
+                        <option key={u.username} value={u.username}>
+                          {u.fullName} (@{u.username} — {ROLE_METADATA[u.roleCode].name})
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                )}
                 <div>
                   <FieldLabel htmlFor="loginPassword" required>
-                    Senha mestre do escritório
+                    {hasMultipleUsers ? 'Senha de acesso' : 'Senha mestre do escritório'}
                   </FieldLabel>
                   <Input
                     id="loginPassword"

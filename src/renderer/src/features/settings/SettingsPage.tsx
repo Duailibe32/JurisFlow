@@ -20,14 +20,18 @@ import { FieldLabel, Input } from '../../components/ui/Input';
 import { Alert, Badge, Switch } from '../../components/ui/Badge';
 import { unwrapIpc } from '../../lib/ipc';
 import { ImportsSettingsPanel } from './ImportsSettingsPanel';
+import { TeamUsersPanel } from './TeamUsersPanel';
+import { SystemOpsPanel } from './SystemOpsPanel';
 
 type SettingsTab =
   | 'office'
   | 'appearance'
   | 'security'
+  | 'team'
   | 'notifications'
   | 'areas'
   | 'imports'
+  | 'system'
   | 'audit';
 
 const ALL_OFFSET_OPTIONS: Array<{
@@ -467,9 +471,11 @@ export function SettingsPage({
     { id: 'office', label: 'Escritório' },
     { id: 'appearance', label: 'Aparência & Atalhos' },
     { id: 'security', label: 'Segurança & Sessão' },
+    { id: 'team', label: 'Equipe & Usuários' },
     { id: 'notifications', label: 'Notificações & Bandeja' },
     { id: 'areas', label: 'Áreas Jurídicas' },
     { id: 'imports', label: 'Importações (Trello & Clientes)' },
+    { id: 'system', label: 'Atualizações & Demo' },
     { id: 'audit', label: 'Auditoria' },
   ];
 
@@ -737,8 +743,20 @@ export function SettingsPage({
         </Card>
       )}
 
+      {activeTab === 'team' && (
+        <TeamUsersPanel
+          status={status}
+          onStatusChanged={onStatusChanged}
+          onFeedback={(fb) => setFeedback(fb)}
+        />
+      )}
+
       {activeTab === 'imports' && (
         <ImportsSettingsPanel onFeedback={(fb) => setFeedback(fb)} />
+      )}
+
+      {activeTab === 'system' && (
+        <SystemOpsPanel status={status} onFeedback={(fb) => setFeedback(fb)} />
       )}
 
       {activeTab === 'audit' && (
