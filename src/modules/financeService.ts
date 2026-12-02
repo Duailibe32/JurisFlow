@@ -33,7 +33,7 @@ async function embedPtBrFont(pdfDoc: PDFDocument): Promise<{ font: PDFFont; true
       try {
         pdfDoc.registerFontkit(fontkit);
         const bytes = fs.readFileSync(fontPath);
-        return { font: await pdfDoc.embedFont(bytes), trueType: true };
+        return { font: await pdfDoc.embedFont(bytes, { features: { liga: false } }), trueType: true };
       } catch {
         // tenta próxima
       }

@@ -104,7 +104,7 @@ export function StudioWorkspace({
   onFeedback,
 }: {
   initialTemplate?: DocumentTemplateDto | null;
-  onFeedback?: (fb: { type: 'success' | 'danger'; msg: string }) => void;
+  onFeedback?: (fb: { type: 'success' | 'warning' | 'danger'; msg: string }) => void;
 }) {
   const queryClient = useQueryClient();
 
@@ -574,11 +574,12 @@ export function StudioWorkspace({
     }
     await queryClient.invalidateQueries({ queryKey: ['generated-documents'] });
     await queryClient.invalidateQueries({ queryKey: ['documents'] });
+    const lhWarning = generated.warnings.find((w) => w.code === 'LETTERHEAD_PDF_IN_WORD');
     onFeedback?.({
-      type: 'success',
+      type: lhWarning ? 'warning' : 'success',
       msg: `Documento "${generated.title}" (${generated.outputFormat.toUpperCase()}) salvo no cofre${
         generated.exportedPath ? ` e exportado em ${generated.exportedPath}` : ''
-      }.`,
+      }.${lhWarning ? ` Atenção: ${lhWarning.message}` : ''}`,
     });
     return { title: generated.title, outputFormat: generated.outputFormat, exportedPath: generated.exportedPath ?? null };
   };
@@ -1564,7 +1565,26 @@ export function StudioWorkspace({
               </div>
               <div>
                 <FieldLabel>Papel Timbrado</FieldLabel>
-                <Select value={letterheadId} onChange={(e) => setLetterheadId(e.target.value)}>
+                <Select
+                  value={letterheadId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setLetterheadId(nextId);
+                    // O texto passa a respeitar as margens do timbrado escolhido (cabeçalho/rodapé não ficam por baixo do texto).
+                    const lh = (letterheadsQuery.data ?? []).find((l) => l.id === nextId);
+                    if (lh) {
+                      setPageConfig((prev) => ({
+                        ...prev,
+                        marginsMm: {
+                          top: lh.margins.topMm,
+                          right: lh.margins.rightMm,
+                          bottom: lh.margins.bottomMm,
+                          left: lh.margins.leftMm,
+                        },
+                      }));
+                    }
+                  }}
+                >
                   <option value="">Padrão Automático</option>
                   {(letterheadsQuery.data ?? []).map((l) => (
                     <option key={l.id} value={l.id}>

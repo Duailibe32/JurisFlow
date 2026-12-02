@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type Database from 'better-sqlite3-multiple-ciphers';
 import mammoth from 'mammoth';
@@ -7,6 +8,8 @@ import { PDFDocument } from 'pdf-lib';
 import { AppError } from '@shared/errors';
 import { extractTemplateVariables } from '@core/templates/engine';
 import { formatCnj } from '@core/validators';
+import { parseDocxLetterhead } from '@core/templates/docxLetterheadParser';
+import { detectLetterheadMargins } from '@services/letterheadMarginDetector';
 import {
   exportStudioDocx,
   exportStudioPdf,
@@ -924,6 +927,69 @@ export class DocumentStudioService {
     return true;
   }
 
+  /** Importa as imagens de cabeçalho/rodapé de um DOCX como ativos e cria os elementos posicionados. */
+  private async importDocxLetterheadImages(
+    sqlite: Database.Database,
+    vaultRootPath: string,
+    dek: Buffer,
+    userId: string,
+    zip: ReturnType<typeof validateSafeDocxBuffer>,
+    images: ReturnType<typeof parseDocxLetterhead>['images'],
+    letterheadId: string,
+    baseName: string,
+  ): Promise<Array<{ part: 'header' | 'footer'; element: LetterheadElement }>> {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jurisflow-lh-'));
+    const assetByZipPath = new Map<string, string>();
+    const out: Array<{ part: 'header' | 'footer'; element: LetterheadElement }> = [];
+    try {
+      let idx = 0;
+      for (const img of images.slice(0, 12)) {
+        idx += 1;
+        let assetId = assetByZipPath.get(img.zipPath);
+        if (!assetId) {
+          const bytes = zip.file(img.zipPath)?.asNodeBuffer();
+          if (!bytes || bytes.length === 0 || bytes.length > MAX_STUDIO_IMAGE_BYTES) continue;
+          const tmpFile = path.join(tmpDir, `img-${idx}${img.extension === '.jpeg' ? '.jpg' : img.extension}`);
+          fs.writeFileSync(tmpFile, bytes);
+          try {
+            const asset = await this.importStudioAsset(sqlite, vaultRootPath, dek, userId, {
+              filePath: tmpFile,
+              assetKind: img.isWatermark ? 'watermark' : 'image',
+              name: `${baseName} (${img.isWatermark ? "marca d'água" : img.part === 'header' ? 'cabeçalho' : 'rodapé'} ${idx})`,
+            });
+            assetId = asset.id;
+            assetByZipPath.set(img.zipPath, assetId);
+          } catch {
+            continue; // imagem corrompida ou bloqueada pela sanitização: ignora só ela
+          }
+        }
+        out.push({
+          part: img.part,
+          element: {
+            id: `${letterheadId}-docx-img-${idx}`,
+            type: img.isWatermark ? 'watermark' : 'image',
+            label: img.isWatermark
+              ? "Marca d'água do Word"
+              : img.part === 'header'
+                ? 'Imagem do cabeçalho (Word)'
+                : 'Imagem do rodapé (Word)',
+            xMm: img.xMm,
+            yMm: img.yMm,
+            widthMm: img.widthMm,
+            heightMm: img.heightMm,
+            zIndex: img.isWatermark ? 0 : 1,
+            locked: false,
+            opacity: 1,
+            assetId,
+          },
+        });
+      }
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+    return out;
+  }
+
   public async importCustomLetterhead(
     sqlite: Database.Database,
     vaultRootPath: string,
@@ -948,19 +1014,66 @@ export class DocumentStudioService {
 
     if (ext === '.docx') {
       const rawBuf = readBoundedFile(input.filePath, MAX_STUDIO_DOC_BYTES, 'Papel timbrado DOCX');
-      validateSafeDocxBuffer(rawBuf, path.basename(input.filePath));
+      const zip = validateSafeDocxBuffer(rawBuf, path.basename(input.filePath));
       const asset = await this.importStudioAsset(sqlite, vaultRootPath, dek, userId, {
         filePath: input.filePath,
         assetKind: 'letterhead_source',
         name: `${baseName} (Original DOCX)`,
       });
+
+      // Timbrado feito no Word normalmente usa imagens no cabeçalho/rodapé: importa cada uma
+      // como ativo e posiciona no mesmo lugar da página.
+      const layout = parseDocxLetterhead(zip);
+      if (layout.images.length > 0) {
+        const imageElements = await this.importDocxLetterheadImages(
+          sqlite,
+          vaultRootPath,
+          dek,
+          userId,
+          zip,
+          layout.images,
+          id,
+          baseName,
+        );
+        const headerEls = imageElements.filter((e) => e.part === 'header').map((e) => e.element);
+        const footerEls = imageElements.filter((e) => e.part === 'footer').map((e) => e.element);
+        if (headerEls.length + footerEls.length > 0) {
+          const docxMargins = input.margins ?? layout.margins;
+          sqlite
+            .prepare(
+              `INSERT INTO letterhead_templates (
+                id, name, style_key, description, is_system, is_default, default_for_category,
+                page_size, margins_json, header_first_page_only, different_continuation_header,
+                show_page_numbers, background_asset_id, background_opacity, background_fit,
+                source_asset_id, source_format, elements_json, continuation_elements_json,
+                footer_elements_json, created_at, updated_at
+              ) VALUES (?, ?, 'imported_docx', 'Papel timbrado importado do Word: imagens do cabeçalho, rodapé e marca d''água nas mesmas posições do original (preservado no cofre).', 0, 0, NULL, 'A4', ?, 0, 0, 0, NULL, ?, ?, ?, 'docx', ?, '[]', ?, ?, ?)`,
+            )
+            .run(
+              id,
+              baseName,
+              JSON.stringify(docxMargins),
+              input.backgroundOpacity ?? 1,
+              input.backgroundFit ?? 'cover',
+              asset.id,
+              JSON.stringify(headerEls),
+              JSON.stringify(footerEls),
+              now,
+              now,
+            );
+          return this.getLetterhead(sqlite, id);
+        }
+      }
+
       const extracted = await mammoth.extractRawText({ buffer: rawBuf });
       const lines = extracted.value
         .split(/\r?\n/)
         .map((l) => l.trim())
         .filter(Boolean);
-      const headerLine = lines[0] || '{{escritorio.nome}}';
-      const footerLine = lines.length > 1 ? lines[lines.length - 1]! : '{{escritorio.endereco}} • {{escritorio.telefone}}';
+      const headerLine = layout.headerText || lines[0] || '{{escritorio.nome}}';
+      const footerLine =
+        layout.footerText ||
+        (lines.length > 1 ? lines[lines.length - 1]! : '{{escritorio.endereco}} • {{escritorio.telefone}}');
 
       const elements: LetterheadElement[] = [
         {
@@ -1029,7 +1142,7 @@ export class DocumentStudioService {
         .run(
           id,
           baseName,
-          JSON.stringify(margins),
+          JSON.stringify(input.margins ?? layout.margins),
           input.backgroundOpacity ?? 1,
           input.backgroundFit ?? 'cover',
           asset.id,
@@ -1049,6 +1162,16 @@ export class DocumentStudioService {
     const sourceFormat: LetterheadTemplateDto['sourceFormat'] =
       ext === '.pdf' ? 'pdf' : ext === '.svg' ? 'svg' : ext === '.png' ? 'png' : 'jpg';
 
+    // Sem margens informadas: mede onde terminam o cabeçalho e o rodapé do próprio timbrado.
+    let bgMargins = margins;
+    if (!input.margins) {
+      const detected = await detectLetterheadMargins(
+        readBoundedFile(input.filePath, MAX_STUDIO_DOC_BYTES, 'Papel timbrado'),
+        ext === '.pdf' ? 'pdf' : 'image',
+      );
+      if (detected) bgMargins = { ...margins, topMm: detected.topMm, bottomMm: detected.bottomMm };
+    }
+
     sqlite
       .prepare(
         `INSERT INTO letterhead_templates (
@@ -1063,7 +1186,7 @@ export class DocumentStudioService {
         id,
         baseName,
         `imported_${sourceFormat}`,
-        JSON.stringify(margins),
+        JSON.stringify(bgMargins),
         asset.id,
         input.backgroundOpacity ?? 1,
         input.backgroundFit ?? 'cover',
@@ -2177,7 +2300,21 @@ export class DocumentStudioService {
         title: input.title,
         outputFormat: persistedFormat,
         missingFields: applied.missingFields,
-        warnings: saved.warnings,
+        warnings: [
+          ...saved.warnings,
+          ...(input.outputFormat === 'docx' &&
+          letterhead?.backgroundAssetId &&
+          assetsById.get(letterhead.backgroundAssetId)?.mimeType === 'application/pdf'
+            ? [
+                {
+                  code: 'LETTERHEAD_PDF_IN_WORD',
+                  severity: 'warning' as const,
+                  message:
+                    'Este papel timbrado foi importado em PDF, e o Word não aceita fundo em PDF: o arquivo Word saiu sem o timbrado. Gere em PDF, ou importe o timbrado em Word (.docx), PNG ou JPG.',
+                },
+              ]
+            : []),
+        ],
         resolvedVariables: variables,
         renderedPreview: applied.plainText,
         exportedPath: saved.exportedPath,

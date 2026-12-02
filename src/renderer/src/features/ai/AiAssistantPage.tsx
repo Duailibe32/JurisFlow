@@ -290,7 +290,7 @@ function AiConfigPanel({
 export function AiAssistantPage() {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<AiTab>('analyze');
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'danger'; msg: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'warning' | 'danger'; msg: string } | null>(null);
 
   const [caseId, setCaseId] = useState('');
   const [purpose, setPurpose] = useState<AiRequestRecordDto['promptPurpose']>('case_summary');
@@ -455,7 +455,7 @@ export function AiAssistantPage() {
       )}
 
       {feedback && (
-        <Alert variant={feedback.type === 'success' ? 'success' : 'danger'}>{feedback.msg}</Alert>
+        <Alert variant={feedback.type}>{feedback.msg}</Alert>
       )}
 
       {activeTab === 'analyze' && (

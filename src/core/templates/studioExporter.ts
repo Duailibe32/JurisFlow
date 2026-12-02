@@ -6,6 +6,7 @@ import {
   Document,
   Footer,
   Header,
+  HorizontalPositionRelativeFrom,
   ImageRun,
   Packer,
   PageBreak,
@@ -16,6 +17,8 @@ import {
   TableCell,
   TableRow,
   TextRun,
+  TextWrappingType,
+  VerticalPositionRelativeFrom,
   WidthType,
 } from 'docx';
 import {
@@ -95,9 +98,9 @@ async function embedStudioPdfFonts(
     if (fs.existsSync(regPath)) {
       try {
         pdfDoc.registerFontkit(fontkit);
-        const regular = await pdfDoc.embedFont(fs.readFileSync(regPath));
+        const regular = await pdfDoc.embedFont(fs.readFileSync(regPath), { features: { liga: false } });
         const bold = fs.existsSync(boldPath)
-          ? await pdfDoc.embedFont(fs.readFileSync(boldPath))
+          ? await pdfDoc.embedFont(fs.readFileSync(boldPath), { features: { liga: false } })
           : regular;
         return { regular, bold, trueType: true };
       } catch {
@@ -238,6 +241,22 @@ function resolveIdentityAssetId(
   }
 }
 
+type MarginsMm = { top: number; right: number; bottom: number; left: number };
+
+/**
+ * Com papel timbrado, o texto nunca começa em cima do cabeçalho nem termina em cima do rodapé:
+ * topo e base usam o MAIOR valor entre a configuração do documento e a margem do timbrado.
+ */
+export function mergeLetterheadMargins(page: MarginsMm | undefined | null, letterhead: MarginsMm | null): MarginsMm {
+  const base = page ?? letterhead ?? { top: 28, right: 22, bottom: 24, left: 25 };
+  if (!letterhead) return base;
+  return {
+    ...base,
+    top: Math.max(base.top, letterhead.top),
+    bottom: Math.max(base.bottom, letterhead.bottom),
+  };
+}
+
 export async function exportStudioPdf(
   options: StudioExportOptions,
   mode: 'pdf' | 'pdf_print',
@@ -292,8 +311,7 @@ export async function exportStudioPdf(
         left: options.letterhead.margins.leftMm,
       }
     : null;
-  const effectiveMargins = options.pageConfig.marginsMm ??
-    lhMargins ?? { top: 28, right: 22, bottom: 24, left: 25 };
+  const effectiveMargins = mergeLetterheadMargins(options.pageConfig.marginsMm, lhMargins);
 
   const hasAnyHeader = Boolean(
     options.pageConfig.headerText ||
@@ -313,12 +331,201 @@ export async function exportStudioPdf(
   const topStartY = A4_H_PT - marginTop;
   const bottomLimitY = marginBottom;
 
-  let page = pdfDoc.addPage([A4_W_PT, A4_H_PT]);
+  // Papel timbrado desenhado ANTES do texto de cada página (fica atrás do conteúdo).
+  const lh = options.letterhead;
+  if (lh) {
+    await getEmbeddedImage(lh.backgroundAssetId);
+    for (const el of [...lh.elements, ...lh.continuationElements, ...lh.footerElements]) {
+      if (el.type === 'logo' || el.type === 'image' || el.type === 'watermark' || el.type === 'signature') {
+        await getEmbeddedImage(resolveIdentityAssetId(el, options.visualIdentity));
+      }
+    }
+  }
+  const getCachedImage = (assetId: string | null | undefined): PDFImage | null =>
+    assetId ? (imageCache.get(assetId) ?? null) : null;
+
+  const drawLetterheadLayer = (pg: PDFPage, isFirstPage: boolean): void => {
+    if (!lh) return;
+    // 1. Fundo importado (PDF ou PNG/JPG)
+    if (embeddedBgPdfPage) {
+      pg.drawPage(embeddedBgPdfPage, {
+        x: 0,
+        y: 0,
+        width: A4_W_PT,
+        height: A4_H_PT,
+        opacity: lh.backgroundOpacity,
+      });
+    } else if (lh.backgroundAssetId) {
+      const bgImg = getCachedImage(lh.backgroundAssetId);
+      if (bgImg) {
+        if (lh.backgroundFit === 'header_only') {
+          const hPt = Math.min(mmToPt(65), A4_W_PT * (bgImg.height / Math.max(1, bgImg.width)));
+          pg.drawImage(bgImg, {
+            x: 0,
+            y: A4_H_PT - hPt,
+            width: A4_W_PT,
+            height: hPt,
+            opacity: lh.backgroundOpacity,
+          });
+        } else {
+          pg.drawImage(bgImg, {
+            x: 0,
+            y: 0,
+            width: A4_W_PT,
+            height: A4_H_PT,
+            opacity: lh.backgroundOpacity,
+          });
+        }
+      }
+    }
+
+    // 2. Elementos de Cabeçalho (1ª página vs continuação)
+    const headerEls: LetterheadElement[] = [];
+    if (isFirstPage) {
+      headerEls.push(...lh.elements);
+    } else if (!lh.headerFirstPageOnly) {
+      if (lh.differentContinuationHeader && lh.continuationElements.length > 0) {
+        headerEls.push(...lh.continuationElements);
+      } else {
+        headerEls.push(...lh.elements);
+      }
+    }
+
+    const allRenderEls = [...headerEls, ...lh.footerElements].sort((a, b) => a.zIndex - b.zIndex);
+
+    for (const el of allRenderEls) {
+      const xPt = mmToPt(el.xMm);
+      const wPt = mmToPt(el.widthMm);
+      const hPt = mmToPt(el.heightMm);
+      const yBottomPt = A4_H_PT - mmToPt(el.yMm + el.heightMm);
+      const yTopPt = A4_H_PT - mmToPt(el.yMm);
+
+      if (el.type === 'accent_bar' || el.type === 'rect') {
+        const fill = el.fillColor && el.fillColor !== 'transparent' ? hexToRgb(el.fillColor) : undefined;
+        const border = el.strokeColor ? hexToRgb(el.strokeColor) : undefined;
+        pg.drawRectangle({
+          x: xPt,
+          y: yBottomPt,
+          width: wPt,
+          height: hPt,
+          color: fill,
+          borderColor: border,
+          borderWidth: el.strokeWidthPt ?? (border ? 0.75 : 0),
+          opacity: el.opacity,
+        });
+        continue;
+      }
+
+      if (el.type === 'circle') {
+        const fill = el.fillColor && el.fillColor !== 'transparent' ? hexToRgb(el.fillColor) : undefined;
+        const border = el.strokeColor ? hexToRgb(el.strokeColor) : undefined;
+        pg.drawEllipse({
+          x: xPt + wPt / 2,
+          y: yBottomPt + hPt / 2,
+          xScale: wPt / 2,
+          yScale: hPt / 2,
+          color: fill,
+          borderColor: border,
+          borderWidth: el.strokeWidthPt ?? 0.75,
+          opacity: el.opacity,
+        });
+        continue;
+      }
+
+      if (el.type === 'line') {
+        pg.drawLine({
+          start: { x: xPt, y: yTopPt - hPt / 2 },
+          end: { x: xPt + wPt, y: yTopPt - hPt / 2 },
+          thickness: el.strokeWidthPt ?? 0.75,
+          color: hexToRgb(el.strokeColor, rgb(0.75, 0.78, 0.82)),
+          opacity: el.opacity,
+        });
+        continue;
+      }
+
+      if (el.type === 'qrcode') {
+        const content = interpolateText(el.qrContent || options.visualIdentity?.website || options.visualIdentity?.officeName, options.resolvedVariables);
+        const matrix = generateQrMatrix(content);
+        const n = matrix.length;
+        const sidePt = Math.min(wPt, hPt);
+        const modPt = sidePt / n;
+        const qrColor = hexToRgb(el.color, rgb(0.08, 0.14, 0.22));
+        for (let r = 0; r < n; r += 1) {
+          for (let c = 0; c < n; c += 1) {
+            if (matrix[r]![c]) {
+              pg.drawRectangle({
+                x: xPt + c * modPt,
+                y: yTopPt - (r + 1) * modPt,
+                width: modPt,
+                height: modPt,
+                color: qrColor,
+                opacity: el.opacity,
+              });
+            }
+          }
+        }
+        continue;
+      }
+
+      if (el.type === 'logo' || el.type === 'image' || el.type === 'watermark' || el.type === 'signature') {
+        if (el.type === 'signature' && !options.authorizeVisualSignature) {
+          continue;
+        }
+        const assetId = resolveIdentityAssetId(el, options.visualIdentity);
+        const img = getCachedImage(assetId);
+        if (img) {
+          const scale = Math.min(wPt / Math.max(1, img.width), hPt / Math.max(1, img.height));
+          const drawW = img.width * scale;
+          const drawH = img.height * scale;
+          pg.drawImage(img, {
+            x: xPt + (wPt - drawW) / 2,
+            y: yBottomPt + (hPt - drawH) / 2,
+            width: drawW,
+            height: drawH,
+            opacity: el.opacity,
+          });
+        }
+        continue;
+      }
+
+      if (el.type === 'text' || el.type === 'contact_block') {
+        const txt = cleanPdfText(interpolateText(el.text, options.resolvedVariables), trueType);
+        if (!txt.trim()) continue;
+        const font = el.fontWeight === 'bold' ? bold : regular;
+        const fSize = el.fontSizePt ?? 9;
+        const col = hexToRgb(el.color, rgb(0.15, 0.2, 0.28));
+        const wrapped = wrapWords(txt, font, fSize, wPt);
+        wrapped.slice(0, 3).forEach((ln, idx) => {
+          drawAlignedPdfLine(
+            pg,
+            ln,
+            xPt,
+            yTopPt - fSize - idx * (fSize * 1.25),
+            wPt,
+            font,
+            fSize,
+            col,
+            el.align ?? 'left',
+            true,
+          );
+        });
+      }
+    }
+  
+  };
+
+  const newPage = (): PDFPage => {
+    const pg = pdfDoc.addPage([A4_W_PT, A4_H_PT]);
+    drawLetterheadLayer(pg, pdfDoc.getPageCount() === 1);
+    return pg;
+  };
+
+  let page = newPage();
   let cursorY = topStartY;
 
   const ensureSpace = (neededPt: number) => {
     if (cursorY - neededPt < bottomLimitY) {
-      page = pdfDoc.addPage([A4_W_PT, A4_H_PT]);
+      page = newPage();
       cursorY = topStartY;
     }
   };
@@ -330,7 +537,7 @@ export async function exportStudioPdf(
 
   for (const blk of options.ast.blocks) {
     if (blk.type === 'page_break') {
-      page = pdfDoc.addPage([A4_W_PT, A4_H_PT]);
+      page = newPage();
       cursorY = topStartY;
       continue;
     }
@@ -615,179 +822,10 @@ export async function exportStudioPdf(
   // Renderizar Papel Timbrado e numeração em TODAS as páginas
   const pages = pdfDoc.getPages();
   const totalPages = pages.length;
-  const lh = options.letterhead;
 
   for (let pIdx = 0; pIdx < totalPages; pIdx += 1) {
     const pg = pages[pIdx]!;
     const isFirstPage = pIdx === 0;
-
-    if (lh) {
-      // 1. Fundo importado (PDF ou PNG/JPG)
-      if (embeddedBgPdfPage) {
-        pg.drawPage(embeddedBgPdfPage, {
-          x: 0,
-          y: 0,
-          width: A4_W_PT,
-          height: A4_H_PT,
-          opacity: lh.backgroundOpacity,
-        });
-      } else if (lh.backgroundAssetId) {
-        const bgImg = await getEmbeddedImage(lh.backgroundAssetId);
-        if (bgImg) {
-          if (lh.backgroundFit === 'header_only') {
-            const hPt = Math.min(mmToPt(65), A4_W_PT * (bgImg.height / Math.max(1, bgImg.width)));
-            pg.drawImage(bgImg, {
-              x: 0,
-              y: A4_H_PT - hPt,
-              width: A4_W_PT,
-              height: hPt,
-              opacity: lh.backgroundOpacity,
-            });
-          } else {
-            pg.drawImage(bgImg, {
-              x: 0,
-              y: 0,
-              width: A4_W_PT,
-              height: A4_H_PT,
-              opacity: lh.backgroundOpacity,
-            });
-          }
-        }
-      }
-
-      // 2. Elementos de Cabeçalho (1ª página vs continuação)
-      const headerEls: LetterheadElement[] = [];
-      if (isFirstPage) {
-        headerEls.push(...lh.elements);
-      } else if (!lh.headerFirstPageOnly) {
-        if (lh.differentContinuationHeader && lh.continuationElements.length > 0) {
-          headerEls.push(...lh.continuationElements);
-        } else {
-          headerEls.push(...lh.elements);
-        }
-      }
-
-      const allRenderEls = [...headerEls, ...lh.footerElements].sort((a, b) => a.zIndex - b.zIndex);
-
-      for (const el of allRenderEls) {
-        const xPt = mmToPt(el.xMm);
-        const wPt = mmToPt(el.widthMm);
-        const hPt = mmToPt(el.heightMm);
-        const yBottomPt = A4_H_PT - mmToPt(el.yMm + el.heightMm);
-        const yTopPt = A4_H_PT - mmToPt(el.yMm);
-
-        if (el.type === 'accent_bar' || el.type === 'rect') {
-          const fill = el.fillColor && el.fillColor !== 'transparent' ? hexToRgb(el.fillColor) : undefined;
-          const border = el.strokeColor ? hexToRgb(el.strokeColor) : undefined;
-          pg.drawRectangle({
-            x: xPt,
-            y: yBottomPt,
-            width: wPt,
-            height: hPt,
-            color: fill,
-            borderColor: border,
-            borderWidth: el.strokeWidthPt ?? (border ? 0.75 : 0),
-            opacity: el.opacity,
-          });
-          continue;
-        }
-
-        if (el.type === 'circle') {
-          const fill = el.fillColor && el.fillColor !== 'transparent' ? hexToRgb(el.fillColor) : undefined;
-          const border = el.strokeColor ? hexToRgb(el.strokeColor) : undefined;
-          pg.drawEllipse({
-            x: xPt + wPt / 2,
-            y: yBottomPt + hPt / 2,
-            xScale: wPt / 2,
-            yScale: hPt / 2,
-            color: fill,
-            borderColor: border,
-            borderWidth: el.strokeWidthPt ?? 0.75,
-            opacity: el.opacity,
-          });
-          continue;
-        }
-
-        if (el.type === 'line') {
-          pg.drawLine({
-            start: { x: xPt, y: yTopPt - hPt / 2 },
-            end: { x: xPt + wPt, y: yTopPt - hPt / 2 },
-            thickness: el.strokeWidthPt ?? 0.75,
-            color: hexToRgb(el.strokeColor, rgb(0.75, 0.78, 0.82)),
-            opacity: el.opacity,
-          });
-          continue;
-        }
-
-        if (el.type === 'qrcode') {
-          const content = interpolateText(el.qrContent || options.visualIdentity?.website || options.visualIdentity?.officeName, options.resolvedVariables);
-          const matrix = generateQrMatrix(content);
-          const n = matrix.length;
-          const sidePt = Math.min(wPt, hPt);
-          const modPt = sidePt / n;
-          const qrColor = hexToRgb(el.color, rgb(0.08, 0.14, 0.22));
-          for (let r = 0; r < n; r += 1) {
-            for (let c = 0; c < n; c += 1) {
-              if (matrix[r]![c]) {
-                pg.drawRectangle({
-                  x: xPt + c * modPt,
-                  y: yTopPt - (r + 1) * modPt,
-                  width: modPt,
-                  height: modPt,
-                  color: qrColor,
-                  opacity: el.opacity,
-                });
-              }
-            }
-          }
-          continue;
-        }
-
-        if (el.type === 'logo' || el.type === 'image' || el.type === 'watermark' || el.type === 'signature') {
-          if (el.type === 'signature' && !options.authorizeVisualSignature) {
-            continue;
-          }
-          const assetId = resolveIdentityAssetId(el, options.visualIdentity);
-          const img = await getEmbeddedImage(assetId);
-          if (img) {
-            const scale = Math.min(wPt / Math.max(1, img.width), hPt / Math.max(1, img.height));
-            const drawW = img.width * scale;
-            const drawH = img.height * scale;
-            pg.drawImage(img, {
-              x: xPt + (wPt - drawW) / 2,
-              y: yBottomPt + (hPt - drawH) / 2,
-              width: drawW,
-              height: drawH,
-              opacity: el.opacity,
-            });
-          }
-          continue;
-        }
-
-        if (el.type === 'text' || el.type === 'contact_block') {
-          const txt = cleanPdfText(interpolateText(el.text, options.resolvedVariables), trueType);
-          if (!txt.trim()) continue;
-          const font = el.fontWeight === 'bold' ? bold : regular;
-          const fSize = el.fontSizePt ?? 9;
-          const col = hexToRgb(el.color, rgb(0.15, 0.2, 0.28));
-          const wrapped = wrapWords(txt, font, fSize, wPt);
-          wrapped.slice(0, 3).forEach((ln, idx) => {
-            drawAlignedPdfLine(
-              pg,
-              ln,
-              xPt,
-              yTopPt - fSize - idx * (fSize * 1.25),
-              wPt,
-              font,
-              fSize,
-              col,
-              el.align ?? 'left',
-              true,
-            );
-          });
-        }
-      }
-    }
 
     // Cabeçalho / Rodapé adicional configurado diretamente no PageConfig do documento
     if (options.pageConfig.headerText && (isFirstPage || !options.pageConfig.headerFirstPageOnly)) {
@@ -829,7 +867,8 @@ export async function exportStudioPdf(
     if (showNums) {
       const pageLabel = cleanPdfText(`Página ${pIdx + 1} de ${totalPages}`, trueType);
       const pos = options.pageConfig.pageNumberPosition ?? 'bottom-right';
-      const yNum = pos === 'top-right' ? A4_H_PT - 22 : 18;
+      // Com papel timbrado, o número fica logo acima do rodapé do timbrado (não por cima dele).
+      const yNum = pos === 'top-right' ? A4_H_PT - 22 : lh ? Math.max(18, marginBottom - 12) : 18;
       const align = pos === 'bottom-center' ? 'center' : 'right';
       drawAlignedPdfLine(
         pg,
@@ -862,6 +901,118 @@ function docxAlignment(align?: string): (typeof AlignmentType)[keyof typeof Alig
   }
 }
 
+/** Largura/altura em pixels de um PNG ou JPEG (lido do cabeçalho do arquivo). */
+export function readImagePixelSize(buf: Buffer): { width: number; height: number } | null {
+  if (buf.length >= 24 && buf.readUInt32BE(0) === 0x89504e47) {
+    return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+  }
+  if (buf.length >= 4 && buf[0] === 0xff && buf[1] === 0xd8) {
+    let off = 2;
+    while (off + 9 < buf.length) {
+      if (buf[off] !== 0xff) return null;
+      const marker = buf[off + 1]!;
+      const len = buf.readUInt16BE(off + 2);
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+        return { height: buf.readUInt16BE(off + 5), width: buf.readUInt16BE(off + 7) };
+      }
+      off += 2 + len;
+    }
+  }
+  return null;
+}
+
+const DOCX_PX_PER_MM = 96 / 25.4;
+const EMU_PER_MM = 36_000;
+
+function isRasterBinary(bin: StudioExportAssetBinary | undefined): bin is StudioExportAssetBinary {
+  return Boolean(
+    bin &&
+      (bin.mimeType === 'image/png' ||
+        bin.mimeType === 'image/jpeg' ||
+        ['.png', '.jpg', '.jpeg'].includes(bin.extension.toLowerCase())),
+  );
+}
+
+/** Imagem flutuante "atrás do texto", posicionada em relação à página (mm). */
+function docxFloatingImage(
+  bin: StudioExportAssetBinary,
+  box: { xMm: number; yMm: number; widthMm: number; heightMm: number },
+  zIndex: number,
+  fit: 'contain' | 'stretch',
+): ImageRun {
+  let { xMm, yMm, widthMm, heightMm } = box;
+  const px = fit === 'contain' ? readImagePixelSize(bin.buffer) : null;
+  if (px && px.width > 0 && px.height > 0) {
+    const scale = Math.min(widthMm / px.width, heightMm / px.height);
+    const w = px.width * scale;
+    const h = px.height * scale;
+    xMm += (widthMm - w) / 2;
+    yMm += (heightMm - h) / 2;
+    widthMm = w;
+    heightMm = h;
+  }
+  const isJpg = bin.mimeType === 'image/jpeg' || /\.jpe?g$/i.test(bin.extension);
+  return new ImageRun({
+    data: bin.buffer,
+    type: isJpg ? 'jpg' : 'png',
+    transformation: {
+      width: Math.max(1, Math.round(widthMm * DOCX_PX_PER_MM)),
+      height: Math.max(1, Math.round(heightMm * DOCX_PX_PER_MM)),
+    },
+    floating: {
+      horizontalPosition: { relative: HorizontalPositionRelativeFrom.PAGE, offset: Math.round(xMm * EMU_PER_MM) },
+      verticalPosition: { relative: VerticalPositionRelativeFrom.PAGE, offset: Math.round(yMm * EMU_PER_MM) },
+      behindDocument: true,
+      allowOverlap: true,
+      lockAnchor: true,
+      wrap: { type: TextWrappingType.NONE },
+      zIndex,
+    },
+  });
+}
+
+/**
+ * Monta as imagens do papel timbrado (fundo PNG/JPG + elementos de imagem) para o Word.
+ * Devolve null quando o timbrado não tem nada visual que o Word consiga mostrar.
+ */
+function buildDocxLetterheadRuns(
+  options: StudioExportOptions,
+): { first: ImageRun[]; continuation: ImageRun[]; pdfBackgroundSkipped: boolean } | null {
+  const lh = options.letterhead;
+  if (!lh) return null;
+  const bgBin = lh.backgroundAssetId ? options.assetsById.get(lh.backgroundAssetId) : undefined;
+  const pdfBackgroundSkipped = Boolean(
+    bgBin && (bgBin.mimeType === 'application/pdf' || bgBin.extension.toLowerCase() === '.pdf'),
+  );
+  // Uma ImageRun só pode aparecer em um lugar do documento: cria uma nova para cada cabeçalho.
+  const makeBgRuns = (): ImageRun[] => {
+    if (!isRasterBinary(bgBin)) return [];
+    let heightMm = 297;
+    if (lh.backgroundFit === 'header_only') {
+      const px = readImagePixelSize(bgBin.buffer);
+      heightMm = Math.min(65, 210 * ((px?.height ?? 1) / Math.max(1, px?.width ?? 1)));
+    }
+    return [docxFloatingImage(bgBin, { xMm: 0, yMm: 0, widthMm: 210, heightMm }, 0, 'stretch')];
+  };
+  const toRuns = (els: LetterheadElement[]): ImageRun[] =>
+    [...els]
+      .filter((el) => el.type === 'logo' || el.type === 'image' || el.type === 'watermark')
+      .sort((a, b) => a.zIndex - b.zIndex)
+      .flatMap((el) => {
+        const bin = options.assetsById.get(resolveIdentityAssetId(el, options.visualIdentity) ?? '');
+        return isRasterBinary(bin) ? [docxFloatingImage(bin, el, 1 + el.zIndex, 'contain')] : [];
+      });
+  const continuationHeaderEls = lh.headerFirstPageOnly
+    ? []
+    : lh.differentContinuationHeader && lh.continuationElements.length > 0
+      ? lh.continuationElements
+      : lh.elements;
+  const first = [...makeBgRuns(), ...toRuns([...lh.elements, ...lh.footerElements])];
+  const continuation = [...makeBgRuns(), ...toRuns([...continuationHeaderEls, ...lh.footerElements])];
+  if (first.length === 0 && continuation.length === 0) return pdfBackgroundSkipped ? { first, continuation, pdfBackgroundSkipped } : null;
+  return { first, continuation, pdfBackgroundSkipped };
+}
+
 export async function exportStudioDocx(options: StudioExportOptions): Promise<Buffer> {
   const lhMargins = options.letterhead?.margins
     ? {
@@ -871,8 +1022,7 @@ export async function exportStudioDocx(options: StudioExportOptions): Promise<Bu
         left: options.letterhead.margins.leftMm,
       }
     : null;
-  const margins = options.pageConfig.marginsMm ??
-    lhMargins ?? { top: 28, right: 22, bottom: 24, left: 25 };
+  const margins = mergeLetterheadMargins(options.pageConfig.marginsMm, lhMargins);
   const fontFamily = options.pageConfig.fontFamily || options.visualIdentity?.fontFamily || 'Calibri';
   const baseSizeHalfPt = Math.round((options.pageConfig.fontSizePt || 11.5) * 2);
   const lineSpacing = Math.round((options.pageConfig.lineHeight || 1.4) * 240);
@@ -1123,6 +1273,9 @@ export async function exportStudioDocx(options: StudioExportOptions): Promise<Bu
 
   // Cabeçalho e rodapé para DOCX a partir do Papel Timbrado + Identidade Visual
   const headerParagraphs: Paragraph[] = [];
+  // Timbrado com imagens (Word importado, PNG/JPG): as imagens substituem o logo e a linha do escritório.
+  const lhRuns = buildDocxLetterheadRuns(options);
+  const visualLetterhead = Boolean(lhRuns && (lhRuns.first.length > 0 || lhRuns.continuation.length > 0));
   const logoAssetId =
     options.visualIdentity?.primaryLogoAssetId ??
     options.visualIdentity?.transparentLogoAssetId ??
@@ -1130,7 +1283,7 @@ export async function exportStudioDocx(options: StudioExportOptions): Promise<Bu
     null;
   const logoBin = logoAssetId ? options.assetsById.get(logoAssetId) : undefined;
 
-  if (logoBin && (logoBin.mimeType === 'image/png' || logoBin.mimeType === 'image/jpeg')) {
+  if (!visualLetterhead && logoBin && (logoBin.mimeType === 'image/png' || logoBin.mimeType === 'image/jpeg')) {
     headerParagraphs.push(
       new Paragraph({
         alignment: AlignmentType.CENTER,
@@ -1146,8 +1299,10 @@ export async function exportStudioDocx(options: StudioExportOptions): Promise<Bu
     );
   }
 
-  const officeHeaderLine =
-    interpolateText(options.pageConfig.headerText, options.resolvedVariables) ||
+  const explicitHeaderLine = interpolateText(options.pageConfig.headerText, options.resolvedVariables);
+  const officeHeaderLine = visualLetterhead
+    ? explicitHeaderLine
+    : explicitHeaderLine ||
     [
       options.resolvedVariables['escritorio.nome'] || options.visualIdentity?.officeName,
       options.resolvedVariables['advogado.nome'] || options.visualIdentity?.lawyerName,
@@ -1181,8 +1336,10 @@ export async function exportStudioDocx(options: StudioExportOptions): Promise<Bu
     );
   }
 
-  const officeFooterLine =
-    interpolateText(options.pageConfig.footerText, options.resolvedVariables) ||
+  const explicitFooterLine = interpolateText(options.pageConfig.footerText, options.resolvedVariables);
+  const officeFooterLine = visualLetterhead
+    ? explicitFooterLine
+    : explicitFooterLine ||
     [
       options.resolvedVariables['escritorio.endereco'] || options.visualIdentity?.address,
       options.resolvedVariables['escritorio.telefone'] || options.visualIdentity?.phone,
@@ -1193,7 +1350,7 @@ export async function exportStudioDocx(options: StudioExportOptions): Promise<Bu
 
   const footerParagraph = new Paragraph({
     alignment: AlignmentType.CENTER,
-    border: {
+    border: visualLetterhead ? undefined : {
       top: {
         color: 'CBD5E1',
         space: 4,
@@ -1257,8 +1414,19 @@ export async function exportStudioDocx(options: StudioExportOptions): Promise<Bu
             },
           },
         },
-        headers:
-          headerParagraphs.length > 0
+        headers: lhRuns && visualLetterhead
+          ? {
+              default: new Header({
+                children: [
+                  new Paragraph({ children: lhRuns.continuation }),
+                  ...(useFirstPageOnly ? [] : headerParagraphs),
+                ],
+              }),
+              first: new Header({
+                children: [new Paragraph({ children: lhRuns.first }), ...headerParagraphs],
+              }),
+            }
+          : headerParagraphs.length > 0
             ? {
                 default: useFirstPageOnly || useContinuationHeader
                   ? continuationHeader

@@ -65,7 +65,7 @@ export function PetitionsPage() {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<PetitionsTab>('studio');
   const [studioInitialTpl, setStudioInitialTpl] = useState<DocumentTemplateDto | null>(null);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'danger'; msg: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'warning' | 'danger'; msg: string } | null>(null);
 
   // Estado do Gerador & Editor Rico WYSIWYG
   const editorRef = useRef<HTMLTextAreaElement | null>(null);
@@ -379,7 +379,7 @@ export function PetitionsPage() {
       </div>
 
       {feedback && (
-        <Alert variant={feedback.type === 'success' ? 'success' : 'danger'}>{feedback.msg}</Alert>
+        <Alert variant={feedback.type}>{feedback.msg}</Alert>
       )}
 
       {activeTab === 'studio' && (

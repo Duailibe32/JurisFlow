@@ -39,9 +39,9 @@ async function embedReportFonts(pdfDoc: PDFDocument): Promise<EmbeddedFonts> {
     if (fs.existsSync(regPath)) {
       try {
         pdfDoc.registerFontkit(fontkit);
-        const regular = await pdfDoc.embedFont(fs.readFileSync(regPath));
+        const regular = await pdfDoc.embedFont(fs.readFileSync(regPath), { features: { liga: false } });
         const bold = fs.existsSync(boldPath)
-          ? await pdfDoc.embedFont(fs.readFileSync(boldPath))
+          ? await pdfDoc.embedFont(fs.readFileSync(boldPath), { features: { liga: false } })
           : regular;
         return { regular, bold, usingCustomTrueType: true };
       } catch {
