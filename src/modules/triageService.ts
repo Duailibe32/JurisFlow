@@ -19,23 +19,30 @@ import { runOcrExtraction } from '@services/ocrRunner';
 import type { VaultService } from '@services/vaultService';
 import type { ChecklistsService } from './checklistsService';
 
-function collectFilesRecursively(inputPaths: string[]): string[] {
+/** Limites da importação recursiva de pastas (1.5.0): evita laços e varreduras gigantes. */
+export const IMPORT_MAX_DEPTH = 16;
+export const IMPORT_MAX_FILES = 5000;
+
+export function collectFilesRecursively(inputPaths: string[]): string[] {
   const collected: string[] = [];
-  const visit = (target: string) => {
+  const visit = (target: string, depth: number) => {
+    if (collected.length >= IMPORT_MAX_FILES) return;
     if (!fs.existsSync(target)) return;
-    const stat = fs.statSync(target);
+    // lstat: links simbólicos/junções NÃO são seguidos (evita laços e fuga da pasta escolhida).
+    const stat = fs.lstatSync(target);
+    if (stat.isSymbolicLink()) return;
     if (stat.isFile()) {
       collected.push(target);
       return;
     }
-    if (stat.isDirectory()) {
+    if (stat.isDirectory() && depth < IMPORT_MAX_DEPTH) {
       for (const entry of fs.readdirSync(target)) {
-        visit(path.join(target, entry));
+        visit(path.join(target, entry), depth + 1);
       }
     }
   };
   for (const p of inputPaths) {
-    visit(path.resolve(p));
+    visit(path.resolve(p), 0);
   }
   return collected;
 }

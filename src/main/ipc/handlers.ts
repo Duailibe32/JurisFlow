@@ -68,6 +68,7 @@ import {
 import { generateRecoveryKey } from '@security/crypto';
 import { assertSafeExportPath, detectCloudSyncPath } from '@security/pathGuard';
 import { assertPermission, hasPermission } from '@security/rbac';
+import { getReviewFieldDef } from '@shared/templates/reviewFields';
 import type { SessionManager } from '@security/session';
 import type { DatabaseConnection } from '@database/connection';
 import type { AuthService } from '@services/authService';
@@ -83,6 +84,19 @@ import type { TasksService } from '@modules/tasksService';
 import type { DashboardService } from '@modules/dashboardService';
 import type { TriageService } from '@modules/triageService';
 import type { DocumentsService } from '@modules/documentsService';
+import type { ExplorerService } from '@modules/explorerService';
+import {
+  explorerCreateFolderSchema,
+  explorerDocumentIdSchema,
+  explorerExportDocumentSchema,
+  explorerExportFolderSchema,
+  explorerFolderIdSchema,
+  explorerItemsSchema,
+  explorerMoveFolderSchema,
+  explorerRenameFolderSchema,
+  explorerSetArchivedSchema,
+  explorerTransferSchema,
+} from '@shared/schemas/explorer';
 import type { ChecklistsService } from '@modules/checklistsService';
 import type { DeadlinesService } from '@modules/deadlinesService';
 import { IntimationReaderService } from '@modules/intimationReaderService';
@@ -214,6 +228,7 @@ export interface MainIpcServices {
   appointmentsService?: AppointmentsService;
   templatesService?: TemplatesService;
   documentStudioService?: DocumentStudioService;
+  explorerService?: ExplorerService;
   searchService?: SearchService;
   communicationsService?: CommunicationsService;
   importersService?: ImportersService;
@@ -245,6 +260,7 @@ export interface MainIpcServices {
   ) => Promise<string | null>;
   openExternalUrl?: (url: string) => Promise<boolean>;
   openFolderInExplorer: (folderPath: string) => Promise<void>;
+  openExportedDocument: (filePath: string) => Promise<void>;
   getWatchedFolder: () => string | null;
   setWatchedFolder: (folderPath: string | null) => string | null;
   applyNativeTheme: (theme: 'light' | 'dark' | 'system') => void;
@@ -265,6 +281,13 @@ export function createHandlersRegistry(services: MainIpcServices) {
       throw new AppError('UNAUTHORIZED', 'Usuário não autenticado.');
     }
     return userId;
+  }
+
+  function requireExplorer(): ExplorerService {
+    if (!services.explorerService) {
+      throw new AppError('INTERNAL_ERROR', 'Explorador de documentos indisponível.');
+    }
+    return services.explorerService;
   }
 
   return {
@@ -870,6 +893,15 @@ export function createHandlersRegistry(services: MainIpcServices) {
       schema: z.object({ folderPath: z.string().min(1) }),
       handler: async ({ input }) => {
         await services.openFolderInExplorer(input.folderPath);
+        return true;
+      },
+    }),
+    [IPC_CHANNELS.SYSTEM_OPEN_EXPORTED_DOCUMENT]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: z.object({ filePath: z.string().min(1).max(1024) }),
+      handler: async ({ input }) => {
+        await services.openExportedDocument(input.filePath);
         return true;
       },
     }),
@@ -3363,6 +3395,208 @@ export function createHandlersRegistry(services: MainIpcServices) {
             requireUserId(userId),
             input,
           );
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.STUDIO_REVIEW_UPDATE_RECORD]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: z.object({
+        token: z.string().trim().min(1).max(120),
+        value: z.string().max(2000),
+        clientId: z.string().min(1).nullable().optional(),
+        processId: z.string().min(1).nullable().optional(),
+      }),
+      handler: ({ input, conn, userId, session }) => {
+        if (!services.documentStudioService) {
+          throw new AppError('INTERNAL_ERROR', 'Serviço do Estúdio indisponível.');
+        }
+        const user = session.getUser();
+        if (!user) throw new AppError('UNAUTHORIZED', 'Sessão bloqueada.');
+        // Permissão do cadastro de destino é exigida além de documents:write.
+        const def = getReviewFieldDef(input.token);
+        assertPermission(user.roleCode, def.recordTarget?.entity === 'process' ? 'processes:write' : 'clients:write');
+        return services.documentStudioService.applyReviewRecordUpdate(
+          requireConn(conn).sqlite,
+          requireUserId(userId),
+          input,
+        );
+      },
+    }),
+    [IPC_CHANNELS.EXPLORER_STATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: emptySchema,
+      handler: ({ conn }) => {
+        const svc = requireExplorer();
+        const sqlite = requireConn(conn).sqlite;
+        return svc.getState(sqlite);
+      },
+    }),
+    [IPC_CHANNELS.EXPLORER_FOLDER_CREATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: explorerCreateFolderSchema,
+      handler: ({ input, conn, userId }) => {
+        const svc = requireExplorer();
+        const sqlite = requireConn(conn).sqlite;
+        return svc.createFolder(sqlite, requireUserId(userId), input);
+      },
+    }),
+    [IPC_CHANNELS.EXPLORER_FOLDER_RENAME]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: explorerRenameFolderSchema,
+      handler: ({ input, conn, userId }) => {
+        const svc = requireExplorer();
+        const sqlite = requireConn(conn).sqlite;
+        svc.renameFolder(sqlite, requireUserId(userId), input);
+        return true;
+      },
+    }),
+    [IPC_CHANNELS.EXPLORER_FOLDER_MOVE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: explorerMoveFolderSchema,
+      handler: ({ input, conn, userId }) => {
+        const svc = requireExplorer();
+        const sqlite = requireConn(conn).sqlite;
+        svc.moveFolder(sqlite, requireUserId(userId), input);
+        return true;
+      },
+    }),
+    [IPC_CHANNELS.EXPLORER_FOLDER_DUPLICATE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: explorerFolderIdSchema,
+      handler: ({ input, conn, userId }) => {
+        const svc = requireExplorer();
+        const sqlite = requireConn(conn).sqlite;
+        return svc.duplicateStructure(sqlite, requireUserId(userId), input.id);
+      },
+    }),
+    [IPC_CHANNELS.EXPLORER_FOLDER_ARCHIVE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: explorerSetArchivedSchema,
+      handler: ({ input, conn, userId }) => {
+        const svc = requireExplorer();
+        const sqlite = requireConn(conn).sqlite;
+        svc.setArchived(sqlite, requireUserId(userId), input);
+        return true;
+      },
+    }),
+    [IPC_CHANNELS.EXPLORER_FOLDER_TRASH]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: explorerFolderIdSchema,
+      handler: ({ input, conn, userId }) => {
+        const svc = requireExplorer();
+        const sqlite = requireConn(conn).sqlite;
+        return svc.trashFolder(sqlite, requireUserId(userId), input.id);
+      },
+    }),
+    [IPC_CHANNELS.EXPLORER_FOLDER_RESTORE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: explorerFolderIdSchema,
+      handler: ({ input, conn, userId }) => {
+        const svc = requireExplorer();
+        const sqlite = requireConn(conn).sqlite;
+        svc.restoreFolder(sqlite, requireUserId(userId), input.id);
+        return true;
+      },
+    }),
+    [IPC_CHANNELS.EXPLORER_FOLDER_PURGE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: explorerFolderIdSchema,
+      handler: ({ input, conn, userId }) => {
+        const svc = requireExplorer();
+        const sqlite = requireConn(conn).sqlite;
+        svc.purgeFolder(sqlite, requireUserId(userId), input.id);
+        return true;
+      },
+    }),
+    [IPC_CHANNELS.EXPLORER_FOLDER_FAVORITE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: explorerFolderIdSchema,
+      handler: ({ input, conn }) => {
+        const svc = requireExplorer();
+        const sqlite = requireConn(conn).sqlite;
+        return svc.toggleFolderFavorite(sqlite, input.id);
+      },
+    }),
+    [IPC_CHANNELS.EXPLORER_DOC_FAVORITE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: explorerDocumentIdSchema,
+      handler: ({ input, conn }) => {
+        const svc = requireExplorer();
+        const sqlite = requireConn(conn).sqlite;
+        return svc.toggleDocumentFavorite(sqlite, input.documentId);
+      },
+    }),
+    [IPC_CHANNELS.EXPLORER_DOCS_TRANSFER]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: explorerTransferSchema,
+      handler: ({ input, conn, userId }) => {
+        const svc = requireExplorer();
+        const sqlite = requireConn(conn).sqlite;
+        return svc.transferDocuments(sqlite, requireUserId(userId), input);
+      },
+    }),
+    [IPC_CHANNELS.EXPLORER_DOCS_REMOVE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:write',
+      schema: explorerItemsSchema,
+      handler: ({ input, conn, userId }) => {
+        const svc = requireExplorer();
+        const sqlite = requireConn(conn).sqlite;
+        return svc.removeDocuments(sqlite, requireUserId(userId), { folderId: input.folderId, documentIds: input.documentIds });
+      },
+    }),
+    [IPC_CHANNELS.EXPLORER_SUGGEST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: explorerDocumentIdSchema,
+      handler: ({ input, conn }) => {
+        const svc = requireExplorer();
+        const sqlite = requireConn(conn).sqlite;
+        return svc.suggestFolders(sqlite, input.documentId);
+      },
+    }),
+    [IPC_CHANNELS.EXPLORER_DOC_EXPORT]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: explorerExportDocumentSchema,
+      handler: ({ input, conn, userId }) => {
+        const svc = requireExplorer();
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        const dek = services.session.getDekCopy();
+        if (!vaultRoot || !dek) throw new AppError('UNAUTHORIZED', 'Cofre documental bloqueado.');
+        try {
+          return svc.exportDocument(requireConn(conn).sqlite, dek, vaultRoot, requireUserId(userId), input);
+        } finally {
+          dek.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.EXPLORER_FOLDER_EXPORT]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'documents:read',
+      schema: explorerExportFolderSchema,
+      handler: ({ input, conn, userId }) => {
+        const svc = requireExplorer();
+        const vaultRoot = services.authService.getStatus().vaultRootPath;
+        const dek = services.session.getDekCopy();
+        if (!vaultRoot || !dek) throw new AppError('UNAUTHORIZED', 'Cofre documental bloqueado.');
+        try {
+          return svc.exportFolder(requireConn(conn).sqlite, dek, vaultRoot, requireUserId(userId), input);
         } finally {
           dek.fill(0);
         }

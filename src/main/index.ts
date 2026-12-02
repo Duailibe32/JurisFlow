@@ -32,6 +32,7 @@ import { DashboardService } from '@modules/dashboardService';
 import { ChecklistsService } from '@modules/checklistsService';
 import { TriageService } from '@modules/triageService';
 import { DocumentsService } from '@modules/documentsService';
+import { ExplorerService } from '@modules/explorerService';
 import { DeadlinesService } from '@modules/deadlinesService';
 import { AgendaService } from '@modules/agendaService';
 import { NotificationService } from '@services/notificationService';
@@ -135,6 +136,7 @@ function createServices() {
   const appointmentsService = new AppointmentsService(vaultService, auditService);
   const templatesService = new TemplatesService(vaultService, auditService);
   const documentStudioService = new DocumentStudioService(vaultService, auditService, templatesService);
+  const explorerService = new ExplorerService(vaultService, auditService);
   const searchService = new SearchService();
   const communicationsService = new CommunicationsService(auditService);
   const importersService = new ImportersService(clientsService, auditService);
@@ -277,6 +279,7 @@ function createServices() {
     appointmentsService,
     templatesService,
     documentStudioService,
+    explorerService,
     searchService,
     communicationsService,
     importersService,
@@ -588,6 +591,7 @@ if (!gotSingleInstanceLock) {
       appointmentsService,
       templatesService,
       documentStudioService,
+    explorerService,
       searchService,
       communicationsService,
       importersService,
@@ -638,6 +642,7 @@ if (!gotSingleInstanceLock) {
         appointmentsService,
         templatesService,
         documentStudioService,
+    explorerService,
         searchService,
         communicationsService,
         importersService,
@@ -816,6 +821,31 @@ if (!gotSingleInstanceLock) {
           if (errMsg) {
             throw new AppError('INTERNAL_ERROR', `Não foi possível abrir a pasta: ${errMsg}`);
           }
+        },
+        openExportedDocument: async (filePath: string) => {
+          const trimmed = filePath.trim();
+          if (!trimmed || trimmed.includes('\0') || /^[\\/]{2}/.test(trimmed)) {
+            throw new AppError('SECURITY_ERROR', 'Caminho inválido ou caminho de rede UNC bloqueado.');
+          }
+          const resolved = path.resolve(trimmed);
+          if (!/\.(pdf|docx)$/i.test(resolved)) {
+            throw new AppError('SECURITY_ERROR', 'Somente documentos PDF ou DOCX exportados podem ser abertos.');
+          }
+          if (!fs.existsSync(resolved)) throw new AppError('NOT_FOUND', 'Arquivo exportado não encontrado.');
+          const lstat = fs.lstatSync(resolved);
+          if (lstat.isSymbolicLink() || !lstat.isFile()) {
+            throw new AppError('SECURITY_ERROR', 'Somente arquivos locais reais podem ser abertos.');
+          }
+          const real = fs.realpathSync(resolved);
+          const vaultRoot = authService.getStatus().vaultRootPath;
+          if (vaultRoot) {
+            const rel = path.relative(fs.realpathSync(vaultRoot), real);
+            if (!rel.startsWith('..') && !path.isAbsolute(rel)) {
+              throw new AppError('SECURITY_ERROR', 'Arquivos internos do cofre não podem ser abertos externamente.');
+            }
+          }
+          const errMsg = await shell.openPath(real);
+          if (errMsg) throw new AppError('INTERNAL_ERROR', `Não foi possível abrir o documento: ${errMsg}`);
         },
         getWatchedFolder: () => watchedFolderService.getWatchedPath(),
         setWatchedFolder: (folderPath: string | null) => {

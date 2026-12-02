@@ -1,52 +1,20 @@
-import { Suspense, lazy, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  CheckSquare,
-  Copy,
-  FileArchive,
-  FileStack,
-  FolderClosed,
-  FolderOpen,
-  Layers,
-  Minimize2,
-  Plus,
-  RotateCw,
-  Scissors,
-  ShieldAlert,
-  Trash2,
-} from 'lucide-react';
-import { LOGICAL_SUBFOLDERS } from '@core/triage/documentTypes';
-import type {
-  DocumentItemDto,
-  DossierResultDto,
-  PdfFilingPreset,
-  PdfOptimizeResultDto,
-} from '@shared/schemas/documents';
+import { CheckSquare, Copy, FileArchive, FileStack, FolderOpen, Layers, Plus } from 'lucide-react';
+import type { ModuleId } from '@shared/navigation';
+import type { DossierResultDto } from '@shared/schemas/documents';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader } from '../../components/ui/Card';
 import { FieldLabel, Input } from '../../components/ui/Input';
 import { Alert, Badge } from '../../components/ui/Badge';
 import { unwrapIpc } from '../../lib/ipc';
-
-const DocumentPreviewCanvas = lazy(() =>
-  import('../../components/pdf/PdfViewer').then((m) => ({ default: m.DocumentPreviewCanvas })),
-);
+import { DocumentExplorer } from './DocumentExplorer';
 
 type DocsTab = 'repository' | 'dossier' | 'checklists';
 
-function formatBytesPt(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const kb = bytes / 1024;
-  if (kb < 1024) return `${kb.toFixed(1).replace('.', ',')} KB`;
-  const mb = bytes / 1_000_000;
-  return `${mb.toFixed(2).replace('.', ',')} MB`;
-}
-
-export function DocumentsPage() {
+export function DocumentsPage({ onNavigate }: { onNavigate?: (moduleId: ModuleId) => void } = {}) {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<DocsTab>('repository');
-  const [search, setSearch] = useState('');
-  const [selectedDoc, setSelectedDoc] = useState<DocumentItemDto | null>(null);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [lastExportRoot, setLastExportRoot] = useState<string | null>(null);
 
@@ -63,35 +31,14 @@ export function DocumentsPage() {
   const [maxVolumeMb, setMaxVolumeMb] = useState('');
   const [dossierResult, setDossierResult] = useState<DossierResultDto | null>(null);
 
-  // Ferramentas PDF individuais
-  const [extractPagesInput, setExtractPagesInput] = useState('1');
-  const [rotationDeg, setRotationDeg] = useState(0);
-  const [redactPageInput, setRedactPageInput] = useState('1');
-  const [pdfToolFeedback, setPdfToolFeedback] = useState<string | null>(null);
-
-  // Compactador / Otimizador para Protocolo
-  const [optimizePreset, setOptimizePreset] = useState<PdfFilingPreset>('pje_1_5mb');
-  const [customMaxSizeMb, setCustomMaxSizeMb] = useState('2.0');
-  const [splitIfExceedsLimit, setSplitIfExceedsLimit] = useState(true);
-  const [convertToGrayscale, setConvertToGrayscale] = useState(false);
-  const [optimizingPdf, setOptimizingPdf] = useState(false);
-  const [optimizeResult, setOptimizeResult] = useState<PdfOptimizeResultDto | null>(null);
-  const [optimizeExportDir, setOptimizeExportDir] = useState<string | null>(null);
-
   // Checklists
   const [checklistCaseId, setChecklistCaseId] = useState('');
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
   const [customItemTitle, setCustomItemTitle] = useState('');
 
   const docsQuery = useQuery({
-    queryKey: ['documents-list', search],
-    queryFn: () => unwrapIpc(window.jurisflow.documents.list({ search })),
-  });
-
-  const previewQuery = useQuery({
-    queryKey: ['doc-preview', selectedDoc?.id],
-    enabled: Boolean(selectedDoc),
-    queryFn: () => unwrapIpc(window.jurisflow.documents.preview(selectedDoc!.id)),
+    queryKey: ['documents-list', 'dossier'],
+    queryFn: () => unwrapIpc(window.jurisflow.documents.list({})),
   });
 
   const casesQuery = useQuery({
@@ -108,23 +55,9 @@ export function DocumentsPage() {
   const caseChecklistQuery = useQuery({
     queryKey: ['case-checklist', effectiveChecklistCaseId],
     enabled: Boolean(effectiveChecklistCaseId),
-    queryFn: () => unwrapIpc(window.jurisflow.checklists.getCaseChecklist(effectiveChecklistCaseId)),
+    queryFn: () =>
+      unwrapIpc(window.jurisflow.checklists.getCaseChecklist(effectiveChecklistCaseId)),
   });
-
-  // Agrupamento lógico Área -> Cliente -> Caso
-  const groupedTree = useMemo(() => {
-    const map = new Map<string, DocumentItemDto[]>();
-    for (const d of docsQuery.data ?? []) {
-      const area = d.legalAreaName ?? 'Sem Área Definida';
-      const client = d.clientName ?? 'Sem Cliente';
-      const caseLbl = d.caseTitle ? `${d.caseCode} — ${d.caseTitle}` : 'Documentos Gerais';
-      const key = `${area}  ›  ${client}  ›  ${caseLbl}`;
-      const list = map.get(key) ?? [];
-      list.push(d);
-      map.set(key, list);
-    }
-    return Array.from(map.entries());
-  }, [docsQuery.data]);
 
   const handleExportFolders = async () => {
     setExportMessage(null);
@@ -185,89 +118,11 @@ export function DocumentsPage() {
     await queryClient.invalidateQueries({ queryKey: ['documents-list'] });
   };
 
-  const handleExtractRotate = async () => {
-    if (!selectedDoc) return;
-    const pages = extractPagesInput
-      .split(',')
-      .map((s) => Number(s.trim()))
-      .filter((n) => Number.isInteger(n) && n >= 1);
-    if (pages.length === 0) return;
-    const res = await unwrapIpc(
-      window.jurisflow.documents.extractOrRotatePdf({
-        documentId: selectedDoc.id,
-        pages,
-        rotationDegrees: rotationDeg,
-        outputName: `Derivado - ${selectedDoc.standardizedName}`,
-      }),
-    );
-    setPdfToolFeedback(
-      `Nova versão PDF salva no cofre! ${
-        res.preservesSignature
-          ? ''
-          : 'Atenção: o original era assinado digitalmente e esta versão derivada não preserva a assinatura original.'
-      }`,
-    );
-    await queryClient.invalidateQueries({ queryKey: ['documents-list'] });
-  };
-
-  const handleRedactPage = async () => {
-    if (!selectedDoc) return;
-    const pageNum = Math.max(1, Number(redactPageInput) || 1);
-    const res = await unwrapIpc(
-      window.jurisflow.documents.redactPdf({
-        documentId: selectedDoc.id,
-        redactions: [
-          { page: pageNum, xRatio: 0.08, yRatio: 0.15, widthRatio: 0.84, heightRatio: 0.12 },
-        ],
-        outputName: `Tarjado - ${selectedDoc.standardizedName}`,
-      }),
-    );
-    setPdfToolFeedback(
-      res.verifiedTextRemoved
-        ? `Tarja definitiva aplicada na página ${pageNum} e verificada (zero texto extraível restante). Original preservado.`
-        : 'Tarja aplicada, porém verifique manualmente o conteúdo residual.',
-    );
-    await queryClient.invalidateQueries({ queryKey: ['documents-list'] });
-  };
-
   const handleApplyChecklist = async () => {
     const tplId = selectedTemplateId || templatesQuery.data?.[0]?.id;
     if (!effectiveChecklistCaseId || !tplId) return;
     await unwrapIpc(window.jurisflow.checklists.applyToCase(effectiveChecklistCaseId, tplId));
     await queryClient.invalidateQueries({ queryKey: ['case-checklist'] });
-  };
-
-  const handleOptimizePdf = async (exportAlso: boolean) => {
-    if (!selectedDoc) return;
-    let exportDir: string | null = null;
-    if (exportAlso) {
-      exportDir = await unwrapIpc(window.jurisflow.system.selectDirectory());
-      if (!exportDir) return;
-    }
-    setOptimizingPdf(true);
-    setOptimizeResult(null);
-    setOptimizeExportDir(exportDir);
-    try {
-      const parsedCustomMb = Number(customMaxSizeMb.replace(',', '.'));
-      const res = await unwrapIpc(
-        window.jurisflow.documents.optimizePdf({
-          documentId: selectedDoc.id,
-          preset: optimizePreset,
-          customMaxSizeMb:
-            optimizePreset === 'custom' && Number.isFinite(parsedCustomMb)
-              ? parsedCustomMb
-              : null,
-          splitIfExceedsLimit,
-          convertToGrayscale,
-          saveToVault: true,
-          exportTargetDir: exportDir,
-        }),
-      );
-      setOptimizeResult(res);
-      await queryClient.invalidateQueries({ queryKey: ['documents-list'] });
-    } finally {
-      setOptimizingPdf(false);
-    }
   };
 
   return (
@@ -276,7 +131,8 @@ export function DocumentsPage() {
         <div>
           <h2 className="text-lg font-semibold">Documentos, Dossiês PDF e Checklists</h2>
           <p className="text-xs text-[var(--text-secondary)]">
-            Organização automática por Área &gt; Cliente &gt; Caso, exportação para pastas Windows e manipulação PDF segura.
+            Explorador com pastas virtuais, visualizador PDF profissional, dossiês e checklists —
+            tudo dentro do cofre criptografado.
           </p>
         </div>
 
@@ -298,7 +154,7 @@ export function DocumentsPage() {
       <div className="flex gap-1 border-b border-[var(--border-subtle)] pb-2">
         {(
           [
-            { id: 'repository', label: 'Repositório & Visualizador PDF' },
+            { id: 'repository', label: 'Explorador de Documentos' },
             { id: 'dossier', label: 'Montador de Dossiês & ZIP' },
             { id: 'checklists', label: 'Checklists por Tipo de Ação' },
           ] as const
@@ -319,314 +175,14 @@ export function DocumentsPage() {
       </div>
 
       {activeTab === 'repository' && (
-        <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-          <div className="lg:col-span-2 space-y-3">
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Pesquisar documento, cliente ou caso..."
-            />
-
-            <div className="space-y-3 max-h-[540px] overflow-y-auto pr-1">
-              {groupedTree.length === 0 ? (
-                <Card>
-                  <CardContent className="p-6 text-center text-xs text-[var(--text-secondary)]">
-                    Nenhum documento aprovado ainda. Importe arquivos na <strong>Triagem Inteligente</strong>.
-                  </CardContent>
-                </Card>
-              ) : (
-                groupedTree.map(([groupPath, items]) => (
-                  <Card key={groupPath}>
-                    <CardHeader className="py-2 px-3 bg-[var(--bg-elevated)]/60 flex items-center gap-2 text-xs font-semibold">
-                      <FolderClosed className="h-3.5 w-3.5 text-[#D6B47A] shrink-0" />
-                      <span className="truncate">{groupPath}</span>
-                    </CardHeader>
-                    <CardContent className="divide-y divide-[var(--border-subtle)] p-0">
-                      {items.map((doc) => {
-                        const sub = LOGICAL_SUBFOLDERS.find((s) => s.code === doc.subfolderCode);
-                        return (
-                          <button
-                            key={doc.id}
-                            type="button"
-                            onClick={() => {
-                              setSelectedDoc(doc);
-                              setPdfToolFeedback(null);
-                              setOptimizeResult(null);
-                              setOptimizeExportDir(null);
-                            }}
-                            className={`w-full text-left px-3 py-2 text-xs hover:bg-[var(--bg-elevated)]/50 cursor-pointer flex items-center justify-between gap-2 ${
-                              selectedDoc?.id === doc.id ? 'bg-[var(--bg-elevated)]' : ''
-                            }`}
-                          >
-                            <div className="min-w-0">
-                              <div className="font-medium truncate">{doc.standardizedName}</div>
-                              <div className="text-[10px] text-[var(--text-secondary)]">
-                                {sub?.folderName ?? doc.subfolderCode} • {doc.pageCount} pág. •{' '}
-                                {formatBytesPt(doc.byteSize)}
-                              </div>
-                            </div>
-                            {doc.hasDigitalSignature && (
-                              <Badge variant="accent">Assinado</Badge>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </CardContent>
-                  </Card>
-                ))
-              )}
-            </div>
-          </div>
-
-          <div className="lg:col-span-3 space-y-3">
-            {!selectedDoc ? (
-              <Card>
-                <CardContent className="p-8 text-center text-xs text-[var(--text-secondary)]">
-                  Selecione um documento à esquerda para visualizar ou manipular páginas PDF.
-                </CardContent>
-              </Card>
-            ) : (
-              <Card>
-                <CardHeader className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="text-sm font-semibold">{selectedDoc.standardizedName}</div>
-                    <div className="text-[11px] text-[var(--text-secondary)]">
-                      Original: {selectedDoc.originalFilename} • SHA-256:{' '}
-                      <span className="font-mono">{selectedDoc.sha256.slice(0, 12)}...</span>
-                    </div>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={async () => {
-                      await unwrapIpc(window.jurisflow.documents.trash(selectedDoc.id));
-                      setSelectedDoc(null);
-                      await queryClient.invalidateQueries({ queryKey: ['documents-list'] });
-                    }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5 text-[#B91C1C]" />
-                    Lixeira
-                  </Button>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  {pdfToolFeedback && <Alert variant="info">{pdfToolFeedback}</Alert>}
-
-                  {previewQuery.data && (
-                    <Suspense
-                      fallback={
-                        <div className="text-xs text-[var(--text-secondary)] p-3">
-                          Carregando visualizador de documento...
-                        </div>
-                      }
-                    >
-                      <DocumentPreviewCanvas
-                        extension={previewQuery.data.extension}
-                        mimeType={previewQuery.data.mimeType}
-                        base64Data={previewQuery.data.base64Data}
-                        ocrText={previewQuery.data.ocrText}
-                      />
-                    </Suspense>
-                  )}
-
-                  {selectedDoc.extension.toLowerCase() === '.pdf' && (
-                    <div className="space-y-4 border-t border-[var(--border-subtle)] pt-3">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1.5">
-                          <div className="text-xs font-semibold flex items-center gap-1.5">
-                            <Scissors className="h-3.5 w-3.5" />
-                            Extrair / Girar Páginas (gera derivado)
-                          </div>
-                          <div className="flex gap-1.5">
-                            <Input
-                              value={extractPagesInput}
-                              onChange={(e) => setExtractPagesInput(e.target.value)}
-                              placeholder="Ex.: 1,2"
-                              className="h-8 text-xs"
-                            />
-                            <select
-                              value={rotationDeg}
-                              onChange={(e) => setRotationDeg(Number(e.target.value))}
-                              className="h-8 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-xs"
-                            >
-                              <option value={0}>0°</option>
-                              <option value={90}>90°</option>
-                              <option value={180}>180°</option>
-                              <option value={270}>270°</option>
-                            </select>
-                            <Button size="sm" variant="outline" onClick={() => void handleExtractRotate()}>
-                              <RotateCw className="h-3.5 w-3.5" />
-                              Gerar
-                            </Button>
-                          </div>
-                        </div>
-
-                        <div className="space-y-1.5">
-                          <div className="text-xs font-semibold flex items-center gap-1.5">
-                            <ShieldAlert className="h-3.5 w-3.5 text-[#B91C1C]" />
-                            Tarja Definitiva Verificada (cabeçalho da pág.)
-                          </div>
-                          <div className="flex gap-1.5">
-                            <Input
-                              value={redactPageInput}
-                              onChange={(e) => setRedactPageInput(e.target.value)}
-                              placeholder="Página"
-                              className="h-8 text-xs w-24"
-                            />
-                            <Button size="sm" variant="danger" onClick={() => void handleRedactPage()}>
-                              Aplicar Tarja Verificada
-                            </Button>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40 p-3 space-y-2.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="text-xs font-semibold flex items-center gap-1.5">
-                            <Minimize2 className="h-3.5 w-3.5 text-[#14263D] dark:text-[#D6B47A]" />
-                            Otimizar / Comprimir PDF para Protocolo (PJe / e-Proc / Meu INSS)
-                          </div>
-                          <span className="text-[11px] text-[var(--text-secondary)]">
-                            Atual: <strong>{formatBytesPt(selectedDoc.byteSize)}</strong> • Original
-                            preservado no cofre
-                          </span>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {(
-                            [
-                              { id: 'pje_1_5mb', label: 'PJe (1,5 MB)' },
-                              { id: 'eproc_3mb', label: 'e-Proc (3 MB)' },
-                              { id: 'inss_5mb', label: 'Meu INSS / TRF (5 MB)' },
-                              { id: 'custom', label: 'Personalizado' },
-                            ] as const
-                          ).map((opt) => (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => setOptimizePreset(opt.id)}
-                              className={`px-2.5 py-1 rounded text-[11px] font-medium border cursor-pointer ${
-                                optimizePreset === opt.id
-                                  ? 'bg-[#14263D] text-white border-[#14263D] dark:bg-[#D6B47A] dark:text-[#0E1726] dark:border-[#D6B47A]'
-                                  : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:bg-[var(--bg-elevated)]'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          ))}
-
-                          {optimizePreset === 'custom' && (
-                            <div className="flex items-center gap-1">
-                              <Input
-                                type="number"
-                                min={0.2}
-                                max={50}
-                                step={0.1}
-                                value={customMaxSizeMb}
-                                onChange={(e) => setCustomMaxSizeMb(e.target.value)}
-                                className="h-7 w-20 text-xs"
-                              />
-                              <span className="text-[11px] text-[var(--text-secondary)]">MB</span>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="flex flex-wrap gap-4 text-[11px]">
-                          <label className="flex items-center gap-1.5 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={splitIfExceedsLimit}
-                              onChange={(e) => setSplitIfExceedsLimit(e.target.checked)}
-                            />
-                            Dividir automaticamente em volumes se exceder o limite
-                          </label>
-                          <label className="flex items-center gap-1.5 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={convertToGrayscale}
-                              onChange={(e) => setConvertToGrayscale(e.target.checked)}
-                            />
-                            Tons de cinza nas imagens (máxima redução)
-                          </label>
-                        </div>
-
-                        <div className="flex flex-wrap gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={optimizingPdf}
-                            onClick={() => void handleOptimizePdf(false)}
-                          >
-                            <Minimize2 className="h-3.5 w-3.5" />
-                            {optimizingPdf ? 'Otimizando...' : 'Otimizar no Cofre'}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={optimizingPdf}
-                            onClick={() => void handleOptimizePdf(true)}
-                          >
-                            <FolderOpen className="h-3.5 w-3.5" />
-                            Otimizar e Exportar Pasta
-                          </Button>
-                          {optimizeExportDir && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() =>
-                                void unwrapIpc(window.jurisflow.system.openFolder(optimizeExportDir))
-                              }
-                            >
-                              Abrir Pasta Exportada
-                            </Button>
-                          )}
-                        </div>
-
-                        {optimizeResult && (
-                          <div className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 space-y-1.5 text-xs">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div>
-                                Original:{' '}
-                                <strong>{formatBytesPt(optimizeResult.originalBytes)}</strong> → Final:{' '}
-                                <strong>{formatBytesPt(optimizeResult.finalTotalBytes)}</strong> (
-                                <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                                  -{optimizeResult.reductionPercent}%
-                                </span>
-                                )
-                              </div>
-                              <Badge variant={optimizeResult.meetsLimit ? 'success' : 'warning'}>
-                                {optimizeResult.meetsLimit
-                                  ? `Dentro do limite (${optimizeResult.targetMaxMb} MB)`
-                                  : `Acima de ${optimizeResult.targetMaxMb} MB`}
-                              </Badge>
-                            </div>
-                            {optimizeResult.signatureWarning && (
-                              <Alert variant="warning">{optimizeResult.signatureWarning}</Alert>
-                            )}
-                            <div className="space-y-1">
-                              {optimizeResult.volumes.map((v, idx) => (
-                                <div
-                                  key={`${v.filename}-${idx}`}
-                                  className="flex items-center justify-between text-[11px] bg-[var(--bg-elevated)]/60 px-2 py-1 rounded"
-                                >
-                                  <span className="truncate font-medium">
-                                    {v.filename} ({v.pageCount} pág.)
-                                  </span>
-                                  <span className="shrink-0 font-mono">
-                                    {formatBytesPt(v.byteSize)}
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            )}
-          </div>
-        </div>
+        <DocumentExplorer
+          onNavigate={onNavigate}
+          onRequestMerge={(ids) => {
+            setDossierDocIds(ids);
+            setDossierResult(null);
+            setActiveTab('dossier');
+          }}
+        />
       )}
 
       {activeTab === 'dossier' && (
@@ -869,7 +425,8 @@ export function DocumentsPage() {
             <CardContent className="space-y-3">
               {!caseChecklistQuery.data ? (
                 <div className="text-xs text-[var(--text-secondary)]">
-                  Este caso ainda não possui checklist aplicado. Selecione um modelo à esquerda e clique em Aplicar.
+                  Este caso ainda não possui checklist aplicado. Selecione um modelo à esquerda e
+                  clique em Aplicar.
                 </div>
               ) : (
                 <>

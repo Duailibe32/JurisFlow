@@ -1,3 +1,9 @@
+import type {
+  ExplorerFolderDto,
+  ExplorerFolderSuggestionDto,
+  ExplorerStateDto,
+  ExplorerTransferResultDto,
+} from '@shared/schemas/explorer';
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import {
   IPC_CHANNELS,
@@ -150,6 +156,8 @@ const api = {
       ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_SELECT_BACKUP_FILE),
     openFolder: (folderPath: string): Promise<IpcResponse<boolean>> =>
       ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_OPEN_FOLDER, { folderPath }),
+    openExportedDocument: (filePath: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_OPEN_EXPORTED_DOCUMENT, { filePath }),
     getFilePaths: (files: ArrayLike<File>): string[] =>
       Array.from(files)
         .map((f) => webUtils.getPathForFile(f))
@@ -1218,6 +1226,47 @@ const api = {
     resetPassword: (input: TeamUserResetPasswordInput): Promise<IpcResponse<boolean>> =>
       ipcRenderer.invoke(IPC_CHANNELS.USERS_RESET_PASSWORD, input),
   },
+  explorer: {
+    getState: (): Promise<IpcResponse<ExplorerStateDto>> => ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_STATE),
+    createFolder: (input: {
+      name: string;
+      parentId?: string | null;
+      clientId?: string | null;
+      caseId?: string | null;
+    }): Promise<IpcResponse<ExplorerFolderDto>> => ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_FOLDER_CREATE, input),
+    renameFolder: (id: string, name: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_FOLDER_RENAME, { id, name }),
+    moveFolder: (id: string, newParentId: string | null): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_FOLDER_MOVE, { id, newParentId }),
+    duplicateFolder: (id: string): Promise<IpcResponse<ExplorerFolderDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_FOLDER_DUPLICATE, { id }),
+    setFolderArchived: (id: string, archived: boolean): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_FOLDER_ARCHIVE, { id, archived }),
+    trashFolder: (id: string): Promise<IpcResponse<number>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_FOLDER_TRASH, { id }),
+    restoreFolder: (id: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_FOLDER_RESTORE, { id }),
+    purgeFolder: (id: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_FOLDER_PURGE, { id }),
+    toggleFolderFavorite: (id: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_FOLDER_FAVORITE, { id }),
+    toggleDocumentFavorite: (documentId: string): Promise<IpcResponse<boolean>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_DOC_FAVORITE, { documentId }),
+    transferDocuments: (input: {
+      fromFolderId: string | null;
+      toFolderId: string;
+      documentIds: string[];
+      mode: 'copy' | 'move';
+    }): Promise<IpcResponse<ExplorerTransferResultDto>> => ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_DOCS_TRANSFER, input),
+    removeDocuments: (folderId: string, documentIds: string[]): Promise<IpcResponse<number>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_DOCS_REMOVE, { folderId, documentIds }),
+    suggestFolders: (documentId: string): Promise<IpcResponse<ExplorerFolderSuggestionDto[]>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_SUGGEST, { documentId }),
+    exportFolder: (folderId: string, targetDir: string): Promise<IpcResponse<{ rootPath: string; exportedCount: number }>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_FOLDER_EXPORT, { folderId, targetDir }),
+    exportDocument: (documentId: string, targetDir: string): Promise<IpcResponse<{ path: string }>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_DOC_EXPORT, { documentId, targetDir }),
+  },
   studio: {
     selectStudioFile: (kind: 'image_svg' | 'letterhead' | 'template'): Promise<IpcResponse<string | null>> =>
       ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_SELECT_STUDIO_FILE, { kind }),
@@ -1361,9 +1410,18 @@ const api = {
       pageConfig?: StudioPageConfig;
       customVariables?: Record<string, string>;
       authorizeVisualSignature?: boolean;
+      allowMissingFields?: boolean;
       exportToPath?: string;
     }): Promise<IpcResponse<GeneratedDocumentDto>> =>
       ipcRenderer.invoke(IPC_CHANNELS.STUDIO_GENERATE, input),
+    updateRecordFromReview: (input: {
+      token: string;
+      value: string;
+      clientId?: string | null;
+      processId?: string | null;
+    }): Promise<
+      IpcResponse<{ entity: 'client' | 'process'; entityId: string; column: string; previousWasEmpty: boolean }>
+    > => ipcRenderer.invoke(IPC_CHANNELS.STUDIO_REVIEW_UPDATE_RECORD, input),
     listKits: (): Promise<IpcResponse<DocumentKitDto[]>> =>
       ipcRenderer.invoke(IPC_CHANNELS.STUDIO_KITS_LIST),
     saveKit: (input: {
@@ -1401,6 +1459,7 @@ const api = {
       mergedTitle?: string;
       customVariables?: Record<string, string>;
       authorizeVisualSignature?: boolean;
+      allowMissingFields?: boolean;
       exportMergedPath?: string;
       exportDirPath?: string;
     }): Promise<IpcResponse<StudioBatchGenerateResultDto>> =>

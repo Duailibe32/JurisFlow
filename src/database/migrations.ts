@@ -1103,11 +1103,68 @@ export const PHASE1_MIGRATIONS: readonly MigrationDefinition[] = [
       CREATE INDEX IF NOT EXISTS idx_drafts_updated ON document_drafts(updated_at);
     `,
   },
+  {
+    // 1.5.0 — Explorador de Documentos: pastas virtuais no banco cifrado (SQLCipher).
+    // Aditiva: não altera nem move documentos existentes; itens são apenas referências.
+    version: '0013',
+    name: 'v15_document_explorer',
+    sql: `
+      CREATE TABLE IF NOT EXISTS explorer_folders (
+        id TEXT PRIMARY KEY NOT NULL,
+        parent_id TEXT REFERENCES explorer_folders(id),
+        name TEXT NOT NULL,
+        client_id TEXT REFERENCES clients(id),
+        case_id TEXT REFERENCES legal_cases(id),
+        is_favorite INTEGER NOT NULL DEFAULT 0,
+        archived_at TEXT,
+        deleted_at TEXT,
+        created_by TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_explorer_folders_parent ON explorer_folders(parent_id);
+      CREATE INDEX IF NOT EXISTS idx_explorer_folders_client ON explorer_folders(client_id);
+
+      CREATE TABLE IF NOT EXISTS explorer_folder_items (
+        folder_id TEXT NOT NULL REFERENCES explorer_folders(id),
+        document_id TEXT NOT NULL REFERENCES documents(id),
+        added_by TEXT,
+        added_at TEXT NOT NULL,
+        PRIMARY KEY (folder_id, document_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_explorer_items_doc ON explorer_folder_items(document_id);
+
+      CREATE TABLE IF NOT EXISTS explorer_document_favorites (
+        document_id TEXT PRIMARY KEY NOT NULL REFERENCES documents(id),
+        created_at TEXT NOT NULL
+      );
+    `,
+  },
 ];
 
 export interface MigrationRunResult {
   appliedVersions: string[];
   preMigrationBackupPath: string | null;
+}
+
+export function hasPendingMigrations(
+  sqlite: Database.Database,
+  migrations: readonly MigrationDefinition[] = PHASE1_MIGRATIONS,
+): { pending: MigrationDefinition[]; alreadyInitialized: boolean } {
+  const tableExists = sqlite
+    .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='_jurisflow_migrations'")
+    .get();
+  if (!tableExists) {
+    return { pending: [...migrations], alreadyInitialized: false };
+  }
+  const appliedRows = sqlite
+    .prepare('SELECT version FROM _jurisflow_migrations')
+    .all() as Array<{ version: string }>;
+  const appliedSet = new Set(appliedRows.map((r) => r.version));
+  return {
+    pending: migrations.filter((m) => !appliedSet.has(m.version)),
+    alreadyInitialized: appliedSet.size > 0,
+  };
 }
 
 export function runDatabaseMigrations(

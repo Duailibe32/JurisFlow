@@ -825,7 +825,7 @@ export function AppShell({
                 ) : activeModule === 'triage' ? (
                   <TriagePage />
                 ) : activeModule === 'documents' ? (
-                  <DocumentsPage />
+                  <DocumentsPage onNavigate={navigateTo} />
                 ) : activeModule === 'vault' ? (
                   <VaultPage status={status} />
                 ) : activeModule === 'agenda' ? (
