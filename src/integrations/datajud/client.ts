@@ -283,56 +283,92 @@ function formatComplements(
     .join(' • ');
 }
 
+/** Status HTTP em que vale a pena tentar de novo (servidor do CNJ sobrecarregado/instável). */
+const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504]);
+
+function friendlyHttpError(status: number, tribunalCode: string, body: string): string {
+  if (status === 429 || /rejected_execution|too_many_requests/i.test(body)) {
+    return `O servidor do DataJud (CNJ) está sobrecarregado agora e recusou a consulta ao ${tribunalCode} (HTTP ${status}). Isso é do lado do CNJ, não do JurisFlow: tente de novo em alguns minutos.`;
+  }
+  if (status >= 500) {
+    return `O DataJud (CNJ) está instável e respondeu com erro ${status} para o ${tribunalCode}. Tente de novo em alguns minutos.`;
+  }
+  return `O DataJud (${tribunalCode}) retornou HTTP ${status}. ${body.slice(0, 120)}`.trim();
+}
+
 export async function queryDatajudByCnj(
   rawCnj: string,
   opts: {
     apiKey?: string;
     fetchFn?: FetchLike;
+    /** Tempo máximo de cada tentativa. */
     timeoutMs?: number;
+    /** Número total de tentativas (padrão 3). */
+    maxAttempts?: number;
+    /** Espera entre tentativas, em ms (padrão 2 s e 5 s). */
+    retryDelaysMs?: number[];
+    sleepFn?: (ms: number) => Promise<void>;
   } = {},
 ): Promise<DatajudQueryResult> {
   const resolved = resolveDatajudEndpointFromCnj(rawCnj);
   const fetchFn = opts.fetchFn ?? globalThis.fetch;
   const apiKey = (opts.apiKey ?? '').trim() || DEFAULT_DATAJUD_PUBLIC_API_KEY;
-  const timeoutMs = opts.timeoutMs ?? 25_000;
+  const timeoutMs = opts.timeoutMs ?? 20_000;
+  const maxAttempts = Math.max(1, opts.maxAttempts ?? 3);
+  const retryDelays = opts.retryDelaysMs ?? [2_000, 5_000];
+  const sleep = opts.sleepFn ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
 
-  let response: Response;
-  try {
-    response = await fetchFn(resolved.endpointUrl, {
-      method: 'POST',
-      headers: {
-        Authorization: `APIKey ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        query: {
-          match: {
-            numeroProcesso: resolved.cnjDigits,
-          },
+  let response: Response | null = null;
+  let lastError = '';
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    if (attempt > 1) await sleep(retryDelays[attempt - 2] ?? retryDelays[retryDelays.length - 1] ?? 3_000);
+    try {
+      response = await fetchFn(resolved.endpointUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: `APIKey ${apiKey}`,
+          'Content-Type': 'application/json',
         },
-      }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Erro de conexão';
-    throw new AppError(
-      'INTERNAL_ERROR',
-      `Não foi possível conectar ao DataJud (${resolved.tribunalCode}): ${msg}`,
-    );
-  }
+        body: JSON.stringify({
+          size: 10,
+          query: {
+            match: {
+              numeroProcesso: resolved.cnjDigits,
+            },
+          },
+        }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (err) {
+      response = null;
+      const isTimeout =
+        err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError' || /timeout|aborted/i.test(err.message));
+      lastError = isTimeout
+        ? `O DataJud (CNJ) não respondeu em ${Math.round(timeoutMs / 1000)} segundos (${resolved.tribunalCode}). O servidor do CNJ pode estar lento: tente de novo em alguns minutos.`
+        : `Não foi possível conectar ao DataJud (${resolved.tribunalCode}). Verifique sua internet. Detalhe: ${err instanceof Error ? err.message : 'erro de conexão'}`;
+      continue;
+    }
 
-  if (response.status === 401 || response.status === 403) {
-    throw new AppError(
-      'UNAUTHORIZED',
-      'O DataJud recusou a chave pública (HTTP 401/403). Caso o CNJ tenha rotacionado a chave na Wiki oficial, atualize-a nas configurações do DataJud.',
-    );
-  }
+    if (response.status === 401 || response.status === 403) {
+      throw new AppError(
+        'UNAUTHORIZED',
+        'O DataJud recusou a chave pública (HTTP 401/403). Caso o CNJ tenha rotacionado a chave na Wiki oficial, atualize-a nas configurações do DataJud.',
+      );
+    }
+    if (response.ok) break;
 
-  if (!response.ok) {
     const errText = await response.text().catch(() => '');
+    lastError = friendlyHttpError(response.status, resolved.tribunalCode, errText);
+    if (!RETRYABLE_STATUS.has(response.status)) {
+      throw new AppError('INTERNAL_ERROR', lastError);
+    }
+    response = null;
+  }
+
+  if (!response) {
     throw new AppError(
       'INTERNAL_ERROR',
-      `DataJud (${resolved.tribunalCode}) retornou HTTP ${response.status}: ${errText.slice(0, 180)}`,
+      `${lastError} (${maxAttempts} tentativa${maxAttempts > 1 ? 's' : ''} feitas)`,
     );
   }
 
@@ -342,7 +378,14 @@ export async function queryDatajudByCnj(
     };
   };
 
-  const firstHit = payload.hits?.hits?.[0]?._source;
+  // O mesmo processo pode ter um registro por grau (G1, G2, JE...): junta as movimentações de todos
+  // e usa como principal o registro com mais movimentações.
+  const sources = (payload.hits?.hits ?? [])
+    .map((h) => h._source)
+    .filter((src): src is RawDatajudHitSource => Boolean(src));
+  const firstHit = [...sources].sort(
+    (a, b) => (b.movimentos?.length ?? 0) - (a.movimentos?.length ?? 0),
+  )[0];
   if (!firstHit) {
     return {
       found: false,
@@ -369,7 +412,15 @@ export async function queryDatajudByCnj(
       ? firstHit.dataAjuizamento.slice(0, 10)
       : null;
 
-  const rawMovements = Array.isArray(firstHit.movimentos) ? firstHit.movimentos : [];
+  const seenMovements = new Set<string>();
+  const rawMovements = sources
+    .flatMap((src) => (Array.isArray(src.movimentos) ? src.movimentos : []))
+    .filter((m) => {
+      const key = `${m?.codigo ?? ''}|${m?.dataHora ?? ''}|${m?.nome ?? ''}`;
+      if (seenMovements.has(key)) return false;
+      seenMovements.add(key);
+      return true;
+    });
   let incompleteMovements = 0;
   const movements: DatajudParsedMovement[] = rawMovements
     .filter((m) => typeof m?.nome === 'string' && m.nome.trim().length > 0)

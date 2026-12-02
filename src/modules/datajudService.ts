@@ -247,7 +247,7 @@ export class DatajudService {
         skippedDuplicatesCount: 0,
         deadlineSuggestionsCount: 0,
         updatedMetadataFields: [],
-        message: `Processo não localizado no índice público ${result.resolved.tribunalCode} (pode estar em segredo de justiça ou ainda não indexado pelo tribunal).`,
+        message: `Processo não localizado no índice público ${result.resolved.tribunalCode} Isso é comum em processos recém-distribuídos (o tribunal leva alguns dias para enviar ao CNJ), em processos ainda não protocolados ou em segredo de justiça. Confira o número CNJ e tente de novo mais tarde.`,
       };
     }
 
