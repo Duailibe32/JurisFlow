@@ -110,7 +110,7 @@ describe('Fase 9 — Preservação de Dados em Upgrade (Teste #27) e Auditoria I
     conn = openEncryptedDatabase(dbPath, dek);
     try {
       const upgradeRun = runDatabaseMigrations(conn.sqlite, dbPath, PHASE1_MIGRATIONS);
-      expect(upgradeRun.appliedVersions).toEqual(['0006', '0007', '0008', '0009', '0010', '0011']);
+      expect(upgradeRun.appliedVersions).toEqual(['0006', '0007', '0008', '0009', '0010', '0011', '0012']);
       expect(upgradeRun.preMigrationBackupPath).toBeTruthy();
       expect(fs.existsSync(upgradeRun.preMigrationBackupPath!)).toBe(true);
 
@@ -139,8 +139,16 @@ describe('Fase 9 — Preservação de Dados em Upgrade (Teste #27) e Auditoria I
       const autoCount = (
         conn.sqlite.prepare('SELECT COUNT(*) AS total FROM automations').get() as { total: number }
       ).total;
-      expect(docTplCount).toBeGreaterThanOrEqual(18);
+      expect(docTplCount).toBeGreaterThanOrEqual(56);
       expect(autoCount).toBeGreaterThanOrEqual(3);
+      const lhCount = (
+        conn.sqlite.prepare('SELECT COUNT(*) AS total FROM letterhead_templates').get() as { total: number }
+      ).total;
+      const kitCount = (
+        conn.sqlite.prepare('SELECT COUNT(*) AS total FROM document_kits').get() as { total: number }
+      ).total;
+      expect(lhCount).toBeGreaterThanOrEqual(12);
+      expect(kitCount).toBeGreaterThanOrEqual(3);
 
       const aiTable = conn.sqlite
         .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='ai_requests'")

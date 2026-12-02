@@ -1,5 +1,24 @@
 # TEST_RESULTS.md — Registro Factual de Verificações e Testes
 
+## Candidato `1.4.0-rc.1` — Estúdio de Documentos e Identidade Visual (`feature/document-studio`, 02/12/2026)
+
+| Verificação | Comando / Alvo | Resultado observado |
+| :--- | :--- | :--- |
+| TypeScript (`strict: true`, `noUncheckedIndexedAccess`) | `npm run typecheck` | Exit code `0` (`tsconfig.node.json` + `tsconfig.web.json`). |
+| ESLint (TS + React 19 hooks) | `npm run lint` | Exit code `0` (`0` erros, `0` warnings). |
+| Suíte Unitária e de Integração (Vitest) | `npm run test` (`node scripts/run-vitest.mjs run`) | **40/40 arquivos aprovados**, **97/97 testes aprovados** (93 anteriores + 4 novos em `document-studio.test.ts`; upgrade `0006..0012` verificado). |
+| Build de Produção | `npm run build` | `electron-vite build` concluído com exit code `0` (Main, Preload, Renderer). |
+| Teste E2E Electron | `npm run test:e2e` | **1/1 aprovado** (`electron-mvp-persistence.spec.ts`, `6.8s`). |
+| Auditoria de Dependências de Produção | `npm audit --omit=dev` | **0 vulnerabilities** (nenhum pacote npm novo adicionado). |
+| Empacotamento Windows NSIS x64 | `npm run dist:win` | Exit code `0`; `release/v1.4.0-rc.1/JurisFlow-Setup-1.4.0-rc.1-x64.exe` (`195.209.178` bytes), SHA-256 `ca409742421db7e769392d64a380af833d35a4993fc9fc8943d10b390a2a3ace`. |
+| Inspeção `app.asar` | `@electron/asar` (`listPackage`) | `12.711` entradas, `0` arquivos suspeitos (`.db`, `.jfbackup`, `.env`, `src/`, `tests/`, `demoMode`). |
+| Smoke Test Nativo no Binário Empacotado | `JurisFlow.exe` (`ELECTRON_RUN_AS_NODE=1`) | SQLCipher (`wrongKeyRejected: true`, `rightKeyOk: true`) e `sharp` SVG → PNG (`337` bytes, `pngMagicOk: true`). |
+| Preservação `v1.3.0` | `release/v1.3.0/JurisFlow-Setup-1.3.0-x64.exe` | Preservado sem alterações (`195.139.199` bytes). |
+
+> **Pendências para promoção de `1.4.0-rc.1` a estável:** homologação visual humana do Estúdio de Documentos e teste de instalação/atualização em máquina Windows limpa.
+
+---
+
 ## Operação de release definitiva — Fase 01 (02/12/2026)
 
 | Verificação | Resultado atual |

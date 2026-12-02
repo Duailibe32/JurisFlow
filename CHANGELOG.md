@@ -1,5 +1,13 @@
 # CHANGELOG.md — Histórico de Alterações do JurisFlow
 
+## [1.4.0-rc.1] — Candidato: Estúdio de Documentos e Identidade Visual (02/12/2026)
+
+- **Central de Identidade Visual do Escritório (`Configurações → Identidade Visual`):** suporte a múltiplos perfis com logotipos (principal, secundário, fundo transparente), marca-d'água, assinatura visual, rubrica, paleta de cores, tipografia, cabeçalho, rodapé e Galeria Local de Ativos criptografada no cofre (`vault/studio/**` + `studio_assets` com verificação SHA-256 no backup/restauração).
+- **Importação e Editor Visual A4 de Papéis Timbrados:** 12 estilos nativos editáveis (`Minimalista`, `Moderno`, `Clássico`, `Executivo`, `Premium`, `Preto e Dourado`, `Azul-Marinho`, `Verde-Esmeralda`, `Bordô`, `Preto e Branco`, `Neutro`, `Institucional`), importação segura de `DOCX`, `PDF`, `PNG`, `JPG` e `SVG` sanitizado/rasterizado via `sharp`, canvas A4 interativo com arrastar/redimensionar/guias/grade/camadas/lock/opacidade, cabeçalho 1ª página vs continuação, QR Code offline determinístico e definição de padrão por categoria.
+- **Estúdio Visual de Documentos (5 Zonas) & Biblioteca (42+ Modelos):** editor visual estruturado sem `dangerouslySetInnerHTML`, réguas em mm, citação 4 cm, tabelas, imagens do cofre, divisores, quebras de página, blocos de assinatura com autorização explícita obrigatória, Undo/Redo, Localizar & Substituir, autosave/recuperação de rascunhos, histórico de versões (`document_template_versions`) e 42 novos modelos jurídicos em 14 categorias (somando aos modelos e blocos existentes).
+- **Kits Documentais & Geração em Lote:** 3 kits nativos + CRUD de kits personalizados, revisão prévia obrigatória de campos ausentes, geração individual ou unificada em PDF único, e exportação fiel para `DOCX`, `PDF` e `PDF para Impressão`.
+- **Segurança & Migração (`0012`):** rejeição de SVG com scripts/XSS/entidades/links externos, bloqueio de DOCX com macros VBA ou zip-bomb, isolamento estrito entre clientes (`N01`), RBAC + Zod em todos os canais `studio:*`, zero novas dependências npm (`npm audit --omit=dev` = 0).
+
 ## [1.3.0] — Estável para Uso Pessoal (02/12/2026)
 
 - **Fechamento `N09` (Consistência SQLite ↔ Envelope):** diário transacional `vault-envelope.journal.json` gravado atomicamente antes de mutações de credencial/equipe/segurança e reconciliado automaticamente no próximo login ou recuperação (`auth.envelope_reconciled`).

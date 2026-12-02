@@ -3,7 +3,7 @@ productName: JurisFlow
 copyright: JurisFlow — Intelligent Legal Workspace
 
 directories:
-  output: release/v1.3.0
+  output: release/v1.4.0-rc.1
   buildResources: resources
 
 files:
