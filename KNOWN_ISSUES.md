@@ -1,5 +1,11 @@
 # KNOWN_ISSUES.md — Riscos, Limitações Conhecidas e Mitigações
 
+## Diário de Justiça Eletrônico e visualizador (1.6.0-beta)
+
+- **O DJEN traz só as comunicações publicadas** (intimações, citações e editais), não todos os andamentos. A lista completa continua vindo do DataJud quando ele está disponível.
+- **"Abrir documento no tribunal" usa o navegador.** O link abre no site do tribunal, que pode pedir login ou captcha. O JurisFlow não baixa o documento.
+- **O sumário depende do PDF.** Só aparece quando o arquivo tem marcadores; PDFs digitalizados sem marcadores mostram apenas as miniaturas.
+
 ## Calculadoras jurídicas (1.6.0-beta)
 
 - **Resultados exigem conferência do advogado.** Toda memória de cálculo traz esse aviso. Os valores dependem da versão da tabela de índices.

@@ -49,7 +49,9 @@ O **JurisFlow** funciona **100% offline / local-first** no Windows 10/11 (x64) e
 
 ---
 
-## 3.0 Novidades da versão 1.6.0-beta — Calculadoras
+## 3.0 Novidades da versão 1.6.0-beta
+
+### Calculadoras
 
 Abra **Calculadoras** no menu *Produção & Gestão*.
 1. **Escolha a aba.** As opções são *Trabalhista* (rescisão, horas extras e correção), *Financeira* (atualização de débito, art. 523, Price/SAC) ou *Previdenciária* (tempo de contribuição, regras da EC 103, RMI e atrasados).
@@ -57,6 +59,17 @@ Abra **Calculadoras** no menu *Produção & Gestão*.
 3. **Salve o cálculo.** Dê um título e, se quiser, vincule-o a um cliente, caso ou processo. Depois de salvo, exporte em **PDF timbrado**, **Excel** ou **CSV**.
 4. **Consulte os salvos.** A aba *Cálculos salvos* lista tudo; ali você abre, edita ou exclui. A exclusão tem "Desfazer".
 5. **Mantenha os índices em dia.** O topo da tela mostra a versão e o último mês da tabela. **Atualizar índices** consulta o Banco Central só depois que você marca a autorização. Nenhum dado de cliente é enviado.
+
+### Andamentos pelo CNJ (DataJud + Diário de Justiça Eletrônico)
+- No processo, clique em **Atualizar Andamentos (CNJ)**. Só o número CNJ é enviado, depois da sua autorização.
+- O app consulta ao mesmo tempo o **DataJud** (andamentos) e o **Diário de Justiça Eletrônico Nacional** (intimações publicadas). Se o DataJud estiver fora do ar ou ainda não tiver o processo, as intimações chegam mesmo assim, com o selo **DJEN** e a sugestão de prazo.
+- Em cada intimação, use **Ler texto completo** e **Abrir documento no tribunal**. Este segundo link abre no navegador.
+
+### Visualizador de PDF
+- **Sumário:** se o PDF tiver marcadores, como os autos do PJe, a aba *Sumário* lista as peças; clique para ir direto à página.
+- **Zoom:** **Ctrl + roda do mouse** amplia ou reduz, e o modo de zoom escolhido vale para os próximos documentos.
+- **Autos grandes:** abrem na hora, mesmo com centenas de páginas.
+- **Imagens digitalizadas:** podem ser giradas na tela, e o arquivo original não muda.
 
 ## 3.1 Novidades da versão 1.5.0
 

@@ -1,21 +1,27 @@
 # TEST_RESULTS.md — Registro Factual de Verificações e Testes
 
-## Versão `1.6.0-beta` — Calculadoras jurídicas (`main`, 02/12/2026)
+## Versão `1.6.0-beta` — Calculadoras, DJEN e visualizador de PDF (`main`, 02/12/2026)
+
+Execução sequencial sobre o código final (após calculadoras, DJEN e visualizador):
 
 | Verificação | Comando / Alvo | Resultado observado |
 | :--- | :--- | :--- |
 | TypeScript | `npm run typecheck` | Exit code `0`. |
 | ESLint | `npm run lint` | Exit code `0`. |
-| Unitários + Integração | `npm test` | **49/49 arquivos**, **145/145 testes** aprovados. |
+| Unitários + Integração | `npm test` | **51/51 arquivos**, **151/151 testes** aprovados. |
 | Build | `npm run build` | Exit code `0`. |
-| E2E Electron | `npm run test:e2e` | **7/7 aprovados** (43,1 s), incluindo o novo `electron-calculators.spec.ts`. |
+| E2E Electron | `npm run test:e2e` | **7/7 aprovados** (50,1 s), incluindo `electron-calculators.spec.ts` e o zoom com Ctrl + roda no Explorador. |
 | Dependências de produção | `npm audit --omit=dev` | **0 vulnerabilities** (nenhum pacote novo). |
 | Conferência dos índices embutidos | Acumulados anuais comparados com os divulgados | IPCA 2023 4,62%; INPC 2023 3,71%; IGP-M 2023 −3,18%; INPC 2024 4,77%; INPC 2025 3,90%; reajuste pro rata 2025 conferido com a Portaria (4,77 / 4,17 / 3,34 / 3,14). |
+| DataJud real — processo do TJPI informado pelo usuário | Cliente do app (`queryDatajudByCnj`) e `curl` com a chave pública | Cliente do app: 3 tentativas sem resposta em 20 s cada. `curl`: HTTP **429** em 5 de 6 tentativas e TJMA também com 429; a 6ª teve HTTP 200 após **51 s**, com **0 registros**. Dígito verificador conferido (70). Só o número CNJ foi enviado, a pedido do usuário. |
+| DJEN real — mesmo processo | `queryDjenByCnj` (cliente novo do app) | HTTP 200 em ~1–4,6 s: **1 intimação** (TJPI, 09/10/2026, juizado especial cível), sugestão de prazo marcada e link `.jus.br` aceito. Nenhum dado real foi gravado no repositório nem nos testes. |
 
 ### Observações honestamente registradas
 - Na primeira execução, o E2E falhou: a confirmação "Cálculo salvo" sumia porque o painel era recriado. Foi corrigido e o E2E passou em seguida.
 - A atualização real dos índices pela internet foi testada com `fetch` simulado. O E2E abre e cancela o diálogo, sem acessar a rede.
 - A exportação para arquivo pelo diálogo nativo do Windows não é exercida no E2E. PDF, XLSX e CSV são cobertos pelo teste de integração.
+- Na primeira execução da suíte do DJEN, um teste falhou por erro de digitação no próprio arquivo de teste (quebra de linha literal). Corrigido.
+- O sumário do visualizador foi testado com um documento simulado. O E2E não usa PDF com marcadores, porque o gerador sintético não cria marcadores.
 - Não foram executados nesta versão: instalador e instalação em máquina limpa.
 
 ## Correções pós-1.5.0 — exclusão de processo, DataJud, timbrado do Word e seleção múltipla (`main`, não publicado, 02/12/2026)

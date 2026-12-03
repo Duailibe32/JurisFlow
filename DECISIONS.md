@@ -1,5 +1,22 @@
 # DECISIONS.md — Registro de Decisões Arquiteturais (ADRs)
 
+### ADR-028 — Diário de Justiça Eletrônico Nacional como segunda fonte oficial de andamentos
+
+**Decidido em 02/12/2026.**
+
+- **Contexto:** com um processo real do TJPI informado pelo usuário, o DataJud respondeu HTTP 429 (sobrecarga) em quase todas as tentativas. Quando respondeu, levou 51 s e não trouxe registro, porque o processo ainda não estava no índice público. A API pública Comunica (DJEN, também do CNJ) trouxe a intimação do mesmo processo em cerca de 1 s.
+- **Decisão:**
+  1. DataJud e DJEN são consultados **em paralelo** (`Promise.allSettled`) sob o mesmo consentimento explícito já existente. Às duas APIs vai só o número CNJ; o DJEN não exige chave.
+  2. Basta uma fonte responder. O erro só aparece quando as duas falham, e cita o motivo de cada uma.
+  3. A comunicação do DJEN vira movimentação com `source = 'djen'`:
+     - a data é a da disponibilização;
+     - intimação, citação ou notificação gera sugestão de prazo;
+     - a deduplicação usa a mesma regra do DataJud;
+     - comunicações canceladas ou inativas são descartadas.
+  4. Links de documentos só são aceitos se forem `https` de domínio `.jus.br`. A abertura externa fica restrita a esses domínios e acontece só com o clique do usuário.
+  5. O DataJud tem prioridade para completar os metadados do processo; o DJEN preenche apenas o que continuar vazio.
+- **Consequências:** processos recentes passam a ter andamento no mesmo dia em que a intimação é publicada. O DJEN não traz todos os andamentos, só as comunicações publicadas, e o DataJud continua sendo a fonte completa quando está disponível.
+
 ### ADR-027 — Calculadoras jurídicas com índices oficiais embutidos e cálculo no processo principal
 
 **Decidido em 02/12/2026.**

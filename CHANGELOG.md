@@ -1,6 +1,17 @@
 # CHANGELOG.md — Histórico de Alterações do JurisFlow
 
-## [1.6.0-beta] — Calculadoras jurídicas (02/12/2026)
+## [1.6.0-beta] — Calculadoras jurídicas, Diário de Justiça Eletrônico e visualizador de PDF (02/12/2026)
+
+- **Andamentos com duas fontes oficiais do CNJ.** "Atualizar Andamentos (CNJ)" consulta o DataJud e a API pública Comunica, do Diário de Justiça Eletrônico Nacional (DJEN), em paralelo e sob o mesmo consentimento. As duas recebem apenas o número CNJ.
+  - **Uma fonte basta.** Se o DataJud estiver sobrecarregado (HTTP 429) ou ainda não tiver o processo, o app usa as intimações publicadas no DJEN. O erro só aparece quando as duas falham, e a mensagem explica o motivo de cada uma.
+  - **Intimações viram movimentações.** Cada intimação ou citação entra com selo "DJEN" e sugestão de prazo. O texto longo fica recolhido, e há o botão "Abrir documento no tribunal", que só aceita links https de domínios `.jus.br`.
+  - **Campos vazios do processo são completados.** Classe, órgão e tribunal vêm do DataJud ou, na falta dele, do DJEN. O que o advogado preencheu nunca é sobrescrito.
+  - **Tempo de espera maior.** O DataJud passa a esperar até 45 s por tentativa, porque nas medições reais ele chegou a responder em 51 s.
+- **Visualizador de PDF.**
+  - **Sumário.** Uma nova aba "Sumário" lista os marcadores do PDF; nos autos do PJe há um por peça, e um clique leva direto à página.
+  - **Autos grandes.** O documento abre assim que a 1ª página é medida, e as demais são medidas em segundo plano.
+  - **Zoom.** Ctrl + roda do mouse amplia ou reduz o documento, não a janela. O modo de zoom preferido fica guardado para os próximos documentos.
+  - **Rotação.** As miniaturas giram junto com a visualização, e imagens digitalizadas ganham "Girar 90°" e zoom com Ctrl + roda. O arquivo original nunca é alterado.
 
 - **Novo módulo "Calculadoras"** (Produção & Gestão), com três áreas e memória de cálculo detalhada; todo resultado traz o aviso de conferência obrigatória pelo advogado.
 - **Trabalhista:** verbas rescisórias por modalidade (sem justa causa, justa causa, pedido de demissão, acordo do art. 484-A, término de contrato), aviso prévio proporcional e projeção, 13º e férias (vencidas, em dobro e proporcionais), FGTS com multa de 40%/20%; horas extras a 50%/100% e adicional noturno com hora ficta, DSR com feriados nacionais e reflexos (IRR Tema 9 a partir de 04/2023); correção ADC 58 ou TST 2024 (IPCA + taxa legal).
@@ -9,7 +20,11 @@
 - **Índices oficiais embutidos** (séries do BCB/SGS desde 07/1994, versão `bcb-sgs-2026-12-02`) com data da última atualização na tela; atualização pela internet só após marcar a autorização, consultando apenas `api.bcb.gov.br` e sem enviar nenhum dado.
 - **Salvar e exportar:** cálculos salvos com vínculo a cliente, caso ou processo (vínculos conferidos), lista com busca, exclusão lógica com desfazer, exportação em PDF com o papel timbrado do Studio, Excel e CSV. Migração aditiva `0015`, permissões `calculations:read`/`calculations:write` e auditoria.
 - **Correção encontrada pelo E2E:** a confirmação "Cálculo salvo" sumia logo após salvar (o painel era recriado).
-- **Testes:** `calculatorsFinancial`, `calculatorsLabor`, `calculatorsSocialSecurity` (casos conferidos à mão), `legal-calculators` (integração) e E2E `electron-calculators.spec.ts`. Zero novas dependências npm.
+- **Testes:**
+  - Calculadoras: `calculatorsFinancial`, `calculatorsLabor` e `calculatorsSocialSecurity` (casos conferidos à mão), a integração `legal-calculators` e o E2E `electron-calculators.spec.ts`.
+  - DJEN: o novo `djen-fallback.test.ts` e `datajud-sync.test.ts` ampliado.
+  - Visualizador: `pdfOutline.test.ts` e o zoom com Ctrl + roda no E2E do Explorador.
+  - Zero novas dependências npm.
 
 ## [Não publicado] — Exclusão de processo, DataJud resiliente, timbrado do Word e seleção múltipla (02/12/2026)
 

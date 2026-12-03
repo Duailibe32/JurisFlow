@@ -8,6 +8,9 @@
 - [x] Calculadora previdenciária: tempo de contribuição com concomitância e especial, regras da EC 103/2019, RMI e atrasados com correção (`calculatorsSocialSecurity.test.ts`).
 - [x] Salvar com vínculo a cliente/caso/processo, lixeira com desfazer, exportação PDF timbrado/XLSX/CSV, migração `0015`, RBAC e auditoria (`legal-calculators.test.ts`).
 - [x] Tela "Calculadoras" com abas, memória de cálculo e aviso de conferência obrigatória (E2E `electron-calculators.spec.ts`).
+- [x] Diário de Justiça Eletrônico Nacional (Comunica) como segunda fonte do CNJ, em paralelo ao DataJud (`djen-fallback.test.ts`, `datajud-sync.test.ts`; processo real do TJPI informado pelo usuário conferido na API: 1 intimação encontrada enquanto o DataJud respondia 429/sem registro).
+- [x] Visualizador de PDF: sumário por marcadores, abertura rápida de autos grandes, Ctrl + roda, preferência de zoom, miniaturas giradas e rotação de imagens (`pdfOutline.test.ts`, E2E do Explorador).
+- [x] Versão `1.6.0-beta` para teste por advogado parceiro.
 - [ ] Próximos: descontos de INSS/IRRF na rescisão, tábua do IBGE embutida, feriados estaduais/municipais, regras anteriores à EC 103 (direito adquirido).
 
 Cada tarefa abaixo possui escopo pequeno e critério objetivo de verificação.

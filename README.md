@@ -45,6 +45,13 @@ A rotina de um escritório costuma ficar espalhada em planilhas, pastas do Windo
 
 ---
 
+## 🧪 Versão de teste 1.6.0-beta
+
+Esta versão é para teste e ainda não foi publicada.
+- **Calculadoras jurídicas:** trabalhista, financeira e previdenciária, com índices oficiais do Banco Central embutidos e exportação em PDF timbrado, Excel e CSV.
+- **Andamentos pelo CNJ:** o DataJud é consultado junto com o Diário de Justiça Eletrônico Nacional, então as intimações chegam mesmo quando o DataJud está fora do ar.
+- **Visualizador de PDF:** sumário pelos marcadores dos autos, abertura rápida de PDFs grandes e zoom com Ctrl + roda do mouse.
+
 ## ✨ Novidades da 1.5.0
 
 <table>
@@ -353,7 +360,7 @@ npm run test:e2e
 npm run dist:win
 ```
 
-O instalador é gerado em `release/v1.5.0/`. Os testes usam somente dados fictícios (CPFs e CNPJs matematicamente válidos, mas inventados).
+O instalador é gerado em `release/v1.6.0-beta/`. Os testes usam somente dados fictícios (CPFs e CNPJs matematicamente válidos, mas inventados).
 </details>
 
 ---
