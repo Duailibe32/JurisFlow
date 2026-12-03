@@ -8,6 +8,7 @@ import {
   Expand,
   FileText,
   Info,
+  ListTree,
   Maximize,
   MoveHorizontal,
   MoveVertical,
@@ -23,6 +24,7 @@ import {
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { cn } from '../../lib/cn';
+import { flattenOutline, resolveOutlinePage, type OutlineEntry, type RawOutlineNode } from './pdfOutline';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -48,6 +50,22 @@ const CSS_PER_PT = 96 / 72;
 const PAGE_GAP = 16;
 
 type FitMode = 'width' | 'height' | 'page' | 'actual' | 'custom';
+
+const FIT_PREF_KEY = 'jurisflow.pdfViewer.fit';
+const ZOOM_PREF_KEY = 'jurisflow.pdfViewer.zoom';
+/** Páginas medidas por lote ao abrir PDFs grandes (autos processuais com centenas de páginas). */
+const SIZE_BATCH = 40;
+
+function readFitPreference(): { fit: FitMode; zoom: number } {
+  try {
+    const fit = window.localStorage.getItem(FIT_PREF_KEY);
+    const zoom = Number(window.localStorage.getItem(ZOOM_PREF_KEY));
+    const validFit: FitMode = fit === 'width' || fit === 'height' || fit === 'page' || fit === 'actual' || fit === 'custom' ? fit : 'width';
+    return { fit: validFit, zoom: Number.isFinite(zoom) && zoom >= ZOOM_MIN && zoom <= ZOOM_MAX ? zoom : 1 };
+  } catch {
+    return { fit: 'width', zoom: 1 };
+  }
+}
 
 export function base64ToUint8Array(base64: string): Uint8Array {
   const binary = atob(base64);
@@ -236,6 +254,7 @@ function Thumb({
   size,
   active,
   visible,
+  rotation,
   onClick,
 }: {
   doc: pdfjsLib.PDFDocumentProxy;
@@ -243,12 +262,16 @@ function Thumb({
   size: PageSize;
   active: boolean;
   visible: boolean;
+  rotation: number;
   onClick: () => void;
 }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
+  const swap = rotation % 180 !== 0;
+  const pageW = swap ? size.h : size.w;
+  const pageH = swap ? size.w : size.h;
   const width = 108;
-  const scale = width / size.w;
-  const height = Math.round(size.h * scale);
+  const scale = width / pageW;
+  const height = Math.round(pageH * scale);
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
@@ -258,7 +281,7 @@ function Thumb({
         const page = await doc.getPage(pageNumber);
         const canvas = ref.current;
         if (cancelled || !canvas) return;
-        const vp = page.getViewport({ scale });
+        const vp = page.getViewport({ scale, rotation: (page.rotate + rotation) % 360 });
         canvas.width = Math.floor(vp.width);
         canvas.height = Math.floor(vp.height);
         const ctx = canvas.getContext('2d', { alpha: false });
@@ -273,7 +296,7 @@ function Thumb({
       cancelled = true;
       task?.cancel();
     };
-  }, [doc, pageNumber, scale, visible]);
+  }, [doc, pageNumber, scale, visible, rotation]);
   return (
     <button
       type="button"
@@ -314,14 +337,17 @@ export function PdfViewer({
   const [doc, setDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [sizes, setSizes] = useState<PageSize[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [fit, setFit] = useState<FitMode>('width');
-  const [customZoom, setCustomZoom] = useState(1);
+  const [fit, setFit] = useState<FitMode>(() => readFitPreference().fit);
+  const [customZoom, setCustomZoom] = useState(() => readFitPreference().zoom);
   const [rotation, setRotation] = useState(0);
   const [continuous, setContinuous] = useState(true);
   const [current, setCurrent] = useState(1);
   const [pageInput, setPageInput] = useState('1');
   const [showThumbs, setShowThumbs] = useState(!compact);
   const [showInfo, setShowInfo] = useState(false);
+  const [sideTab, setSideTab] = useState<'pages' | 'outline'>('pages');
+  const [outline, setOutline] = useState<OutlineEntry[]>([]);
+  const [measuring, setMeasuring] = useState(false);
   const [box, setBox] = useState({ w: 800, h: 600 });
   const [visiblePages, setVisiblePages] = useState<Set<number>>(new Set([1]));
   const [searchOpen, setSearchOpen] = useState(false);
@@ -338,12 +364,21 @@ export function PdfViewer({
     const task = pdfjsLib.getDocument({ data: base64ToUint8Array(base64Data) });
     void task.promise
       .then(async (d) => {
-        const out: PageSize[] = [];
-        for (let i = 1; i <= d.numPages; i += 1) {
-          const p = await d.getPage(i);
-          const vp = p.getViewport({ scale: 1, rotation: p.rotate });
-          out.push({ w: vp.width, h: vp.height });
-        }
+        // Mostra o documento assim que a 1ª página é medida; as demais são medidas em lotes,
+        // em segundo plano (autos com centenas de páginas abrem na hora).
+        const first = await d.getPage(1);
+        const firstVp = first.getViewport({ scale: 1, rotation: first.rotate });
+        if (cancelled) return;
+        const out: PageSize[] = Array.from({ length: d.numPages }, () => ({ w: firstVp.width, h: firstVp.height }));
+        setSizes([...out]);
+        setDoc(d);
+        setMeasuring(d.numPages > 1);
+        void d
+          .getOutline()
+          .then((o) => {
+            if (!cancelled) setOutline(flattenOutline(o as RawOutlineNode[] | null));
+          })
+          .catch(() => undefined);
         const md = await d.getMetadata().catch(() => null);
         if (cancelled) return;
         const info = (md?.info ?? {}) as Record<string, unknown>;
@@ -355,8 +390,14 @@ export function PdfViewer({
               ? (info['PDFFormatVersion'] as string)
               : undefined,
         });
-        setSizes(out);
-        setDoc(d);
+        for (let i = 2; i <= d.numPages; i += 1) {
+          const p = await d.getPage(i);
+          if (cancelled) return;
+          const vp = p.getViewport({ scale: 1, rotation: p.rotate });
+          out[i - 1] = { w: vp.width, h: vp.height };
+          if (i % SIZE_BATCH === 0 || i === d.numPages) setSizes([...out]);
+        }
+        if (!cancelled) setMeasuring(false);
       })
       .catch((err) => {
         if (!cancelled)
@@ -457,6 +498,39 @@ export function PdfViewer({
         : ([...ZOOM_STEPS].reverse().find((z) => z < cur - 0.001) ?? ZOOM_MIN);
     setCustomZoom(next);
     setFit('custom');
+  };
+
+  // Guarda o modo de ajuste/zoom preferido para os próximos documentos.
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(FIT_PREF_KEY, fit);
+      window.localStorage.setItem(ZOOM_PREF_KEY, String(customZoom));
+    } catch {
+      // armazenamento local indisponível: a preferência apenas não é lembrada
+    }
+  }, [fit, customZoom]);
+
+  // Ctrl + roda do mouse amplia/reduz (listener não passivo para impedir o zoom da janela).
+  const zoomByRef = useRef(zoomBy);
+  useEffect(() => {
+    zoomByRef.current = zoomBy;
+  });
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey || e.deltaY === 0) return;
+      e.preventDefault();
+      zoomByRef.current(e.deltaY < 0 ? 1 : -1);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [doc]);
+
+  const openOutlineEntry = async (entry: OutlineEntry) => {
+    if (!doc) return;
+    const page = await resolveOutlinePage(doc, entry.dest);
+    if (page) goTo(page);
   };
 
   // Texto por página (para pesquisa), carregado sob demanda ao abrir a busca.
@@ -618,6 +692,11 @@ export function PdfViewer({
           <span className="px-1 text-xs text-[var(--text-secondary)]" data-testid="pdf-page-count">
             / {sizes.length || '…'}
           </span>
+          {measuring && (
+            <span className="sr-only" role="status">
+              Medindo páginas do documento
+            </span>
+          )}
           <button
             type="button"
             className={tb}
@@ -826,20 +905,68 @@ export function PdfViewer({
       <div className="flex min-h-0 flex-1">
         {showThumbs && doc && (
           <aside
-            className="w-[132px] shrink-0 overflow-y-auto border-r border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40 p-1.5"
-            aria-label="Miniaturas"
+            className={cn(
+              'flex shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40',
+              sideTab === 'outline' && outline.length ? 'w-[232px]' : 'w-[132px]',
+            )}
+            aria-label={sideTab === 'outline' ? 'Sumário do documento' : 'Miniaturas'}
           >
-            {sizes.map((s, i) => (
-              <Thumb
-                key={i}
-                doc={doc}
-                pageNumber={i + 1}
-                size={s}
-                active={current === i + 1}
-                visible={Math.abs(current - (i + 1)) <= 12}
-                onClick={() => goTo(i + 1)}
-              />
-            ))}
+            {outline.length > 0 && (
+              <div className="flex border-b border-[var(--border-subtle)] text-[11px]" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={sideTab === 'pages'}
+                  className={cn('flex-1 px-2 py-1.5', sideTab === 'pages' ? 'font-semibold text-[var(--text-primary)]' : 'text-[var(--text-secondary)]')}
+                  onClick={() => setSideTab('pages')}
+                >
+                  Páginas
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={sideTab === 'outline'}
+                  data-testid="pdf-outline-tab"
+                  className={cn('flex flex-1 items-center justify-center gap-1 px-2 py-1.5', sideTab === 'outline' ? 'font-semibold text-[var(--text-primary)]' : 'text-[var(--text-secondary)]')}
+                  onClick={() => setSideTab('outline')}
+                >
+                  <ListTree className="h-3 w-3" />
+                  Sumário
+                </button>
+              </div>
+            )}
+            <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+              {sideTab === 'outline' && outline.length > 0 ? (
+                <ul className="space-y-0.5 text-[11px]" data-testid="pdf-outline">
+                  {outline.map((entry, i) => (
+                    <li key={i}>
+                      <button
+                        type="button"
+                        className="w-full truncate rounded px-1.5 py-1 text-left text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                        style={{ paddingLeft: 6 + entry.depth * 10 }}
+                        title={entry.title}
+                        onClick={() => void openOutlineEntry(entry)}
+                      >
+                        {entry.title}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                sizes.map((s, i) => (
+                  <Thumb
+                    key={i}
+                    doc={doc}
+                    pageNumber={i + 1}
+                    size={s}
+                    rotation={rotation}
+                    active={current === i + 1}
+                    visible={Math.abs(current - (i + 1)) <= 12}
+                    onClick={() => goTo(i + 1)}
+                  />
+                ))
+              )}
+            </div>
           </aside>
         )}
 
@@ -943,6 +1070,7 @@ export function DocumentPreviewCanvas({
   const isImage = ['.png', '.jpg', '.jpeg', '.webp'].includes(ext);
   const isTxt = ext === '.txt';
   const [imgZoom, setImgZoom] = useState(1);
+  const [imgRotation, setImgRotation] = useState(0);
 
   if (isPdf) {
     return (
@@ -992,17 +1120,35 @@ export function DocumentPreviewCanvas({
           >
             <Expand className="h-4 w-4" />
           </button>
+          <button
+            type="button"
+            className="jf-icon-btn"
+            onClick={() => setImgRotation((r) => (r + 90) % 360)}
+            title="Girar visualização 90° (não altera o arquivo)"
+            data-testid="image-rotate"
+          >
+            <RotateCw className="h-4 w-4" />
+          </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-auto bg-[#E7EAEF] p-4 dark:bg-[#0B1322]">
+        <div
+          className="min-h-0 flex-1 overflow-auto bg-[#E7EAEF] p-4 dark:bg-[#0B1322]"
+          onWheel={(e) => {
+            if (!e.ctrlKey) return;
+            setImgZoom((z) => (e.deltaY < 0 ? Math.min(4, z * 1.25) : Math.max(0.25, z / 1.25)));
+          }}
+        >
           <img
             src={`data:${mimeType};base64,${base64Data}`}
             alt="Pré-visualização do documento"
             className="mx-auto block rounded shadow-sm"
-            style={
-              imgZoom === 1
-                ? { maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }
-                : { width: `${imgZoom * 100}%`, maxWidth: 'none' }
-            }
+            data-rotation={imgRotation}
+            style={{
+              ...(imgZoom === 1
+                ? { maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' as const }
+                : { width: `${imgZoom * 100}%`, maxWidth: 'none' }),
+              transform: imgRotation ? `rotate(${imgRotation}deg)` : undefined,
+              transition: 'transform 120ms ease-out',
+            }}
           />
         </div>
       </div>

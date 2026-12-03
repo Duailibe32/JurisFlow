@@ -258,6 +258,12 @@ test('Explorador: pastas virtuais, isolamento de cliente, visualizador sem disto
       return b.width / b.height;
     });
     expect(Math.abs(geom2 - expected)).toBeLessThan(0.01);
+    // Ctrl + roda do mouse amplia o documento (200% → 250%), não a janela inteira
+    await win.getByTestId('pdf-scroll').hover();
+    await win.keyboard.down('Control');
+    await win.mouse.wheel(0, -120);
+    await win.keyboard.up('Control');
+    await expect(win.getByTestId('pdf-zoom')).toHaveText('250%');
     await win.getByLabel('Zoom').selectOption('page');
 
     // Busca com camada de texto

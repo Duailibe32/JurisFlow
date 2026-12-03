@@ -41,6 +41,7 @@
     "src/services/**/*",
     "src/security/**/*",
     "src/workers/**/*",
+    "src/renderer/src/components/pdf/pdfOutline.ts",
     "src/integrations/**/*",
     "src/automations/**/*",
     "tests/**/*"
