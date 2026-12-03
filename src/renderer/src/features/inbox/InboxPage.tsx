@@ -1,12 +1,20 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { FileSearch, Inbox } from 'lucide-react';
+import { FileSearch, Gavel, Inbox } from 'lucide-react';
 import type { ModuleId } from '@shared/navigation';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { unwrapIpc } from '../../lib/ipc';
+import { DjenInbox } from './DjenInbox';
 
 export function InboxPage({ onNavigate }: { onNavigate: (moduleId: ModuleId) => void }) {
+  const [tab, setTab] = useState<'documents' | 'intimations'>('documents');
+  const newCountQuery = useQuery({
+    queryKey: ['djen-count'],
+    queryFn: () => unwrapIpc(window.jurisflow.djen.countNew()),
+  });
+  const newIntimations = newCountQuery.data ?? 0;
   const queueQuery = useQuery({
     queryKey: ['triage-queue'],
     queryFn: () => unwrapIpc(window.jurisflow.triage.listQueue('pending')),
@@ -22,7 +30,7 @@ export function InboxPage({ onNavigate }: { onNavigate: (moduleId: ModuleId) => 
           <div>
             <h2 className="text-lg font-semibold">Caixa de Entrada</h2>
             <p className="text-xs text-[var(--text-secondary)]">
-              Documentos recém-chegados aguardando revisão humana na Triagem Inteligente.
+              Documentos aguardando revisão na Triagem e intimações publicadas no Diário de Justiça Eletrônico.
             </p>
           </div>
         </div>
@@ -32,6 +40,34 @@ export function InboxPage({ onNavigate }: { onNavigate: (moduleId: ModuleId) => 
         </Button>
       </div>
 
+      <div className="flex gap-1 border-b border-[var(--border-subtle)]" role="tablist">
+        {(
+          [
+            { id: 'documents', label: 'Documentos', icon: FileSearch, count: pending.length },
+            { id: 'intimations', label: 'Intimações (DJEN)', icon: Gavel, count: newIntimations },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            data-testid={`inbox-tab-${t.id}`}
+            onClick={() => setTab(t.id)}
+            className={`flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm ${
+              tab === t.id ? 'border-[#D6B47A] font-medium' : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <t.icon className="h-4 w-4" />
+            {t.label}
+            {t.count > 0 && <Badge variant="warning">{t.count}</Badge>}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'intimations' ? (
+        <DjenInbox />
+      ) : (
       <Card>
         <CardHeader className="flex items-center justify-between">
           <span className="text-xs font-semibold">Documentos Aguardando Revisão</span>
@@ -65,6 +101,7 @@ export function InboxPage({ onNavigate }: { onNavigate: (moduleId: ModuleId) => 
           )}
         </CardContent>
       </Card>
+      )}
     </div>
   );
 }

@@ -16,13 +16,16 @@ export function Badge({
   variant = 'neutral',
   className,
   children,
+  'data-testid': testId,
 }: {
   variant?: BadgeVariant;
   className?: string;
   children: ReactNode;
+  'data-testid'?: string;
 }) {
   return (
     <span
+      data-testid={testId}
       className={cn(
         'inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium',
         badgeStyles[variant],

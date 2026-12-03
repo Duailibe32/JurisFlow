@@ -1,4 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { extractHearingFromText } from '@core/deadlines/hearingExtractor';
+import { HearingFromIntimationDialog } from '../inbox/IntimationActionDialogs';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -58,8 +60,19 @@ function inferRegimeFromCnj(cnjNumber: string): CountingRegime {
 const JUDICIARY_LINK = /(https:\/\/[a-z0-9.-]+\.jus\.br\/\S+)/i;
 
 /** Descrição da movimentação: textos longos (intimações do DJEN) ficam recolhidos e o link do tribunal vira botão. */
-function MovementDescription({ text }: { text: string }) {
+function MovementDescription({
+  text,
+  movementDate,
+  links,
+}: {
+  text: string;
+  movementDate: string;
+  links: { processId: string; caseId: string | null; clientId: string | null };
+}) {
   const [expanded, setExpanded] = useState(false);
+  const [hearingOpen, setHearingOpen] = useState(false);
+  const [hearingCreated, setHearingCreated] = useState(false);
+  const hearing = useMemo(() => extractHearingFromText(text, new Date().toLocaleDateString('sv-SE')), [text]);
   const link = JUDICIARY_LINK.exec(text)?.[1] ?? null;
   const body = link ? text.replace(/\n*Documento no tribunal: \S+\s*$/, '').trim() : text;
   const long = body.length > 280;
@@ -68,8 +81,21 @@ function MovementDescription({ text }: { text: string }) {
       <p className="whitespace-pre-line text-[11px] text-[var(--text-secondary)]">
         {long && !expanded ? `${body.slice(0, 280).trimEnd()}…` : body}
       </p>
-      {(long || link) && (
+      {(long || link || hearing) && (
         <div className="flex flex-wrap gap-3 text-[11px]">
+          {hearing && !hearingCreated && (
+            <button
+              type="button"
+              className="cursor-pointer font-medium text-[var(--accent)] hover:underline"
+              onClick={() => setHearingOpen(true)}
+              data-testid="movement-create-hearing"
+            >
+              Criar audiência ({hearing.title}, {hearing.date.split('-').reverse().join('/')}
+              {hearing.time ? ` às ${hearing.time}` : ''}
+              {hearing.isPast ? ' — já passou' : ''})
+            </button>
+          )}
+          {hearingCreated && <span className="text-[#168B76]">Audiência criada na agenda</span>}
           {long && (
             <button type="button" className="cursor-pointer text-[var(--accent)] hover:underline" onClick={() => setExpanded(!expanded)}>
               {expanded ? 'Mostrar menos' : 'Ler texto completo'}
@@ -86,6 +112,16 @@ function MovementDescription({ text }: { text: string }) {
             </button>
           )}
         </div>
+      )}
+      {hearingOpen && hearing && (
+        <HearingFromIntimationDialog
+          open
+          onClose={() => setHearingOpen(false)}
+          hearing={hearing}
+          links={links}
+          sourceLabel={`movimentação de ${movementDate.split('-').reverse().join('/')}`}
+          onCreated={() => setHearingCreated(true)}
+        />
       )}
     </div>
   );
@@ -963,7 +999,13 @@ export function ProcessesPage({
                             </span>
                           </div>
                         </div>
-                        {m.description && <MovementDescription text={m.description} />}
+                        {m.description && (
+                          <MovementDescription
+                            text={m.description}
+                            movementDate={m.movementDate}
+                            links={{ processId: selectedProcess.id, caseId: selectedProcess.caseId, clientId: selectedProcess.clientId }}
+                          />
+                        )}
                       </div>
                     ))}
                   </div>
