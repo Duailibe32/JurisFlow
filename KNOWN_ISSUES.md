@@ -1,5 +1,15 @@
 # KNOWN_ISSUES.md — Riscos, Limitações Conhecidas e Mitigações
 
+## Calculadoras jurídicas (1.6.0-beta)
+
+- **Resultados exigem conferência do advogado.** Toda memória de cálculo traz esse aviso. Os valores dependem da versão da tabela de índices.
+- **Rescisão sem descontos.** O app não calcula INSS nem IRRF sobre as verbas: os valores são brutos.
+- **Expectativa de sobrevida informada à mão.** O fator previdenciário do pedágio de 50% usa o valor digitado (tábua do IBGE), sem tábua embutida.
+- **Somente feriados nacionais.** DSR e dias úteis não consideram feriados estaduais e municipais.
+- **Carência estimada pelos meses dos períodos.** Sem leitura do CNIS, não há descarte de contribuições nem regras anteriores à EC 103/2019 (direito adquirido).
+- **Índices mais recentes.** A tabela embutida vai até 10–12/2026, conforme a série. Mês sem índice entra como 0% com aviso; use "Atualizar índices" (internet, com autorização).
+- **Correção trabalhista com divergência jurisprudencial.** O usuário escolhe o regime (TST 2024 ou ADC 58 original).
+
 ## Correções pós-1.5.0 (02/12/2026)
 
 - **DataJud sujeito à disponibilidade do CNJ.** Em 02/12/2026 a API pública respondeu HTTP 429 (sobrecarga). O app agora tenta 3 vezes e explica o motivo, mas não tem como contornar uma indisponibilidade do CNJ. Processos recém-distribuídos ou ainda não protocolados podem não estar no índice.

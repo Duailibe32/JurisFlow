@@ -1,5 +1,23 @@
 # TEST_RESULTS.md — Registro Factual de Verificações e Testes
 
+## Versão `1.6.0-beta` — Calculadoras jurídicas (`main`, 02/12/2026)
+
+| Verificação | Comando / Alvo | Resultado observado |
+| :--- | :--- | :--- |
+| TypeScript | `npm run typecheck` | Exit code `0`. |
+| ESLint | `npm run lint` | Exit code `0`. |
+| Unitários + Integração | `npm test` | **49/49 arquivos**, **145/145 testes** aprovados. |
+| Build | `npm run build` | Exit code `0`. |
+| E2E Electron | `npm run test:e2e` | **7/7 aprovados** (43,1 s), incluindo o novo `electron-calculators.spec.ts`. |
+| Dependências de produção | `npm audit --omit=dev` | **0 vulnerabilities** (nenhum pacote novo). |
+| Conferência dos índices embutidos | Acumulados anuais comparados com os divulgados | IPCA 2023 4,62%; INPC 2023 3,71%; IGP-M 2023 −3,18%; INPC 2024 4,77%; INPC 2025 3,90%; reajuste pro rata 2025 conferido com a Portaria (4,77 / 4,17 / 3,34 / 3,14). |
+
+### Observações honestamente registradas
+- Na primeira execução, o E2E falhou: a confirmação "Cálculo salvo" sumia porque o painel era recriado. Foi corrigido e o E2E passou em seguida.
+- A atualização real dos índices pela internet foi testada com `fetch` simulado. O E2E abre e cancela o diálogo, sem acessar a rede.
+- A exportação para arquivo pelo diálogo nativo do Windows não é exercida no E2E. PDF, XLSX e CSV são cobertos pelo teste de integração.
+- Não foram executados nesta versão: instalador e instalação em máquina limpa.
+
 ## Correções pós-1.5.0 — exclusão de processo, DataJud, timbrado do Word e seleção múltipla (`main`, não publicado, 02/12/2026)
 
 | Verificação | Comando / Alvo | Resultado observado |

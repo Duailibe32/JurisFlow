@@ -39,6 +39,7 @@ flowchart LR
 | **Fase 9** | Auditoria e Entrega | Auditoria completa, Otimização, Instalador NSIS final, Manual e Release v1.0 | **Concluída** (01/12/2026) |
 | **v1.4.0-rc.1** | Document Studio | Identidade visual, 12 papéis timbrados, biblioteca, kits, exportação DOCX/PDF | **Candidato** (02/12/2026) — absorvido pela 1.5.0 |
 | **v1.5.0** | Explorador & Visualizador PDF | Correção do modal de revisão, nova revisão pré-geração, visualizador PDF profissional, Explorador com pastas virtuais (`0013`) | **Estável** (02/12/2026) — inclui busca pelo conteúdo, miniaturas persistidas, sugestão por hábito, memória de campos, desfazer múltiplo, novo padrão visual e comparação de telas (`0014`); instalador final aguardando conferência do usuário antes do merge, da tag e da GitHub Release privada |
+| **v1.6.0-beta** | Calculadoras jurídicas | Trabalhista, financeira e previdenciária com índices do BCB embutidos, memória de cálculo, PDF timbrado/XLSX/CSV e vínculo a cliente/caso/processo (`0015`) | **Beta** (02/12/2026) — para teste por advogado parceiro; sem desvio de escopo |
 
 ---
 

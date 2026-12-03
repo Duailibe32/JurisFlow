@@ -1,4 +1,4 @@
-# USER_GUIDE.md — Manual do Usuário (`JurisFlow v1.5.0`)
+# USER_GUIDE.md — Manual do Usuário (`JurisFlow v1.6.0-beta`)
 
 > **Seu escritório. Seus processos. Tudo sob controle.**
 
@@ -28,7 +28,7 @@ O **JurisFlow** funciona **100% offline / local-first** no Windows 10/11 (x64) e
 
 ---
 
-## 3. Guia Rápido dos 24 Módulos
+## 3. Guia Rápido dos 25 Módulos
 
 ### Fluxo Documental, Triagem e PDFs
 - **Caixa de Entrada & Triagem Inteligente (`Ctrl+Shift+D`):** arraste lotes de PDFs, imagens (`.png`, `.jpg`, `.tiff`, `.webp`), `.docx` ou `.txt`. O JurisFlow preserva os originais cifrados (`AES-256-GCM`), detecta duplicatas via SHA-256, executa OCR offline em português (`tesseract.js`) em processo isolado e envia documentos ambíguos ou com múltiplos titulares obrigatoriamente para **Revisão Humana**.
@@ -48,6 +48,15 @@ O **JurisFlow** funciona **100% offline / local-first** no Windows 10/11 (x64) e
 - **Assistente Jurídico (IA Opcional):** desabilitado por padrão; permite conectar **Ollama local** ou **Gemini/OpenAI/Claude** sob consentimento explícito por envio, com recuperação RAG por página/arquivo e proteção anti-*Prompt Injection*.
 
 ---
+
+## 3.0 Novidades da versão 1.6.0-beta — Calculadoras
+
+Abra **Calculadoras** no menu *Produção & Gestão*.
+1. **Escolha a aba.** As opções são *Trabalhista* (rescisão, horas extras e correção), *Financeira* (atualização de débito, art. 523, Price/SAC) ou *Previdenciária* (tempo de contribuição, regras da EC 103, RMI e atrasados).
+2. **Preencha os dados e clique em Calcular.** O resultado mostra os totais, cada parcela da memória de cálculo, as regras aplicadas e os índices usados. **Confira sempre antes de usar.**
+3. **Salve o cálculo.** Dê um título e, se quiser, vincule-o a um cliente, caso ou processo. Depois de salvo, exporte em **PDF timbrado**, **Excel** ou **CSV**.
+4. **Consulte os salvos.** A aba *Cálculos salvos* lista tudo; ali você abre, edita ou exclui. A exclusão tem "Desfazer".
+5. **Mantenha os índices em dia.** O topo da tela mostra a versão e o último mês da tabela. **Atualizar índices** consulta o Banco Central só depois que você marca a autorização. Nenhum dado de cliente é enviado.
 
 ## 3.1 Novidades da versão 1.5.0
 

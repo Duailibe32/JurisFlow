@@ -1,5 +1,16 @@
 # CHANGELOG.md — Histórico de Alterações do JurisFlow
 
+## [1.6.0-beta] — Calculadoras jurídicas (02/12/2026)
+
+- **Novo módulo "Calculadoras"** (Produção & Gestão), com três áreas e memória de cálculo detalhada; todo resultado traz o aviso de conferência obrigatória pelo advogado.
+- **Trabalhista:** verbas rescisórias por modalidade (sem justa causa, justa causa, pedido de demissão, acordo do art. 484-A, término de contrato), aviso prévio proporcional e projeção, 13º e férias (vencidas, em dobro e proporcionais), FGTS com multa de 40%/20%; horas extras a 50%/100% e adicional noturno com hora ficta, DSR com feriados nacionais e reflexos (IRR Tema 9 a partir de 04/2023); correção ADC 58 ou TST 2024 (IPCA + taxa legal).
+- **Financeira:** atualização por IPCA, IPCA-E, INPC, IGP-M, SELIC (simples ou composta) ou TR; juros simples/compostos pro rata, multa, honorários e art. 523 do CPC; parcelamento Price e SAC.
+- **Previdenciária:** tempo de contribuição com períodos concomitantes e especiais (conversão até 13/11/2019), regras de transição e permanente da EC 103/2019, RMI pela média de 100% corrigida pelo INPC com teto do INSS, atrasados com reajustes, abono anual e correção/juros (SELIC a partir de 12/2021).
+- **Índices oficiais embutidos** (séries do BCB/SGS desde 07/1994, versão `bcb-sgs-2026-12-02`) com data da última atualização na tela; atualização pela internet só após marcar a autorização, consultando apenas `api.bcb.gov.br` e sem enviar nenhum dado.
+- **Salvar e exportar:** cálculos salvos com vínculo a cliente, caso ou processo (vínculos conferidos), lista com busca, exclusão lógica com desfazer, exportação em PDF com o papel timbrado do Studio, Excel e CSV. Migração aditiva `0015`, permissões `calculations:read`/`calculations:write` e auditoria.
+- **Correção encontrada pelo E2E:** a confirmação "Cálculo salvo" sumia logo após salvar (o painel era recriado).
+- **Testes:** `calculatorsFinancial`, `calculatorsLabor`, `calculatorsSocialSecurity` (casos conferidos à mão), `legal-calculators` (integração) e E2E `electron-calculators.spec.ts`. Zero novas dependências npm.
+
 ## [Não publicado] — Exclusão de processo, DataJud resiliente, timbrado do Word e seleção múltipla (02/12/2026)
 
 - **Excluir processo:** botão "Excluir" no detalhe do processo, com confirmação que mostra o cliente e o que continua vinculado (prazos em aberto, audiências futuras, documentos e movimentações). Exclusão lógica (lixeira): nada é apagado do banco, tudo é auditado (`process.deleted` / `process.restored`) e há "Desfazer" logo em seguida. Novos canais IPC `processes:deleteImpact`, `processes:delete` e `processes:restore` (Zod + `processes:write`).

@@ -1,5 +1,15 @@
 # TASKS.md — Plano de Implementação Detalhado e Verificável
 
+## Calculadoras jurídicas (pedido do usuário, 02/12/2026)
+
+- [x] Índices oficiais do BCB/SGS embutidos e versionados (`bcb-sgs-2026-12-02`: IPCA, IPCA-E, INPC, IGP-M, SELIC, TR, poupança, salário mínimo) e atualização pela internet só com consentimento explícito (`legal-calculators.test.ts`).
+- [x] Calculadora financeira: atualização por índice, juros, multa, honorários, art. 523 do CPC, Price e SAC (`calculatorsFinancial.test.ts`, casos conferidos à mão).
+- [x] Calculadora trabalhista: verbas rescisórias por modalidade, FGTS + multa, horas extras com DSR e reflexos, correção ADC 58 / TST 2024 (`calculatorsLabor.test.ts`).
+- [x] Calculadora previdenciária: tempo de contribuição com concomitância e especial, regras da EC 103/2019, RMI e atrasados com correção (`calculatorsSocialSecurity.test.ts`).
+- [x] Salvar com vínculo a cliente/caso/processo, lixeira com desfazer, exportação PDF timbrado/XLSX/CSV, migração `0015`, RBAC e auditoria (`legal-calculators.test.ts`).
+- [x] Tela "Calculadoras" com abas, memória de cálculo e aviso de conferência obrigatória (E2E `electron-calculators.spec.ts`).
+- [ ] Próximos: descontos de INSS/IRRF na rescisão, tábua do IBGE embutida, feriados estaduais/municipais, regras anteriores à EC 103 (direito adquirido).
+
 Cada tarefa abaixo possui escopo pequeno e critério objetivo de verificação.
 
 ## Correções pós-1.5.0 (pedido do usuário, 02/12/2026)

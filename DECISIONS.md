@@ -1,5 +1,18 @@
 # DECISIONS.md — Registro de Decisões Arquiteturais (ADRs)
 
+### ADR-027 — Calculadoras jurídicas com índices oficiais embutidos e cálculo no processo principal
+
+**Decidido em 02/12/2026.**
+
+- **Contexto:** o usuário pediu calculadoras trabalhista, financeira e previdenciária com memória de cálculo, exportação e vínculo a clientes/processos, sem envio externo silencioso.
+- **Decisão:**
+  1. O cálculo roda em módulos puros (`src/core/calculators`), sem I/O, com dinheiro em centavos inteiros; o processo principal valida a entrada com Zod, calcula e grava — o renderer só exibe.
+  2. Índices do BCB/SGS embutidos em JSON versionado no pacote; atualização exige `consent: true` no canal IPC, consulta só `api.bcb.gov.br` e grava o resultado em `economic_index_updates` (a tabela embutida continua como base). Mês sem índice conta como 0% **com aviso** na memória, nunca em silêncio.
+  3. O cálculo salvo guarda a entrada e o resultado completo (com a versão dos índices), para que reabrir não mude valores; recalcular é explícito.
+  4. Exportação em PDF reaproveita o motor do Document Studio (papel timbrado); XLSX usa o gerador já existente — sem dependências novas.
+  5. Trechos com divergência jurisprudencial (correção trabalhista) são escolha explícita do usuário (`tst_2024` × `adc58`), registrada nas regras do resultado.
+- **Consequências:** os resultados dependem da tabela de índices da versão; repositórios de terceiros avaliados não foram usados (um com licença proprietária, outro simplificado demais).
+
 ### ADR-026 — Exclusão lógica de processo, novas tentativas no DataJud e timbrado do Word por imagens posicionadas
 
 **Decidido em 02/12/2026.**
