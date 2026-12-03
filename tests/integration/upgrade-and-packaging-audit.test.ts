@@ -166,7 +166,7 @@ describe('Fase 9 — Preservação de Dados em Upgrade (Teste #27) e Auditoria I
 
   it('audita configurações de segurança Electron, ausência de primitivas XSS/eval, 24 módulos prontos e empacotamento NSIS', () => {
     // 1. 100% dos 24 módulos da navegação marcados como prontos
-    expect(NAVIGATION_MODULES).toHaveLength(24);
+    expect(NAVIGATION_MODULES).toHaveLength(25);
     expect(NAVIGATION_MODULES.every((m) => m.isReady)).toBe(true);
 
     // 2. Hardening Electron no Main Process

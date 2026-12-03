@@ -25,6 +25,7 @@ export type ModuleId =
   | 'ai_assistant'
   | 'communication'
   | 'financial'
+  | 'calculators'
   | 'reports'
   | 'automations'
   | 'vault'
@@ -206,6 +207,14 @@ export const NAVIGATION_MODULES: readonly NavigationModule[] = [
     label: 'Financeiro',
     description: 'Honorários, parcelas, custas, recibos e fluxo de caixa em centavos.',
     plannedPhase: 7,
+    isReady: true,
+  },
+  {
+    id: 'calculators',
+    group: 'production_mgmt',
+    label: 'Calculadoras',
+    description: 'Cálculos trabalhistas, financeiros e previdenciários com memória de cálculo.',
+    plannedPhase: 8,
     isReady: true,
   },
   {

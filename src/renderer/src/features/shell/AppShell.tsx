@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Calculator,
   BarChart3,
   Bell,
   Bot,
@@ -125,6 +126,9 @@ const CommunicationPage = lazy(() =>
 const FinancePage = lazy(() =>
   import('../finance/FinancePage').then((m) => ({ default: m.FinancePage })),
 );
+const CalculatorsPage = lazy(() =>
+  import('../calculators/CalculatorsPage').then((m) => ({ default: m.CalculatorsPage })),
+);
 const ReportsPage = lazy(() =>
   import('../reports/ReportsPage').then((m) => ({ default: m.ReportsPage })),
 );
@@ -158,6 +162,7 @@ const MODULE_ICONS: Record<ModuleId, React.ComponentType<{ className?: string }>
   ai_assistant: Bot,
   communication: MessageSquare,
   financial: Wallet,
+  calculators: Calculator,
   reports: BarChart3,
   automations: Workflow,
   vault: FolderLock,
@@ -842,6 +847,8 @@ export function AppShell({
                   <CommunicationPage />
                 ) : activeModule === 'financial' ? (
                   <FinancePage />
+                ) : activeModule === 'calculators' ? (
+                  <CalculatorsPage />
                 ) : activeModule === 'reports' ? (
                   <ReportsPage />
                 ) : activeModule === 'automations' ? (
