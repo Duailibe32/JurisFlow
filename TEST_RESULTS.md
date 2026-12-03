@@ -10,6 +10,7 @@
 | Build | `npm run build` | Exit code `0`. |
 | E2E Electron | `npm run test:e2e` | **8/8 aprovados** (51,5 s), incluindo o novo `electron-intimations.spec.ts`. |
 | Dependências de produção | `npm audit --omit=dev` | **0 vulnerabilities** (nenhum pacote novo). |
+| Empacotamento Windows NSIS x64 | `npm run dist:win` (03/12/2026, commit `f1beb56`) | Exit code `0` (182 s). `release/v1.6.0-beta/JurisFlow-Setup-1.6.0-beta-x64.exe` (`195.333.325` bytes), SHA-256 `C617B9CA57BD397C11B44C2BA67C3E9C31782869A8AF32C2C0088671D0CE07DC`; `JurisFlow.exe` versão `1.6.0.0`, SHA-256 `F6E28052…39653ED4`. Sem assinatura Authenticode. O passo `branding:generate` regerou `header.bmp`, `sidebar.bmp` e `hero-banner.png` com diferenças mínimas de pixels; as versões empacotadas foram commitadas. Não foi instalado em máquina limpa. |
 | Extrator com intimação real — processo do TJPI informado pelo usuário | `queryDjenByCnj` + `extractHearingFromText` | Extraiu audiência UNA em 23/11/2026, às 12:00, presencial, marcada como já passada. Na 1ª versão, a modalidade saiu "híbrida" porque o texto oferece a opção semipresencial "caso haja interesse"; a regra foi corrigida e coberta por um teste sintético. Nada do texto real foi gravado. |
 
 ### Observações honestamente registradas
