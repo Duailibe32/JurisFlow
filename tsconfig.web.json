@@ -29,6 +29,7 @@
     "src/core/validators.ts",
     "src/core/triage/documentTypes.ts",
     "src/core/deadlines/calculator.ts",
+    "src/core/deadlines/hearingExtractor.ts",
     "src/core/calculators/**/*"
   ]
 }
