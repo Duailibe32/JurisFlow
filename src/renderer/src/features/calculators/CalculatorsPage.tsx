@@ -74,7 +74,6 @@ function Workspace({ kind, onOpenSaved }: { kind: Exclude<Tab, 'saved'>; onOpenS
       {state && (
         <>
           <SavePanel
-            key={state.saved?.id ?? 'novo'}
             request={state.request}
             defaultTitle={state.saved?.title ?? state.title}
             saved={state.saved}
