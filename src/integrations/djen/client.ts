@@ -15,6 +15,11 @@ const MAX_TEXT_LENGTH = 6_000;
 
 export interface DjenCommunication {
   id: string;
+  /** Número do processo só com dígitos (20) e com máscara, como publicado. */
+  cnjDigits: string;
+  cnjMasked: string;
+  /** Advogados intimados (nome + OAB), quando a API informa. */
+  lawyers: Array<{ name: string; oab: string }>;
   publishedAt: string; // AAAA-MM-DD
   tribunal: string;
   kind: string; // Intimação, Citação, Edital...
@@ -35,6 +40,9 @@ export interface DjenQueryResult {
 
 interface RawDjenItem {
   id?: number | string;
+  numero_processo?: string;
+  numeroprocessocommascara?: string;
+  destinatarioadvogados?: Array<{ advogado?: { nome?: string; numero_oab?: string; uf_oab?: string } }>;
   data_disponibilizacao?: string;
   siglaTribunal?: string;
   tipoComunicacao?: string;
@@ -93,8 +101,19 @@ function mapItem(item: RawDjenItem): DjenCommunication | null {
   if (item.ativo === false || item.data_cancelamento) return null;
   const kind = (item.tipoComunicacao ?? '').trim() || 'Comunicação';
   const text = cleanDjenText(item.texto ?? '');
+  const cnjDigits = onlyDigits(item.numero_processo ?? item.numeroprocessocommascara ?? '');
+  const lawyers = (Array.isArray(item.destinatarioadvogados) ? item.destinatarioadvogados : [])
+    .map((d) => ({
+      name: (d.advogado?.nome ?? '').trim(),
+      oab: d.advogado?.numero_oab ? `${onlyDigits(d.advogado.numero_oab)}/${(d.advogado.uf_oab ?? '').toUpperCase()}` : '',
+    }))
+    .filter((l) => l.name || l.oab)
+    .slice(0, 30);
   return {
     id: String(item.id ?? `${date}-${kind}`),
+    cnjDigits,
+    cnjMasked: (item.numeroprocessocommascara ?? '').trim(),
+    lawyers,
     publishedAt: date,
     tribunal: (item.siglaTribunal ?? '').trim(),
     kind,
@@ -107,31 +126,59 @@ function mapItem(item: RawDjenItem): DjenCommunication | null {
   };
 }
 
-export async function queryDjenByCnj(
-  rawCnj: string,
-  opts: {
-    fetchFn?: FetchLike;
-    timeoutMs?: number;
-    maxAttempts?: number;
-    retryDelaysMs?: number[];
-    sleepFn?: (ms: number) => Promise<void>;
-    /** Páginas de 100 comunicações (padrão 3). */
-    maxPages?: number;
-  } = {},
-): Promise<DjenQueryResult> {
-  const cnjDigits = onlyDigits(rawCnj);
-  if (!validateCnjNumber(cnjDigits).validFormat) {
-    throw new AppError('VALIDATION_ERROR', 'Número CNJ inválido para consulta ao Diário de Justiça Eletrônico Nacional.');
+export interface DjenQueryOptions {
+  fetchFn?: FetchLike;
+  timeoutMs?: number;
+  maxAttempts?: number;
+  retryDelaysMs?: number[];
+  sleepFn?: (ms: number) => Promise<void>;
+  /** Páginas de 100 comunicações (padrão 3, máximo 20). */
+  maxPages?: number;
+}
+
+/** Filtros aceitos pela API Comunica (conferidos na API real em 02/12/2026). */
+export interface DjenFilters {
+  numeroProcesso?: string;
+  numeroOab?: string;
+  ufOab?: string;
+  dataDisponibilizacaoInicio?: string;
+  dataDisponibilizacaoFim?: string;
+}
+
+const UF_LIST = new Set(['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO']);
+
+/** Normaliza OAB ("12.345", "12345/PI") para só dígitos + UF válida; devolve null se inválida. */
+export function normalizeOab(number: string, uf: string): { numero: string; uf: string } | null {
+  const numero = onlyDigits(number).replace(/^0+/, '');
+  const ufNorm = uf.trim().toUpperCase();
+  if (!numero || numero.length > 7 || !UF_LIST.has(ufNorm)) return null;
+  return { numero, uf: ufNorm };
+}
+
+function buildQuery(filters: DjenFilters, page: number): string {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(filters)) {
+    if (typeof v === 'string' && v) params.set(k, v);
   }
+  params.set('pagina', String(page));
+  params.set('itensPorPagina', '100');
+  return `${DJEN_API_BASE}?${params.toString()}`;
+}
+
+/** Consulta genérica paginada. Lança AppError só quando nenhuma página pôde ser lida. */
+export async function queryDjenCommunications(
+  filters: DjenFilters,
+  opts: DjenQueryOptions = {},
+): Promise<{ communications: DjenCommunication[]; totalReported: number; truncated: boolean }> {
   const fetchFn = opts.fetchFn ?? globalThis.fetch;
   const timeoutMs = opts.timeoutMs ?? 20_000;
   const maxAttempts = Math.max(1, opts.maxAttempts ?? 3);
   const retryDelays = opts.retryDelaysMs ?? [2_000, 5_000];
   const sleep = opts.sleepFn ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  const maxPages = Math.max(1, Math.min(10, opts.maxPages ?? 3));
+  const maxPages = Math.max(1, Math.min(20, opts.maxPages ?? 3));
 
   const fetchPage = async (page: number): Promise<{ items: RawDjenItem[]; count: number }> => {
-    const url = `${DJEN_API_BASE}?numeroProcesso=${cnjDigits}&pagina=${page}&itensPorPagina=100`;
+    const url = buildQuery(filters, page);
     let lastError = '';
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       if (attempt > 1) await sleep(retryDelays[attempt - 2] ?? retryDelays[retryDelays.length - 1] ?? 3_000);
@@ -164,7 +211,8 @@ export async function queryDjenByCnj(
 
   const first = await fetchPage(1);
   const raw = [...first.items];
-  for (let page = 2; page <= maxPages && raw.length < first.count && first.items.length > 0; page += 1) {
+  let page = 2;
+  for (; page <= maxPages && raw.length < first.count && first.items.length > 0; page += 1) {
     const next = await fetchPage(page);
     if (next.items.length === 0) break;
     raw.push(...next.items);
@@ -177,5 +225,33 @@ export async function queryDjenByCnj(
     .filter((c) => (seen.has(c.id) ? false : (seen.add(c.id), true)))
     .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
 
-  return { cnjDigits, communications, totalReported: Math.max(first.count, communications.length) };
+  return { communications, totalReported: Math.max(first.count, communications.length), truncated: raw.length < first.count };
+}
+
+export async function queryDjenByCnj(rawCnj: string, opts: DjenQueryOptions = {}): Promise<DjenQueryResult> {
+  const cnjDigits = onlyDigits(rawCnj);
+  if (!validateCnjNumber(cnjDigits).validFormat) {
+    throw new AppError('VALIDATION_ERROR', 'Número CNJ inválido para consulta ao Diário de Justiça Eletrônico Nacional.');
+  }
+  const r = await queryDjenCommunications({ numeroProcesso: cnjDigits }, opts);
+  return { cnjDigits, communications: r.communications, totalReported: r.totalReported };
+}
+
+/**
+ * Converte a comunicação em movimentação do processo. Título e data são a chave de deduplicação:
+ * a mesma intimação chega pela consulta do processo e pela consulta da OAB sem duplicar.
+ */
+export function djenCommunicationToMovement(c: DjenCommunication): {
+  movementDate: string;
+  title: string;
+  description: string;
+  requiresDeadline: boolean;
+} {
+  const header = [c.documentType && c.documentType !== c.kind ? c.documentType : '', c.organ].filter(Boolean).join(' · ');
+  return {
+    movementDate: c.publishedAt,
+    title: `${c.kind} publicada no DJEN${header ? ` — ${header}` : ''}`,
+    description: `${c.text}${c.link ? `\n\nDocumento no tribunal: ${c.link}` : ''}`,
+    requiresDeadline: c.requiresDeadline,
+  };
 }

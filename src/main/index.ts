@@ -53,6 +53,7 @@ import { AiAssistantService } from '@modules/aiAssistantService';
 import { AiRuntimeService } from '@services/aiRuntimeService';
 import { DatajudService } from '@modules/datajudService';
 import { CalculatorsService } from '@modules/calculatorsService';
+import { CnjMonitorService } from '@modules/cnjMonitorService';
 import { IntimationReaderService } from '@modules/intimationReaderService';
 import { TrayManager } from './trayManager';
 import { registerAllIpcHandlers } from './ipc/handlers';
@@ -149,6 +150,7 @@ function createServices() {
   const aiRuntimeService = new AiRuntimeService();
   const datajudService = new DatajudService(processesService, auditService);
   const calculatorsService = new CalculatorsService(auditService);
+  const cnjMonitorService = new CnjMonitorService(auditService, datajudService);
   const intimationReaderService = new IntimationReaderService(auditService);
   const clientReportService = new ClientReportService(
     processesService,
@@ -162,6 +164,7 @@ function createServices() {
   const updateCheckService = new UpdateCheckService();
 
   let reminderTicker: NodeJS.Timeout | null = null;
+  let cnjMonitorRunning = false;
   const trayManager = new TrayManager({
     getWindow: () => mainWindow,
     onOpenModule: (moduleId) => {
@@ -203,7 +206,9 @@ function createServices() {
   }) => {
     const targetModule = notif.title.includes('Backup')
       ? 'backup'
-      : notif.title.includes('Audiência')
+      : notif.title.includes('Intima')
+        ? 'inbox'
+        : notif.title.includes('Audiência')
         ? 'hearings'
         : 'deadlines';
     const requested = trayManager.showNativeToast({
@@ -258,6 +263,46 @@ function createServices() {
       }
     }
 
+    // Checagem diária do CNJ (intimações pela OAB + andamentos dos processos ativos), só com opt-in.
+    if (!cnjMonitorRunning && hasPermission(user.roleCode, 'processes:write')) {
+      let due: boolean;
+      try {
+        due = cnjMonitorService.isDailyDue(conn.sqlite);
+      } catch {
+        due = false;
+      }
+      if (due) {
+        cnjMonitorRunning = true;
+        const monitorDek = sessionManager.getDekCopy();
+        void cnjMonitorService
+          .runCheck(conn.sqlite, user.id, monitorDek, { mode: 'daily' })
+          .then((r) => {
+            diagnosticLogger.info('cnj_monitor.daily', {
+              newCount: r.newCount,
+              processesSynced: r.processesSynced,
+              processesFailed: r.processesFailed,
+            });
+            if (r.newCount > 0) {
+              dispatchNativeToast({
+                title: 'Intimações novas no Diário de Justiça Eletrônico',
+                body: `${r.newCount} intimação(ões) nova(s). Abra a Caixa de entrada para conferir.`,
+                severity: 'warning',
+              });
+            }
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.send(IPC_CHANNELS.CNJ_MONITOR_EVENT_DONE, r);
+            }
+          })
+          .catch((err: unknown) => {
+            diagnosticLogger.warn('cnj_monitor.daily_failed', { message: err instanceof Error ? err.message : 'erro' });
+          })
+          .finally(() => {
+            monitorDek?.fill(0);
+            cnjMonitorRunning = false;
+          });
+      }
+    }
+
     trayManager.updateBriefing(notificationService.getDailyBriefing(conn.sqlite, user.id));
   };
 
@@ -293,6 +338,7 @@ function createServices() {
     aiRuntimeService,
     datajudService,
     calculatorsService,
+    cnjMonitorService,
     intimationReaderService,
     clientReportService,
     brLookupService,
@@ -606,6 +652,7 @@ if (!gotSingleInstanceLock) {
       aiRuntimeService,
       datajudService,
       calculatorsService,
+      cnjMonitorService,
       intimationReaderService,
       clientReportService,
       brLookupService,
@@ -658,6 +705,7 @@ if (!gotSingleInstanceLock) {
         aiRuntimeService,
         datajudService,
         calculatorsService,
+        cnjMonitorService,
         intimationReaderService,
         clientReportService,
         brLookupService,

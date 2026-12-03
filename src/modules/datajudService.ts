@@ -15,7 +15,7 @@ import {
   queryDatajudByCnj,
   resolveDatajudEndpointFromCnj,
 } from '@integrations/datajud/client';
-import { queryDjenByCnj } from '@integrations/djen/client';
+import { djenCommunicationToMovement, queryDjenByCnj } from '@integrations/djen/client';
 import type { AuditService } from '@services/auditService';
 import type { ProcessesService } from '@modules/processesService';
 
@@ -247,14 +247,7 @@ export class DatajudService {
       for (const mov of datajud.movements) incoming.push({ ...mov, source: 'datajud' });
     }
     for (const c of djen?.communications ?? []) {
-      const header = [c.documentType && c.documentType !== c.kind ? c.documentType : '', c.organ].filter(Boolean).join(' · ');
-      incoming.push({
-        movementDate: c.publishedAt,
-        title: `${c.kind} publicada no DJEN${header ? ` — ${header}` : ''}`,
-        description: `${c.text}${c.link ? `\n\nDocumento no tribunal: ${c.link}` : ''}`,
-        requiresDeadline: c.requiresDeadline,
-        source: 'djen',
-      });
+      incoming.push({ ...djenCommunicationToMovement(c), source: 'djen' });
     }
     const firstDjen = djen?.communications[0] ?? null;
     const found = Boolean(datajud?.found) || incoming.length > 0;

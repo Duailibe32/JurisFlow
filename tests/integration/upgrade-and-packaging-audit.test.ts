@@ -110,7 +110,7 @@ describe('Fase 9 — Preservação de Dados em Upgrade (Teste #27) e Auditoria I
     conn = openEncryptedDatabase(dbPath, dek);
     try {
       const upgradeRun = runDatabaseMigrations(conn.sqlite, dbPath, PHASE1_MIGRATIONS);
-      expect(upgradeRun.appliedVersions).toEqual(['0006', '0007', '0008', '0009', '0010', '0011', '0012', '0013', '0014', '0015']);
+      expect(upgradeRun.appliedVersions).toEqual(['0006', '0007', '0008', '0009', '0010', '0011', '0012', '0013', '0014', '0015', '0016']);
       expect(upgradeRun.preMigrationBackupPath).toBeTruthy();
       expect(fs.existsSync(upgradeRun.preMigrationBackupPath!)).toBe(true);
 

@@ -80,6 +80,14 @@ import type { CasesService } from '@modules/casesService';
 import type { ProcessesService } from '@modules/processesService';
 import { DatajudService } from '@modules/datajudService';
 import { CalculatorsService } from '@modules/calculatorsService';
+import { CnjMonitorService } from '@modules/cnjMonitorService';
+import {
+  cnjMonitorConfigUpdateSchema,
+  djenLinkSchema,
+  djenListSchema,
+  djenMarkActionSchema,
+  djenStatusSchema,
+} from '@shared/schemas/cnjMonitor';
 import {
   calculationExportSchema,
   calculationListSchema,
@@ -253,6 +261,7 @@ export interface MainIpcServices {
   aiRuntimeService?: AiRuntimeService;
   datajudService?: DatajudService;
   calculatorsService?: CalculatorsService;
+  cnjMonitorService?: CnjMonitorService;
   intimationReaderService?: IntimationReaderService;
   clientReportService?: ClientReportService;
   brLookupService?: BrLookupService;
@@ -289,6 +298,16 @@ export function createHandlersRegistry(services: MainIpcServices) {
       throw new AppError('UNAUTHORIZED', 'Banco de dados bloqueado.');
     }
     return conn;
+  }
+
+  let fallbackCnjMonitor: CnjMonitorService | null = null;
+  function cnjMonitor(): CnjMonitorService {
+    if (services.cnjMonitorService) return services.cnjMonitorService;
+    fallbackCnjMonitor ??= new CnjMonitorService(
+      services.auditService,
+      services.datajudService ?? new DatajudService(services.processesService, services.auditService),
+    );
+    return fallbackCnjMonitor;
   }
 
   let fallbackCalculators: CalculatorsService | null = null;
@@ -2733,6 +2752,66 @@ export function createHandlersRegistry(services: MainIpcServices) {
           dek?.fill(0);
         }
       },
+    }),
+    // === Monitoramento do CNJ: intimações pela OAB (DJEN) e checagem diária ===
+    [IPC_CHANNELS.CNJ_MONITOR_CONFIG_GET]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'processes:read',
+      schema: emptySchema,
+      handler: ({ conn }) => cnjMonitor().getConfig(requireConn(conn).sqlite),
+    }),
+    [IPC_CHANNELS.CNJ_MONITOR_CONFIG_SAVE]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'processes:write',
+      schema: cnjMonitorConfigUpdateSchema,
+      handler: ({ conn, userId, input }) =>
+        cnjMonitor().updateConfig(requireConn(conn).sqlite, requireUserId(userId), input),
+    }),
+    [IPC_CHANNELS.CNJ_MONITOR_RUN]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'processes:write',
+      schema: emptySchema,
+      handler: async ({ conn, session, userId }) => {
+        const dek = session.getDekCopy();
+        try {
+          return await cnjMonitor().runCheck(requireConn(conn).sqlite, requireUserId(userId), dek, { mode: 'manual' });
+        } finally {
+          dek?.fill(0);
+        }
+      },
+    }),
+    [IPC_CHANNELS.DJEN_LIST]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'processes:read',
+      schema: djenListSchema,
+      handler: ({ conn, input }) => cnjMonitor().list(requireConn(conn).sqlite, input),
+    }),
+    [IPC_CHANNELS.DJEN_COUNT_NEW]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'processes:read',
+      schema: emptySchema,
+      handler: ({ conn }) => cnjMonitor().countNew(requireConn(conn).sqlite),
+    }),
+    [IPC_CHANNELS.DJEN_LINK]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'processes:write',
+      schema: djenLinkSchema,
+      handler: ({ conn, userId, input }) =>
+        cnjMonitor().link(requireConn(conn).sqlite, requireUserId(userId), input.id, input.processId),
+    }),
+    [IPC_CHANNELS.DJEN_SET_STATUS]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'processes:write',
+      schema: djenStatusSchema,
+      handler: ({ conn, userId, input }) =>
+        cnjMonitor().setStatus(requireConn(conn).sqlite, requireUserId(userId), input.id, input.status),
+    }),
+    [IPC_CHANNELS.DJEN_MARK_ACTION]: defineSecureHandler({
+      requireAuth: true,
+      permission: 'processes:write',
+      schema: djenMarkActionSchema,
+      handler: ({ conn, userId, input }) =>
+        cnjMonitor().markAction(requireConn(conn).sqlite, requireUserId(userId), input),
     }),
     // === Calculadoras jurídicas ===
     [IPC_CHANNELS.CALCULATIONS_COMPUTE]: defineSecureHandler({

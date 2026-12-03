@@ -1374,7 +1374,7 @@ describe('Estúdio de Documentos e Identidade Visual (1.4.0-rc.1)', () => {
       DROP TABLE IF EXISTS explorer_document_favorites;
       DROP TABLE IF EXISTS explorer_folder_items;
       DROP TABLE IF EXISTS explorer_folders;
-      DELETE FROM _jurisflow_migrations WHERE version IN ('0012', '0013', '0014', '0015');
+      DELETE FROM _jurisflow_migrations WHERE version IN ('0012', '0013', '0014', '0015', '0016');
     `);
     const vCountBefore = holder.conn!.sqlite
       .prepare('SELECT COUNT(*) as cnt FROM _jurisflow_migrations')

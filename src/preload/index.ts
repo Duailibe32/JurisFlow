@@ -1,4 +1,10 @@
 import type {
+  CnjMonitorConfigDto,
+  CnjMonitorConfigUpdateInput,
+  CnjMonitorRunResultDto,
+  DjenCommunicationDto,
+} from '@shared/schemas/cnjMonitor';
+import type {
   ExplorerFolderDto,
   ExplorerFolderSuggestionDto,
   ExplorerContentHitDto,
@@ -344,6 +350,31 @@ const api = {
       ipcRenderer.invoke(IPC_CHANNELS.DATAJUD_CONFIG_SAVE, input),
     syncProcess: (input: DatajudSyncProcessInput): Promise<IpcResponse<DatajudSyncResultDto>> =>
       ipcRenderer.invoke(IPC_CHANNELS.DATAJUD_SYNC_PROCESS, input),
+  },
+  cnjMonitor: {
+    getConfig: (): Promise<IpcResponse<CnjMonitorConfigDto>> => ipcRenderer.invoke(IPC_CHANNELS.CNJ_MONITOR_CONFIG_GET),
+    saveConfig: (input: CnjMonitorConfigUpdateInput): Promise<IpcResponse<CnjMonitorConfigDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CNJ_MONITOR_CONFIG_SAVE, input),
+    runNow: (): Promise<IpcResponse<CnjMonitorRunResultDto>> => ipcRenderer.invoke(IPC_CHANNELS.CNJ_MONITOR_RUN),
+    onDailyResult: (cb: (result: CnjMonitorRunResultDto) => void): (() => void) => {
+      const listener = (_evt: Electron.IpcRendererEvent, result: CnjMonitorRunResultDto) => cb(result);
+      ipcRenderer.on(IPC_CHANNELS.CNJ_MONITOR_EVENT_DONE, listener);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.CNJ_MONITOR_EVENT_DONE, listener);
+    },
+  },
+  djen: {
+    list: (filters?: {
+      status?: 'open' | 'new' | 'read' | 'dismissed' | 'all';
+      search?: string;
+      limit?: number;
+    }): Promise<IpcResponse<DjenCommunicationDto[]>> => ipcRenderer.invoke(IPC_CHANNELS.DJEN_LIST, filters ?? {}),
+    countNew: (): Promise<IpcResponse<number>> => ipcRenderer.invoke(IPC_CHANNELS.DJEN_COUNT_NEW),
+    link: (id: string, processId: string | null): Promise<IpcResponse<DjenCommunicationDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DJEN_LINK, { id, processId }),
+    setStatus: (id: string, status: 'new' | 'read' | 'dismissed'): Promise<IpcResponse<DjenCommunicationDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DJEN_SET_STATUS, { id, status }),
+    markAction: (input: { id: string; deadlineId?: string; hearingId?: string }): Promise<IpcResponse<DjenCommunicationDto>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DJEN_MARK_ACTION, input),
   },
   calculations: {
     compute: (input: CalculationRequestInput): Promise<IpcResponse<CalculationResult>> =>

@@ -1228,6 +1228,49 @@ export const PHASE1_MIGRATIONS: readonly MigrationDefinition[] = [
       );
     `,
   },
+  {
+    version: '0016',
+    name: 'v17_cnj_monitoring',
+    sql: `
+      -- Intimações recebidas do Diário de Justiça Eletrônico Nacional (DJEN) pela OAB do escritório.
+      -- external_id é o id da comunicação no CNJ (deduplicação). Vínculo ao processo é opcional.
+      CREATE TABLE IF NOT EXISTS djen_communications (
+        id TEXT PRIMARY KEY NOT NULL,
+        external_id TEXT NOT NULL UNIQUE,
+        cnj_digits TEXT NOT NULL DEFAULT '',
+        cnj_masked TEXT NOT NULL DEFAULT '',
+        tribunal TEXT NOT NULL DEFAULT '',
+        kind TEXT NOT NULL DEFAULT '',
+        organ TEXT NOT NULL DEFAULT '',
+        legal_class TEXT NOT NULL DEFAULT '',
+        document_type TEXT NOT NULL DEFAULT '',
+        published_at TEXT NOT NULL,
+        body TEXT NOT NULL DEFAULT '',
+        link TEXT,
+        matched_oab TEXT NOT NULL DEFAULT '',
+        requires_deadline INTEGER NOT NULL DEFAULT 0,
+        hearing_json TEXT,
+        process_id TEXT REFERENCES processes(id),
+        status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'read', 'dismissed')),
+        deadline_id TEXT,
+        hearing_id TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_djen_comm_status ON djen_communications(status, published_at);
+      CREATE INDEX IF NOT EXISTS idx_djen_comm_cnj ON djen_communications(cnj_digits);
+      CREATE INDEX IF NOT EXISTS idx_djen_comm_process ON djen_communications(process_id);
+
+      -- Estado da checagem automática por processo (DataJud + DJEN), para revezar e repetir depois de falhas.
+      CREATE TABLE IF NOT EXISTS process_sync_state (
+        process_id TEXT PRIMARY KEY NOT NULL REFERENCES processes(id),
+        last_attempt_at TEXT,
+        last_success_at TEXT,
+        last_error TEXT NOT NULL DEFAULT '',
+        consecutive_failures INTEGER NOT NULL DEFAULT 0
+      );
+    `,
+  },
 ];
 
 export interface MigrationRunResult {
