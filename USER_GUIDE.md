@@ -65,6 +65,17 @@ Abra **Calculadoras** no menu *Produção & Gestão*.
 - O app consulta ao mesmo tempo o **DataJud** (andamentos) e o **Diário de Justiça Eletrônico Nacional** (intimações publicadas). Se o DataJud estiver fora do ar ou ainda não tiver o processo, as intimações chegam mesmo assim, com o selo **DJEN** e a sugestão de prazo.
 - Em cada intimação, use **Ler texto completo** e **Abrir documento no tribunal**. Este segundo link abre no navegador.
 
+### Intimações pela OAB (Caixa de entrada → Intimações)
+1. Abra **Caixa de entrada** e depois a aba **Intimações (DJEN)**.
+2. Confira a OAB sugerida (vem do seu cadastro) ou adicione outras com número e UF.
+3. Marque a autorização e clique em **Ligar monitoramento**. São enviados ao CNJ só a OAB e os números CNJ.
+4. A partir daí, o app faz uma checagem por dia enquanto estiver aberto e desbloqueado. Use **Verificar agora** quando quiser consultar na hora.
+5. Em cada intimação:
+   - **Criar prazo** calcula o vencimento, e o prazo fica pendente da sua confirmação.
+   - **Criar audiência** aparece quando o texto designa uma audiência. Confira data, hora e modalidade antes de salvar.
+   - **Arquivar** tira a intimação da lista.
+6. Se a intimação for de um processo cadastrado, ela é ligada a ele sozinha e aparece nas movimentações. Nas movimentações do processo também aparece **Criar audiência** quando houver audiência designada.
+
 ### Visualizador de PDF
 - **Sumário:** se o PDF tiver marcadores, como os autos do PJe, a aba *Sumário* lista as peças; clique para ir direto à página.
 - **Zoom:** **Ctrl + roda do mouse** amplia ou reduz, e o modo de zoom escolhido vale para os próximos documentos.

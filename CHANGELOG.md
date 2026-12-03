@@ -2,6 +2,28 @@
 
 ## [1.6.0-beta] — Calculadoras jurídicas, Diário de Justiça Eletrônico e visualizador de PDF (02/12/2026)
 
+- **Monitoramento de intimações pela OAB.** Uma nova aba "Intimações (DJEN)" na Caixa de entrada consulta o Diário de Justiça Eletrônico Nacional pelo número e UF da OAB. Ela traz o que foi publicado em nome do advogado, inclusive de processos ainda não cadastrados.
+  - **Só liga com autorização.** É preciso marcar a autorização explícita. Vão ao CNJ apenas a OAB e os números CNJ, e o ato de ligar ou desligar fica na auditoria.
+  - **Ligação automática ao processo.** A intimação de um processo já cadastrado é ligada a ele pelo número CNJ e vira movimentação com selo "DJEN". A ligação manual recusa um número divergente.
+  - **Ações em cada intimação.** "Criar prazo" calcula o vencimento antes de criar, e o prazo fica pendente de confirmação do advogado. Também há "Criar audiência", "Arquivar" e o contador de novas na aba.
+- **Checagem automática diária.** Com o app aberto e o cofre desbloqueado, o JurisFlow faz uma checagem por dia:
+  - consulta as intimações pela OAB, retomando 3 dias antes da última checagem (na primeira vez, os últimos 30 dias);
+  - atualiza no DataJud até 10 processos ativos por dia, começando pelos que estão há mais tempo sem atualização;
+  - em caso de falha, tenta de novo após 30 minutos.
+  
+  As intimações novas geram uma notificação do Windows que abre a Caixa de entrada.
+- **Audiência sugerida a partir da intimação.** O app reconhece no texto a audiência designada, com data e hora (inclusive "12:00H", "9h30", "14 horas" e data por extenso), o tipo (UNA, conciliação, instrução, perícia, inicial), a modalidade e o link da sala.
+  - A sugestão aparece na intimação e nas movimentações do processo, no botão "Criar audiência".
+  - Nada é criado sem a confirmação do advogado. Audiências já passadas e menções a cancelamento são sinalizadas.
+- **Migração aditiva `0016`**, com as tabelas `djen_communications` e `process_sync_state`.
+- **Correção:** o componente `Badge` não repassava `data-testid`, o que foi descoberto pelo novo E2E.
+- **Testes:**
+  - `hearingExtractor.test.ts` (7 testes);
+  - a integração `cnj-monitor.test.ts`;
+  - o E2E `electron-intimations.spec.ts`, que confere a autorização e a criação de audiência sem acessar a internet.
+  
+  Zero novas dependências npm.
+
 - **Andamentos com duas fontes oficiais do CNJ.** "Atualizar Andamentos (CNJ)" consulta o DataJud e a API pública Comunica, do Diário de Justiça Eletrônico Nacional (DJEN), em paralelo e sob o mesmo consentimento. As duas recebem apenas o número CNJ.
   - **Uma fonte basta.** Se o DataJud estiver sobrecarregado (HTTP 429) ou ainda não tiver o processo, o app usa as intimações publicadas no DJEN. O erro só aparece quando as duas falham, e a mensagem explica o motivo de cada uma.
   - **Intimações viram movimentações.** Cada intimação ou citação entra com selo "DJEN" e sugestão de prazo. O texto longo fica recolhido, e há o botão "Abrir documento no tribunal", que só aceita links https de domínios `.jus.br`.

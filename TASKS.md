@@ -11,6 +11,9 @@
 - [x] Diário de Justiça Eletrônico Nacional (Comunica) como segunda fonte do CNJ, em paralelo ao DataJud (`djen-fallback.test.ts`, `datajud-sync.test.ts`; processo real do TJPI informado pelo usuário conferido na API: 1 intimação encontrada enquanto o DataJud respondia 429/sem registro).
 - [x] Visualizador de PDF: sumário por marcadores, abertura rápida de autos grandes, Ctrl + roda, preferência de zoom, miniaturas giradas e rotação de imagens (`pdfOutline.test.ts`, E2E do Explorador).
 - [x] Versão `1.6.0-beta` para teste por advogado parceiro.
+- [x] Monitoramento de intimações pela OAB no DJEN, com consentimento, auditoria, ligação automática ao processo e ações de prazo, audiência e arquivo (`cnj-monitor.test.ts`, E2E `electron-intimations.spec.ts`).
+- [x] Checagem automática diária: OAB mais até 10 processos ativos no DataJud por dia, notificação do Windows e migração `0016`.
+- [x] Audiência sugerida a partir da intimação, com data, hora, tipo, modalidade e link (`hearingExtractor.test.ts`). Conferida com a intimação real do TJPI: audiência UNA presencial.
 - [ ] Próximos: descontos de INSS/IRRF na rescisão, tábua do IBGE embutida, feriados estaduais/municipais, regras anteriores à EC 103 (direito adquirido).
 
 Cada tarefa abaixo possui escopo pequeno e critério objetivo de verificação.

@@ -1,5 +1,24 @@
 # DECISIONS.md — Registro de Decisões Arquiteturais (ADRs)
 
+### ADR-029 — Monitoramento de intimações pela OAB e checagem diária no processo principal
+
+**Decidido em 02/12/2026.**
+
+- **Contexto:** o usuário pediu três coisas:
+  - receber as intimações pela OAB, inclusive de processos ainda não cadastrados;
+  - uma checagem automática diária;
+  - sugestão de audiência a partir da intimação.
+  
+  A API Comunica (DJEN) aceita filtro por `numeroOab` e `ufOab`, sem chave; isso foi conferido na API real. O MNI do PJe também foi avaliado, mas exige credenciais institucionais por tribunal, e por isso ficou fora do escopo.
+- **Decisão:**
+  1. **Configuração.** O monitoramento fica em `app_settings` (`cnj_monitor`): OABs, data da última checagem e estado ligado/desligado. Ligar exige o consentimento explícito validado no schema Zod, e cada mudança vai para a auditoria.
+  2. **Onde a checagem roda.** Ela fica no processo principal, dentro do ciclo de notificações que já existe (a cada 60 s com a sessão desbloqueada) e só para quem tem `processes:write`. É uma checagem por dia local, com nova tentativa após 30 min em caso de falha. Não foi criado um serviço do Windows nem tarefa agendada, porque o cofre precisa estar desbloqueado para gravar.
+  3. **Consulta por OAB.** A janela é incremental: desde a última checagem menos 3 dias de sobreposição, ou os últimos 30 dias na primeira vez. São no máximo 20 páginas por OAB.
+  4. **Armazenamento.** As comunicações ficam em `djen_communications`, sem duplicar por `external_id`, com status novo, lida ou arquivada. A ligação ao processo é automática pelo número CNJ e gera movimentação `source = 'djen'` com a deduplicação existente.
+  5. **DataJud.** A checagem diária atualiza até 10 processos ativos por execução, os mais antigos primeiro (`process_sync_state`), para respeitar o limite de requisições do DataJud.
+  6. **Audiência e prazo exigem confirmação.** A audiência é extraída por heurística pura (`hearingExtractor`) e aparece só como sugestão editável. Comparecimento presencial expresso prevalece sobre uma alternativa oferecida "caso haja interesse". O prazo usa o cálculo existente e fica pendente de confirmação.
+- **Consequências:** o advogado passa a ver as intimações sem cadastrar o processo antes e sem abrir o app do tribunal. A checagem só acontece com o app aberto e desbloqueado, e isso está documentado. A heurística de audiência é conferida pelo advogado antes de virar compromisso.
+
 ### ADR-028 — Diário de Justiça Eletrônico Nacional como segunda fonte oficial de andamentos
 
 **Decidido em 02/12/2026.**

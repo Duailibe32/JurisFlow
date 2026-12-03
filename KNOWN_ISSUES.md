@@ -1,5 +1,13 @@
 # KNOWN_ISSUES.md — Riscos, Limitações Conhecidas e Mitigações
 
+## Monitoramento de intimações (1.6.0-beta)
+
+- **A checagem diária só roda com o app aberto e o cofre desbloqueado**, porque ela precisa gravar no banco cifrado. Se o computador ficar desligado, a checagem seguinte recupera os dias perdidos, com 3 dias de sobreposição.
+- **Primeira checagem limitada a 30 dias.** Intimações mais antigas que isso precisam ser vistas no tribunal.
+- **DataJud limitado a 10 processos por dia** na checagem automática, por causa dos HTTP 429 observados. Escritórios com muitos processos levam alguns dias para completar a volta.
+- **A audiência é extraída por heurística.** Textos com mais de uma data ou redação incomum podem gerar uma sugestão errada ou nenhuma. Por isso a sugestão é sempre editável e só vira compromisso com a confirmação do advogado.
+- **Peticionamento pelo MNI do PJe não foi feito.** Ele exige credenciais institucionais por tribunal.
+
 ## Diário de Justiça Eletrônico e visualizador (1.6.0-beta)
 
 - **O DJEN traz só as comunicações publicadas** (intimações, citações e editais), não todos os andamentos. A lista completa continua vindo do DataJud quando ele está disponível.

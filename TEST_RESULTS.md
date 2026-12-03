@@ -1,6 +1,22 @@
 # TEST_RESULTS.md — Registro Factual de Verificações e Testes
 
-## Versão `1.6.0-beta` — Calculadoras, DJEN e visualizador de PDF (`main`, 02/12/2026)
+## Monitoramento de intimações, checagem diária e audiência sugerida (`main`, 1.6.0-beta, 02/12/2026)
+
+| Verificação | Comando / Alvo | Resultado observado |
+| :--- | :--- | :--- |
+| TypeScript | `npm run typecheck` | Exit code `0`. |
+| ESLint | `npm run lint` | Exit code `0`, depois de remover um import não usado no teste novo. |
+| Unitários + Integração | `npm test` | **53/53 arquivos**, **159/159 testes** aprovados. Depois disso, um teste foi acrescentado ao extrator: `hearingExtractor.test.ts` **7/7**. |
+| Build | `npm run build` | Exit code `0`. |
+| E2E Electron | `npm run test:e2e` | **8/8 aprovados** (51,5 s), incluindo o novo `electron-intimations.spec.ts`. |
+| Dependências de produção | `npm audit --omit=dev` | **0 vulnerabilities** (nenhum pacote novo). |
+| Extrator com intimação real — processo do TJPI informado pelo usuário | `queryDjenByCnj` + `extractHearingFromText` | Extraiu audiência UNA em 23/11/2026, às 12:00, presencial, marcada como já passada. Na 1ª versão, a modalidade saiu "híbrida" porque o texto oferece a opção semipresencial "caso haja interesse"; a regra foi corrigida e coberta por um teste sintético. Nada do texto real foi gravado. |
+
+### Observações honestamente registradas
+- Na primeira execução, o E2E falhou porque o `Badge` descartava o `data-testid`. O componente foi corrigido.
+- A consulta por OAB foi testada com `fetch` simulado, porque a OAB real do usuário não foi informada. O E2E não liga o monitoramento, para não acessar a internet.
+- A checagem diária automática foi testada no serviço, com relógio controlado. A espera real de 24 h no app aberto não foi observada.
+
 
 Execução sequencial sobre o código final (após calculadoras, DJEN e visualizador):
 
