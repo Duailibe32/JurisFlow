@@ -55,6 +55,42 @@ function inferRegimeFromCnj(cnjNumber: string): CountingRegime {
   return 'cpc_dias_uteis';
 }
 
+const JUDICIARY_LINK = /(https:\/\/[a-z0-9.-]+\.jus\.br\/\S+)/i;
+
+/** Descrição da movimentação: textos longos (intimações do DJEN) ficam recolhidos e o link do tribunal vira botão. */
+function MovementDescription({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const link = JUDICIARY_LINK.exec(text)?.[1] ?? null;
+  const body = link ? text.replace(/\n*Documento no tribunal: \S+\s*$/, '').trim() : text;
+  const long = body.length > 280;
+  return (
+    <div className="mt-0.5 space-y-1">
+      <p className="whitespace-pre-line text-[11px] text-[var(--text-secondary)]">
+        {long && !expanded ? `${body.slice(0, 280).trimEnd()}…` : body}
+      </p>
+      {(long || link) && (
+        <div className="flex flex-wrap gap-3 text-[11px]">
+          {long && (
+            <button type="button" className="cursor-pointer text-[var(--accent)] hover:underline" onClick={() => setExpanded(!expanded)}>
+              {expanded ? 'Mostrar menos' : 'Ler texto completo'}
+            </button>
+          )}
+          {link && (
+            <button
+              type="button"
+              className="cursor-pointer text-[var(--accent)] hover:underline"
+              onClick={() => void window.jurisflow.system.openExternalUrl(link)}
+              title={link}
+            >
+              Abrir documento no tribunal
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ProcessesPage({
   kind,
   onNavigate,
@@ -338,7 +374,11 @@ export function ProcessesPage({
           clientId: selectedProcess.clientId,
           initialEventDate: dlInitialDate,
           infoSource:
-            deadlineModalMovement.source === 'datajud' ? 'DataJud CNJ' : 'Movimentação Manual',
+            deadlineModalMovement.source === 'datajud'
+              ? 'DataJud CNJ'
+              : deadlineModalMovement.source === 'djen'
+                ? 'Diário de Justiça Eletrônico Nacional (DJEN)'
+                : 'Movimentação Manual',
           countingRegime: dlRegime,
           amount: Math.max(1, dlAmount),
           unit: dlRegime === 'horas' ? 'hours' : 'days',
@@ -752,7 +792,7 @@ export function ProcessesPage({
                           <RefreshCw
                             className={`h-3.5 w-3.5 ${syncingDatajud ? 'animate-spin' : ''}`}
                           />
-                          {syncingDatajud ? 'Consultando CNJ...' : 'Atualizar Andamentos (DataJud)'}
+                          {syncingDatajud ? 'Consultando CNJ...' : 'Atualizar Andamentos (CNJ)'}
                         </Button>
                       </>
                     )}
@@ -899,6 +939,9 @@ export function ProcessesPage({
                             {m.source === 'datajud' && (
                               <Badge variant="accent">DataJud CNJ</Badge>
                             )}
+                            {m.source === 'djen' && (
+                              <Badge variant="accent">DJEN</Badge>
+                            )}
                             {m.requiresDeadline && (
                               <Badge variant="warning">
                                 <AlertTriangle className="h-3 w-3 inline mr-1" />
@@ -920,11 +963,7 @@ export function ProcessesPage({
                             </span>
                           </div>
                         </div>
-                        {m.description && (
-                          <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
-                            {m.description}
-                          </p>
-                        )}
+                        {m.description && <MovementDescription text={m.description} />}
                       </div>
                     ))}
                   </div>
@@ -943,7 +982,7 @@ export function ProcessesPage({
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-5 w-5 text-[#168B76]" />
                 <h3 className="text-sm font-semibold">
-                  Autorizar Consulta Oficial ao DataJud (CNJ)
+                  Autorizar Consulta Oficial ao CNJ (DataJud e DJEN)
                 </h3>
               </div>
               <button
@@ -961,7 +1000,9 @@ export function ProcessesPage({
                 <code className="font-mono text-[var(--text-primary)]">
                   {selectedProcess.cnjNumber}
                 </code>{' '}
-                para a API Pública oficial do Conselho Nacional de Justiça.
+                para duas fontes públicas oficiais do Conselho Nacional de Justiça: o DataJud
+                (andamentos) e o Diário de Justiça Eletrônico Nacional (intimações publicadas). Se uma
+                estiver fora do ar, o JurisFlow usa a outra.
               </p>
               <p>
                 Nenhum nome de cliente, CPF/CNPJ, documento ou sigilo sai do computador. Processos em

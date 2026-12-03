@@ -13,6 +13,39 @@ import { AuditService } from '@services/auditService';
 
 const tempDirs: string[] = [];
 
+/** Comunicação 100% sintética no formato da API Comunica (DJEN). */
+function syntheticDjenPayload(): unknown {
+  return {
+    status: 'success',
+    count: 2,
+    items: [
+      {
+        id: 900001,
+        data_disponibilizacao: '2026-11-30',
+        siglaTribunal: 'TJSP',
+        tipoComunicacao: 'Intimação',
+        nomeOrgao: '2ª Vara Cível Central',
+        nomeClasse: 'PROCEDIMENTO COMUM CÍVEL',
+        tipoDocumento: 'Despacho',
+        texto: '<p>PROCESSO SINTÉTICO</p><b>Intimo a parte autora</b> para manifestação no prazo de 15 dias &amp; demais termos.',
+        link: 'https://pje.tribunal-sintetico.jus.br/doc?x=1',
+        ativo: true,
+        data_cancelamento: null,
+      },
+      {
+        id: 900002,
+        data_disponibilizacao: '2026-11-01',
+        siglaTribunal: 'TJSP',
+        tipoComunicacao: 'Intimação',
+        nomeOrgao: '2ª Vara Cível Central',
+        texto: 'Comunicação cancelada (não deve entrar).',
+        ativo: false,
+        data_cancelamento: '2026-11-02',
+      },
+    ],
+  };
+}
+
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
@@ -124,7 +157,12 @@ describe('Integração DataJud CNJ: Opt-in, Deduplicação, Preservação e Suge
       });
 
       let fetchCalls = 0;
-      const mockFetch = async () => {
+      let djenCalls = 0;
+      const mockFetch = async (url: string | URL | Request) => {
+        if (String(url).startsWith('https://comunicaapi.pje.jus.br/')) {
+          djenCalls += 1;
+          return new Response(JSON.stringify(syntheticDjenPayload()), { status: 200 });
+        }
         fetchCalls += 1;
         return new Response(
           JSON.stringify({
@@ -179,8 +217,10 @@ describe('Integração DataJud CNJ: Opt-in, Deduplicação, Preservação e Suge
       expect(fetchCalls).toBe(1);
       expect(sync1.found).toBe(true);
       expect(sync1.tribunalCode).toBe('TJSP');
-      expect(sync1.importedCount).toBe(2);
-      expect(sync1.deadlineSuggestionsCount).toBe(1);
+      expect(djenCalls).toBe(1);
+      expect(sync1.importedCount).toBe(3);
+      expect(sync1.deadlineSuggestionsCount).toBe(2);
+      expect(sync1.message).toContain('1 comunicação(ões) do Diário de Justiça Eletrônico');
       expect(sync1.message).toContain('Movimentações sem data válida ignoradas: 1');
       expect(sync1.skippedDuplicatesCount).toBe(0);
       expect(sync1.process.courtOrOrgan).toBe('TJSP (Cadastro Manual)');
@@ -188,8 +228,14 @@ describe('Integração DataJud CNJ: Opt-in, Deduplicação, Preservação e Suge
       expect(sync1.process.varaOrUnit).toBe('2ª Vara Cível Central');
       expect(sync1.process.filedAt).toBe('2026-10-05');
       expect(sync1.process.status).toBe('active');
-      expect(sync1.process.movements[0]?.source).toBe('datajud');
-      expect(sync1.process.movements[0]?.requiresDeadline).toBe(true);
+      const fromDatajud = sync1.process.movements.find((m) => m.source === 'datajud' && m.requiresDeadline);
+      expect(fromDatajud?.title).toBe('Publicação de Despacho de Citação');
+      const fromDjen = sync1.process.movements.find((m) => m.source === 'djen');
+      expect(fromDjen?.movementDate).toBe('2026-11-30');
+      expect(fromDjen?.title).toContain('Intimação publicada no DJEN');
+      expect(fromDjen?.requiresDeadline).toBe(true);
+      expect(fromDjen?.description).toContain('Intimo a parte autora');
+      expect(fromDjen?.description).not.toContain('<b>');
 
       // 3. Re-sincronização: 0 duplicatas importadas
       const sync2 = await datajudService.syncProcess(conn.sqlite, userId, {
@@ -198,8 +244,8 @@ describe('Integração DataJud CNJ: Opt-in, Deduplicação, Preservação e Suge
       });
       expect(fetchCalls).toBe(2);
       expect(sync2.importedCount).toBe(0);
-      expect(sync2.skippedDuplicatesCount).toBe(2);
-      expect(sync2.process.movements).toHaveLength(2);
+      expect(sync2.skippedDuplicatesCount).toBe(3);
+      expect(sync2.process.movements).toHaveLength(3);
 
       // Cadeia criptográfica de auditoria intacta
       expect(audit.verifyChain(conn.sqlite).valid).toBe(true);

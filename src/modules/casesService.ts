@@ -573,7 +573,7 @@ export class CasesService {
         occurredAt: m.movement_date,
         title: m.title,
         subtitle: `${m.cnj_number || m.admin_number || 'Processo'}${m.description ? ` — ${m.description}` : ''}`,
-        statusLabel: m.source === 'datajud' ? 'DataJud CNJ' : 'Movimentação',
+        statusLabel: m.source === 'datajud' ? 'DataJud CNJ' : m.source === 'djen' ? 'Diário de Justiça Eletrônico' : 'Movimentação',
         badgeTone: 'accent',
       });
     }

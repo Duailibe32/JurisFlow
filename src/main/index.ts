@@ -792,12 +792,14 @@ if (!gotSingleInstanceLock) {
             (parsed.protocol === 'https:' &&
               host === 'github.com' &&
               parsed.pathname.startsWith('/Duailibe32/JurisFlow/releases')) ||
+            // Documentos de comunicações do DJEN: só páginas https do Judiciário, abertas por clique do usuário.
+            (parsed.protocol === 'https:' && host.endsWith('.jus.br') && !parsed.username && !parsed.password) ||
             (parsed.protocol === 'mailto:' && parsed.pathname.includes('@'));
 
           if (!allowed) {
             throw new AppError(
               'FORBIDDEN',
-              'Abertura externa permitida apenas para URLs oficiais autorizadas (WhatsApp, e-mail, Ollama ou releases do JurisFlow no GitHub).',
+              'Abertura externa permitida apenas para URLs oficiais autorizadas (WhatsApp, e-mail, Ollama, páginas do Judiciário .jus.br ou releases do JurisFlow no GitHub).',
             );
           }
           await shell.openExternal(parsed.toString());
